@@ -15,8 +15,8 @@
  * hanya jawaban A pertama yang diambil.
  */
 
-import Str;
-import Tcp;
+use Str;
+use Tcp;
 
 class Dns {
 
@@ -62,7 +62,7 @@ class Dns {
 
     /* lewati nama di dalam pesan: label (hitung byte) atau pointer
      * 2 byte (≥ 0xC0); kembalikan indeks sesudah nama */
-    static int skipName(int[] m, int i) {
+    fn skipName(int[] m, int i) : int {
         int lim = m.length - 1;
         while (i < lim && m[i] != 0) {
             if (m[i] >= 192) return i + 2;
@@ -72,14 +72,14 @@ class Dns {
     }
 
     /* nilai RCODE dari flag byte ke-4 */
-    static int rcodeOf(int[] resp) {
+    fn rcodeOf(int[] resp) : int {
         if (resp.length < 12) return -1;
         return resp[3] % 16;
     }
 
     /* telaah pesan DNS mentah (tanpa awalan panjang TCP) menjadi A.
      * hasil[0]=RCODE, hasil[1..4]=oktet IPv4 (atau -1). */
-    static int parseA(int[] buf, int[] hasil) {
+    fn parseA(int[] buf, int[] hasil) : int {
         hasil[0] = -1; hasil[1] = -1; hasil[2] = -1; hasil[3] = -1; hasil[4] = -1;
         if (buf.length < 12) return -9;
         if (rcodeOf(buf) != 0) { hasil[0] = rcodeOf(buf); return 0; }
@@ -106,7 +106,7 @@ class Dns {
     /* ── record lain: AAAA / CNAME / MX / TXT (v1.24) ──────────── */
 
     /* nama pada posisi i (mengikuti pointer kompresi) */
-    static String readName(int[] m, int i) {
+    fn readName(int[] m, int i) : String {
         String out = "";
         int pos = i;
         int jumps = 0;
@@ -153,7 +153,7 @@ class Dns {
         return out;
     }
 
-    static int rrTypeCount(int[] buf, int want) {
+    fn rrTypeCount(int[] buf, int want) : int {
         if (buf.length < 12 || rcodeOf(buf) != 0) return 0;
         int an = buf[6] * 256 + buf[7];
         int i = skipName(buf, 12) + 4;
@@ -171,7 +171,7 @@ class Dns {
     }
 
     /* hasil[0]=RCODE, hasil[1..16]=16 byte IPv6 (atau -1) */
-    static int parseAAAA(int[] buf, int[] hasil) {
+    fn parseAAAA(int[] buf, int[] hasil) : int {
         for (int i = 0; i < hasil.length; i++) hasil[i] = -1;
         if (buf.length < 12) return -9;
         hasil[0] = rcodeOf(buf);
@@ -182,7 +182,7 @@ class Dns {
         return 0;
     }
 
-    static String hex4(int v) {
+    fn hex4(int v) : String {
         String out = "";
         for (int sh = 12; sh >= 0; sh = sh - 4) {
             int d = (v >> sh) & 15;
@@ -193,7 +193,7 @@ class Dns {
     }
 
     /* IPv6 kanonik (8 grup 16-bit heksadesimal, tanpa kompresi nol) */
-    static String ipv6Text(int[] hasil) {
+    fn ipv6Text(int[] hasil) : String {
         if (hasil[0] != 0 || hasil[1] < 0) return "";
         String out = "";
         for (int g = 0; g < 8; g++) {
@@ -204,25 +204,25 @@ class Dns {
         return out;
     }
 
-    static String cname(int[] buf) {
+    fn cname(int[] buf) : String {
         int[] p = findRR(buf, 5);
         if (p[0] < 0) return "";
         return readName(buf, p[0]);
     }
 
-    static int mxPref(int[] buf) {
+    fn mxPref(int[] buf) : int {
         int[] p = findRR(buf, 15);
         if (p[0] < 0 || p[1] < 2) return -1;
         return buf[p[0]] * 256 + buf[p[0] + 1];
     }
 
-    static String mxHost(int[] buf) {
+    fn mxHost(int[] buf) : String {
         int[] p = findRR(buf, 15);
         if (p[0] < 0 || p[1] < 2) return "";
         return readName(buf, p[0] + 2);
     }
 
-    static String txt(int[] buf) {
+    fn txt(int[] buf) : String {
         int[] p = findRR(buf, 16);
         if (p[0] < 0) return "";
         String out = "";
@@ -246,7 +246,7 @@ class Dns {
      *   hasil[0] = RCODE (0 = NOERROR, 3 = NXDOMAIN, ...),
      *   hasil[1..4] = oktet IPv4 jawaban A pertama (atau -1 bila kosong)
      * kembali: 0 sukses / negatif galat jaringan / -9 = balas salah bentuk */
-    static int lookup(int addr, int port, String dottedName, int[] hasil, int cap) {
+    fn lookup(int addr, int port, String dottedName, int[] hasil, int cap) : int {
         hasil[0] = -1; hasil[1] = -1; hasil[2] = -1; hasil[3] = -1; hasil[4] = -1;
         int fd = Tcp.open(addr, port);
         if (fd < 0) return fd;

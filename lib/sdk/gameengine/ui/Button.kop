@@ -1,7 +1,7 @@
 // ui/Button.kop — tombol (Fase 8).
 
-import Widget;
-import Color;
+use Widget;
+use Color;
 
 class Button {
     static Widget make(String label) {
@@ -25,17 +25,17 @@ class Button {
         return w;
     }
 
-    static boolean isClicked(Widget w) { return w.clicked != 0; }
+    fn isClicked(Widget w) : boolean { return w.clicked != 0; }
 
-    static boolean consumeClick(Widget w) {
+    fn consumeClick(Widget w) : boolean {
         boolean r = w.clicked != 0;
         w.clicked = 0;
         return r;
     }
 
-    static void press(Widget w) { w.pressed = true; }
+    fn press(Widget w)  { w.pressed = true; }
 
-    static void release(Widget w, boolean inside) {
+    fn release(Widget w, boolean inside)  {
         if (w.pressed && inside) {
             w.clicked = 1;
             w.clickCount = w.clickCount + 1;
@@ -44,10 +44,10 @@ class Button {
     }
 
     // aktivasi lewat keyboard/gamepad
-    static void activate(Widget w) {
+    fn activate(Widget w)  {
         w.clicked = 1;
         w.clickCount = w.clickCount + 1;
     }
 
-    static int clickCount(Widget w) { return w.clickCount; }
+    fn clickCount(Widget w) : int { return w.clickCount; }
 }

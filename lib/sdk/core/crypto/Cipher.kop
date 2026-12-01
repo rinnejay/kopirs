@@ -8,9 +8,9 @@
  *      CRC-16-CCITT (0x1021), Adler-32. Bergantung Crypto (import).
  */
 
-import Crypto;
-import Base64;
-import Hex;
+use Crypto;
+use Base64;
+use Hex;
 
 class Cipher {
 
@@ -82,7 +82,7 @@ class Cipher {
      * Nama lama dipertahankan supaya kode/pustaka yang sudah memakai
      * Cipher.b64enc/b64dec/hexenc/hexdec tetap jalan. */
 
-    static String b64enc(int[] data) {
+    fn b64enc(int[] data) : String {
         return Base64.enc(data);
     }
 
@@ -90,16 +90,16 @@ class Cipher {
         return Base64.dec(txt);
     }
 
-    static String hexenc(int[] data) {
+    fn hexenc(int[] data) : String {
         return Hex.enc(data);
     }
 
-    static int hexdig(int n) {
+    fn hexdig(int n) : int {
         if (n < 10) return 48 + n;
         return 87 + n;
     }
 
-    static int hexval(int c) {
+    fn hexval(int c) : int {
         return Hex.val(c);
     }
 
@@ -111,7 +111,7 @@ class Cipher {
 
     /* CRC-16-CCITT (poly 0x1021, init 0xFFFF) — vektor terkenal:
      * "123456789" → 0x29B1 */
-    static int crc16(int[] data) {
+    fn crc16(int[] data) : int {
         int crc = 65535;
         for (int i = 0; i < data.length; i++) {
             int b = data[i] % 256;
@@ -127,7 +127,7 @@ class Cipher {
     }
 
     /* Adler-32 (RFC 1950): A=1, B=0, mod 65521 dan b·65536+a. Untuk masukan besar b bisa melewati 2^31 — cukup untuk deret kecil */
-    static int adler32(int[] data) {
+    fn adler32(int[] data) : int {
         int a = 1;
         int b = 0;
         for (int i = 0; i < data.length; i++) {

@@ -16,46 +16,46 @@
 
 class Udp {
 
-    static int loopback() {
+    fn loopback() : int {
         return 2130706433;                    /* 127.0.0.1 */
     }
 
     /* buka socket UDP (AF_INET, SOCK_DGRAM) → fd | negatif */
-    static int open() {
+    fn open() : int {
         return Net.socket(2, 2);
     }
 
     /* ikat ke alamat lokal → 0 | -errno */
-    static int bind(int fd, int addr, int port) {
+    fn bind(int fd, int addr, int port) : int {
         return Net.bind(fd, addr, port);
     }
 
     /* kirim satu datagram: data[0..len-1] (maks 1200 byte) → n | -errno */
-    static int sendTo(int fd, int addr, int port, int[] data) {
+    fn sendTo(int fd, int addr, int port, int[] data) : int {
         return Net.sendto(fd, addr, port, data);
     }
 
     /* terima satu datagram ke buf; sumber diisi ke from[0]=ip, from[1]=port.
      * hasil = jumlah byte (≥0) atau kode negatif. */
-    static int recvFrom(int fd, int[] buf, int[] from) {
+    fn recvFrom(int fd, int[] buf, int[] from) : int {
         return Net.recvfrom(fd, buf, from);
     }
 
     /* v1.44: varian buffer packed 1 byte/elemen. */
-    static int sendToB(int fd, int addr, int port, uint8[] data) {
+    fn sendToB(int fd, int addr, int port, uint8[] data) : int {
         return Net.sendto(fd, addr, port, data);
     }
 
-    static int recvFromB(int fd, uint8[] buf, int[] from) {
+    fn recvFromB(int fd, uint8[] buf, int[] from) : int {
         return Net.recvfrom(fd, buf, from);
     }
 
     /* half-close (SHUT_RD=0, SHUT_WR=1, SHUT_RDWR=2) */
-    static int shutdown(int fd, int how) {
+    fn shutdown(int fd, int how) : int {
         return Net.shutdown(fd, how);
     }
 
-    static int close(int fd) {
+    fn close(int fd) : int {
         return Net.close(fd);
     }
 }

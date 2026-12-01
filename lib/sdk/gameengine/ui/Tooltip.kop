@@ -1,7 +1,7 @@
 // ui/Tooltip.kop — tooltip melayang + timer hover (Fase 8).
 
-import Widget;
-import Color;
+use Widget;
+use Color;
 
 class Tooltip {
     // widget tooltip mandiri (tidak masuk layout induk)
@@ -19,23 +19,23 @@ class Tooltip {
         return w;
     }
 
-    static void attach(Widget target, String text) {
+    fn attach(Widget target, String text)  {
         target.tooltip = text;
         target.tooltipTimer = 0.0f;
     }
 
-    static void detach(Widget target) {
+    fn detach(Widget target)  {
         target.tooltip = "";
         target.tooltipTimer = 0.0f;
     }
 
-    static void setDelay(Widget target, float d) {
+    fn setDelay(Widget target, float d)  {
         if (d < 0.0f) d = 0.0f;
         target.tooltipDelay = d;
     }
 
     // panggil tiap frame selama target di-hover
-    static void hover(Widget target, float dt) {
+    fn hover(Widget target, float dt)  {
         if (target.hovered) {
             target.tooltipTimer = target.tooltipTimer + dt;
         } else {
@@ -43,12 +43,12 @@ class Tooltip {
         }
     }
 
-    static boolean shouldShow(Widget target) {
+    fn shouldShow(Widget target) : boolean {
         if (target.tooltip.length == 0) return false;
         return target.tooltipTimer >= target.tooltipDelay;
     }
 
-    static void place(Widget tip, float px, float py) {
+    fn place(Widget tip, float px, float py)  {
         tip.x = px + 12.0f;
         tip.y = py + 12.0f;
         tip.lx = tip.x;
@@ -58,9 +58,9 @@ class Tooltip {
         tip.show();
     }
 
-    static void hide(Widget tip) { tip.hide(); }
+    fn hide(Widget tip)  { tip.hide(); }
 
-    static float progress(Widget target) {
+    fn progress(Widget target) : float {
         if (target.tooltipDelay <= 0.0f) return 1.0f;
         float p = target.tooltipTimer / target.tooltipDelay;
         if (p > 1.0f) p = 1.0f;

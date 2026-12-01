@@ -1,15 +1,15 @@
 // Static.kop — penyajian file statis minimal di atas File (v1.9.2).
-import File;
-import Bytes;
-import Str;
-import HttpServer;
-import Mime;
-import Compress;
+use File;
+use Bytes;
+use Str;
+use HttpServer;
+use Mime;
+use Compress;
 
 class Static {
 
     /* kompatibilitas: dulu ada di Static, kini delegasi ke Mime */
-    static String mime(String path) { return Mime.of(path); }
+    fn mime(String path) : String { return Mime.of(path); }
 
     /* sajikan file; tolak path traversal "..". */
     static int[] serve(String path) {
@@ -27,12 +27,12 @@ class Static {
         return HttpServer.response(200, Mime.of(path), body);
     }
 
-    static String etag(int[] body) {
+    fn etag(int[] body) : String {
         return "\"" + Str.fromUInt(Compress.crc32(body)) + "-"
              + Str.fromInt(body.length) + "\"";
     }
 
-    static boolean notModified(int[] req, String tag) {
+    fn notModified(int[] req, String tag) : boolean {
         String v = HttpServer.headerValue(req, "If-None-Match");
         return v.length > 0 && Str.eq(v, tag);
     }

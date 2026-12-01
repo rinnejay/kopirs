@@ -3,9 +3,9 @@
 // State dan transisi disimpan sebagai linked list (tanpa array-of-class).
 // Parameter disimpan di array paralel String[]/float[].
 
-import AnimationClip;
-import AnimationState;
-import AnimationTransition;
+use AnimationClip;
+use AnimationState;
+use AnimationTransition;
 
 class Animator {
     String name;
@@ -83,7 +83,7 @@ class Animator {
         return this.head;
     }
 
-    void addState(String n, AnimationClip clip) {
+    fn addState(String n, AnimationClip clip)  {
         if (this.findState(n) != this.head) return;
         AnimationState s = AnimationState.make(n, clip);
         AnimationState last = this.head;
@@ -93,22 +93,22 @@ class Animator {
         this.stateCount = this.stateCount + 1;
     }
 
-    int getStateCount() { return this.stateCount; }
-    String currentName() {
+    fn getStateCount() : int { return this.stateCount; }
+    fn currentName() : String {
         AnimationState c = this.current;
         return c.name;
     }
-    float currentTime() {
+    fn currentTime() : float {
         AnimationState c = this.current;
         return c.time;
     }
-    float normalizedTime() {
+    fn normalizedTime() : float {
         AnimationState c = this.current;
         return c.normalized();
     }
-    boolean isPlaying() { return this.playing != 0; }
+    fn isPlaying() : boolean { return this.playing != 0; }
 
-    void play(String n) {
+    fn play(String n)  {
         AnimationState s = this.findState(n);
         if (s == this.head) return;
         AnimationState c = this.current;
@@ -122,7 +122,7 @@ class Animator {
         cs.reset();
     }
 
-    void crossFade(String n, float d) {
+    fn crossFade(String n, float d)  {
         AnimationState s = this.findState(n);
         if (s == this.head) return;
         AnimationState c = this.current;
@@ -138,9 +138,9 @@ class Animator {
         cs.reset();
     }
 
-    void stop() { this.playing = 0; }
+    fn stop()  { this.playing = 0; }
 
-    float blendWeight() {
+    fn blendWeight() : float {
         if (this.blending == 0) return 1.0f;
         if (this.blendDuration <= 0.0f) return 1.0f;
         float w = this.blendTime / this.blendDuration;
@@ -149,7 +149,7 @@ class Animator {
         return w;
     }
 
-    float sample(int kind) {
+    fn sample(int kind) : float {
         AnimationState c = this.current;
         if (c == this.head) return 0.0f;
         if (this.blending == 0) return c.sample(kind);
@@ -161,7 +161,7 @@ class Animator {
 
     // ── parameter ───────────────────────────────────────────────
 
-    int findParam(String n) {
+    fn findParam(String n) : int {
         int i = 0;
         while (i < this.paramCount) {
             if (this.paramNames[i] == n) return i;
@@ -170,7 +170,7 @@ class Animator {
         return -1;
     }
 
-    void ensureParam(String n) {
+    fn ensureParam(String n)  {
         if (this.findParam(n) >= 0) return;
         if (this.paramCount >= this.paramCap) {
             int nc = this.paramCap * 2;
@@ -197,23 +197,23 @@ class Animator {
         this.paramCount = k + 1;
     }
 
-    void setFloat(String n, float v) {
+    fn setFloat(String n, float v)  {
         this.ensureParam(n);
         int i = this.findParam(n);
         if (i >= 0) this.paramValues[i] = v;
     }
 
-    float getFloat(String n) {
+    fn getFloat(String n) : float {
         int i = this.findParam(n);
         if (i < 0) return 0.0f;
         return this.paramValues[i];
     }
 
-    void setBool(String n, boolean v) { this.setFloat(n, v ? 1.0f : 0.0f); }
-    boolean getBool(String n) { return this.getFloat(n) > 0.5f; }
-    int getParamCount() { return this.paramCount; }
+    fn setBool(String n, boolean v)  { this.setFloat(n, v ? 1.0f : 0.0f); }
+    fn getBool(String n) : boolean { return this.getFloat(n) > 0.5f; }
+    fn getParamCount() : int { return this.paramCount; }
 
-    int findTrigger(String n) {
+    fn findTrigger(String n) : int {
         int i = 0;
         while (i < this.triggerCount) {
             if (this.triggerNames[i] == n) return i;
@@ -222,7 +222,7 @@ class Animator {
         return -1;
     }
 
-    void setTrigger(String n) {
+    fn setTrigger(String n)  {
         int i = this.findTrigger(n);
         if (i < 0) {
             if (this.triggerCount >= this.triggerCap) {
@@ -252,22 +252,22 @@ class Animator {
         this.triggerOn[i] = 1;
     }
 
-    boolean triggerActive(String n) {
+    fn triggerActive(String n) : boolean {
         int i = this.findTrigger(n);
         if (i < 0) return false;
         return this.triggerOn[i] != 0;
     }
 
-    void resetTrigger(String n) {
+    fn resetTrigger(String n)  {
         int i = this.findTrigger(n);
         if (i >= 0) this.triggerOn[i] = 0;
     }
 
-    int getTriggerCount() { return this.triggerCount; }
+    fn getTriggerCount() : int { return this.triggerCount; }
 
     // ── transisi ────────────────────────────────────────────────
 
-    void addTransition(AnimationTransition t) {
+    fn addTransition(AnimationTransition t)  {
         AnimationTransition last = this.thead;
         while (last.next != this.thead) last = last.next;
         last.next = t;
@@ -275,9 +275,9 @@ class Animator {
         this.transitionCount = this.transitionCount + 1;
     }
 
-    int getTransitionCount() { return this.transitionCount; }
+    fn getTransitionCount() : int { return this.transitionCount; }
 
-    float paramFor(String pname) {
+    fn paramFor(String pname) : float {
         int i = this.findParam(pname);
         if (i >= 0) return this.paramValues[i];
         int t = this.findTrigger(pname);
@@ -300,7 +300,7 @@ class Animator {
         return this.thead;
     }
 
-    void update(float dt) {
+    fn update(float dt)  {
         if (this.playing == 0) return;
         AnimationState c = this.current;
         if (c == this.head) return;

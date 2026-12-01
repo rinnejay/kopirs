@@ -59,7 +59,84 @@ impl Parser {
         self.expect(u16::from(b'{'), "'{' setelah nama trait");
         while !self.at(u16::from(b'}')) {
             let was_static = self.mods_static();
-            let ret = self.type_opt();
+            let mut ret;
+            let mut retcls: Option<String> = None;
+            // New syntax: `fn name(params) : ReturnType { body }`
+            if self.at(KW_FN) {
+                self.advance(); // consume 'fn'
+                let mn = self.peek_text();
+                self.expect(T_ID, "nama metode trait");
+                self.expect(u16::from(b'('), "'(' setelah nama metode trait");
+                let mut params: Vec<Param> = Vec::new();
+                if !was_static {
+                    params.push(Param {
+                        name: "this".into(),
+                        ty: T_ARI,
+                        cls: None,
+                    });
+                }
+                if !self.at(u16::from(b')')) {
+                    loop {
+                        let cur = if self.at(T_ID) && self.tokat(1, T_ID) {
+                            Some(self.peek_text())
+                        } else {
+                            None
+                        };
+                        let (pt, pcls) = match cur {
+                            Some(c) if self.prog.find_class(&c).is_some() => {
+                                self.advance();
+                                (T_ARI, Some(c))
+                            }
+                            _ => (self.type_opt(), None),
+                        };
+                        if pt == T_VOID {
+                            let l = self.peek_line();
+                            die(format!("baris {l}: tipe parameter void"));
+                        }
+                        let pn = self.peek_text();
+                        self.expect(T_ID, "nama parameter");
+                        params.push(Param {
+                            name: pn,
+                            ty: pt,
+                            cls: pcls,
+                        });
+                        if self.at(u16::from(b',')) {
+                            self.advance();
+                            continue;
+                        }
+                        break;
+                    }
+                }
+                self.expect(u16::from(b')'), "')' setelah parameter trait");
+                // Return type after params: `: Type`
+                if self.at(u16::from(b':')) || self.at(T_ARROW) {
+                    self.advance();
+                    let (r, rc) = self.parse_fn_ret();
+                    ret = r;
+                    retcls = rc;
+                } else {
+                    ret = T_VOID;
+                }
+                let body = if self.at(u16::from(b'{')) {
+                    self.block()
+                } else {
+                    self.expect(u16::from(b';'), "';' atau '{' setelah signature trait");
+                    None
+                };
+                td.borrow_mut().methods.insert(
+                    0,
+                    TraitMethod {
+                        name: mn,
+                        ret,
+                        params,
+                        body,
+                        retcls,
+                    },
+                );
+                continue;
+            }
+            // Old syntax: `type name(params) { body }`
+            ret = self.type_opt();
             if ret == T_FN {
                 let l = self.peek_line();
                 die(format!(
@@ -517,7 +594,7 @@ impl Parser {
     }
 
     /// Parses the return annotation of `fn`: `: Type` or `-> Type`.
-    fn parse_fn_ret(&mut self) -> (u8, Option<String>) {
+    pub(crate) fn parse_fn_ret(&mut self) -> (u8, Option<String>) {
         if self.at(KW_OBJECT) {
             self.advance();
             return (T_ARI, Some("Object".into()));
@@ -548,7 +625,7 @@ impl Parser {
 
     /// Parses `(` params `)` after a method/constructor name was consumed.
     /// `this_cls` adds the implicit receiver parameter.
-    fn parse_params(&mut self, this_cls: Option<String>) -> Vec<Param> {
+    pub(crate) fn parse_params(&mut self, this_cls: Option<String>) -> Vec<Param> {
         let mut params: Vec<Param> = Vec::new();
         if let Some(cn) = this_cls {
             params.push(Param {
@@ -569,6 +646,9 @@ impl Parser {
                         if self.prog.find_class(&cname).is_some()
                             && !self.tokat(1, u16::from(b'<'))
                         {
+                            self.advance();
+                            (T_ARI, Some(cname))
+                        } else if self.prog.find_trait(&cname).is_some() {
                             self.advance();
                             (T_ARI, Some(cname))
                         } else {
@@ -607,6 +687,9 @@ impl Parser {
                 let class_hit = cur
                     .as_ref()
                     .is_some_and(|c| self.tokat(1, T_ID) && self.prog.find_class(c).is_some());
+                let trait_hit = cur
+                    .as_ref()
+                    .is_some_and(|c| self.tokat(1, T_ID) && self.prog.find_trait(c).is_some());
                 let (pt, pcls) = if gen_hit {
                     let base = cur.clone().unwrap();
                     self.advance();
@@ -616,6 +699,10 @@ impl Parser {
                     let c = cur.unwrap();
                     self.advance();
                     (T_ARI, Some(c))
+                } else if trait_hit {
+                    let t = cur.unwrap();
+                    self.advance();
+                    (T_ARI, Some(t))
                 } else {
                     (self.type_opt(), None)
                 };

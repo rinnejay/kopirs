@@ -9,7 +9,7 @@
 // Rata-rata diambil per jendela 0,5 detik — angka stabil, tidak
 // berkedip, dan menunjukkan FPS render sebenarnya di device.
 
-import Str;
+use Str;
 
 class Fps {
     long tPrev;      // timestamp frame sebelumnya (ms)
@@ -29,7 +29,7 @@ class Fps {
     }
 
     // panggil sekali per frame
-    void tick() {
+    fn tick()  {
         long now = Net.mono();
         if (this.started == false) {
             this.tPrev = now;
@@ -49,17 +49,17 @@ class Fps {
     }
 
     // FPS jendela terakhir (0 sebelum pengukuran pertama)
-    int value() {
+    fn value() : int {
         return this.fps;
     }
 
     // FPS terendah yang pernah tercatat (deteksi patah-patah)
-    int worst() {
+    fn worst() : int {
         return this.minFps;
     }
 
     // teks siap HUD, mis. "60 FPS (min 45)"
-    String text() {
+    fn text() : String {
         String s = Str.fromInt(this.fps) + " FPS (min "
             + Str.fromInt(this.minFps) + ")";
         return s;

@@ -19,8 +19,8 @@
 // (sample/sampleLoop). Penyimpanan: linked list sirkular dengan
 // sentinel (idiom Kopi — object array & null tidak ada).
 
-import Str;
-import AnimationClip;
+use Str;
+use AnimationClip;
 
 class AnimLoader {
     AnimationClip head;   // sentinel; head.next == head saat kosong
@@ -64,7 +64,7 @@ class AnimLoader {
         return this.head;
     }
 
-    String tok(String[] parts, int n, int i) {
+    fn tok(String[] parts, int n, int i) : String {
         while (i < n) {
             String t = Str.trim(parts[i]);
             if (t.length > 0) return t;
@@ -73,7 +73,7 @@ class AnimLoader {
         return "";
     }
 
-    int parse(String src) {
+    fn parse(String src) : int {
         this.lastError = 0;
         AnimationClip cur = this.head;
         int curTrack = -1;

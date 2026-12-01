@@ -1,7 +1,7 @@
-import F;
-import Vec3;
-import Vec4;
-import Quat;
+use F;
+use Vec3;
+use Vec4;
+use Quat;
 // Mat4.kop — 4x4 Matrix (column-major, OpenGL/Vulkan compatible).
 
 class Mat4 {
@@ -183,7 +183,7 @@ class Mat4 {
         return r;
     }
 
-    float determinant() {
+    fn determinant() : float {
         float a00 = this.m[0], a01 = this.m[1], a02 = this.m[2], a03 = this.m[3];
         float a10 = this.m[4], a11 = this.m[5], a12 = this.m[6], a13 = this.m[7];
         float a20 = this.m[8], a21 = this.m[9], a22 = this.m[10], a23 = this.m[11];

@@ -7,7 +7,7 @@
  * v1: satu-shot; bitlen < 2^31 (pesan < 256 MB). Konstanta dari FIPS 180-4.
  */
 
-import Subtle;
+use Subtle;
 
 class Hash {
 
@@ -96,24 +96,24 @@ class Hash {
     }
 
     /* penjumlahan modulo 2^32 */
-    static int uadd(int x, int y) {
+    fn uadd(int x, int y) : int {
         int lo = (x & 65535) + (y & 65535);
         int hi = ((x >>> 16) + (y >>> 16)) + (lo >>> 16);
         return ((hi & 65535) << 16) | (lo & 65535);
     }
 
     /* rotasi kanan 32-bit; count 0 aman */
-    static int rotr(int x, int n) {
+    fn rotr(int x, int n) : int {
         if (n == 0) return x;
         return (x >>> n) | (x << (32 - n));
     }
 
-    private static int m0(int x) { return rotr(x, 7) ^ rotr(x, 18) ^ (x >>> 3); }
-    private static int m1(int x) { return rotr(x, 17) ^ rotr(x, 19) ^ (x >>> 10); }
-    private static int s0(int x) { return rotr(x, 2) ^ rotr(x, 13) ^ rotr(x, 22); }
-    private static int s1(int x) { return rotr(x, 6) ^ rotr(x, 11) ^ rotr(x, 25); }
-    private static int ch(int x, int y, int z) { return (x & y) ^ (~x & z); }
-    private static int maj(int x, int y, int z) { return (x & y) ^ (x & z) ^ (y & z); }
+    fn m0(int x) : int { return rotr(x, 7) ^ rotr(x, 18) ^ (x >>> 3); }
+    fn m1(int x) : int { return rotr(x, 17) ^ rotr(x, 19) ^ (x >>> 10); }
+    fn s0(int x) : int { return rotr(x, 2) ^ rotr(x, 13) ^ rotr(x, 22); }
+    fn s1(int x) : int { return rotr(x, 6) ^ rotr(x, 11) ^ rotr(x, 25); }
+    fn ch(int x, int y, int z) : int { return (x & y) ^ (~x & z); }
+    fn maj(int x, int y, int z) : int { return (x & y) ^ (x & z) ^ (y & z); }
 
     /* satu-shot: pesan byte-as-int (0..255) → digest 32 byte-as-int */
     static int[] sha256(int[] msg) {
@@ -194,17 +194,17 @@ class Hash {
 
     /* ── SHA-512 (FIPS 180-4) ─────────────────────────────────── */
 
-    private static long rotr64(long x, int n) {
+    fn rotr64(long x, int n) : long {
         if (n == 0) return x;
         return (x >>> n) | (x << (64 - n));
     }
 
-    private static long bigSigma0(long x) { return rotr64(x, 28) ^ rotr64(x, 34) ^ rotr64(x, 39); }
-    private static long bigSigma1(long x) { return rotr64(x, 14) ^ rotr64(x, 18) ^ rotr64(x, 41); }
-    private static long smallSigma0(long x) { return rotr64(x, 1) ^ rotr64(x, 8) ^ (x >>> 7); }
-    private static long smallSigma1(long x) { return rotr64(x, 19) ^ rotr64(x, 61) ^ (x >>> 6); }
-    private static long ch64(long x, long y, long z) { return (x & y) ^ (~x & z); }
-    private static long maj64(long x, long y, long z) { return (x & y) ^ (x & z) ^ (y & z); }
+    fn bigSigma0(long x) : long { return rotr64(x, 28) ^ rotr64(x, 34) ^ rotr64(x, 39); }
+    fn bigSigma1(long x) : long { return rotr64(x, 14) ^ rotr64(x, 18) ^ rotr64(x, 41); }
+    fn smallSigma0(long x) : long { return rotr64(x, 1) ^ rotr64(x, 8) ^ (x >>> 7); }
+    fn smallSigma1(long x) : long { return rotr64(x, 19) ^ rotr64(x, 61) ^ (x >>> 6); }
+    fn ch64(long x, long y, long z) : long { return (x & y) ^ (~x & z); }
+    fn maj64(long x, long y, long z) : long { return (x & y) ^ (x & z) ^ (y & z); }
 
     private static int[] shaCore(long[] init, long[] k, int[] msg, int outLen) {
         int L = msg.length;
@@ -445,22 +445,22 @@ class Hash {
     }
 
     /* v1.52: constant-time — lihat lib/crypto/Subtle.kop */
-    static int eq(int[] a, int[] b) {
+    fn eq(int[] a, int[] b) : int {
         return Subtle.eq(a, b);
     }
 
     /* verifikasi HMAC: 1 bila tag cocok (constant-time) */
-    static int verifyHmac(int[] key, int[] msg, int[] tag) {
+    fn verifyHmac(int[] key, int[] msg, int[] tag) : int {
         return Subtle.eq(hmac(key, msg), tag);
     }
 
-    static int verifyHmacSha512(int[] key, int[] msg, int[] tag) {
+    fn verifyHmacSha512(int[] key, int[] msg, int[] tag) : int {
         return Subtle.eq(hmacSha512(key, msg), tag);
     }
 
     /* ── SHA-1 (FIPS 180-4 / RFC 3174) — untuk WebSocket, dsb. ──── */
 
-    static int rotl(int x, int n) {
+    fn rotl(int x, int n) : int {
         if (n == 0) return x;
         return (x << n) | (x >>> (32 - n));
     }

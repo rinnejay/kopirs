@@ -6,12 +6,12 @@
 //
 // Deteksi: magic .xz (FD 37 7A 58 5A 00) -> Xz; selain itu -> LZMA alone.
 
-import Lzma;
-import Xz;
+use Lzma;
+use Xz;
 
 class LzmaAuto {
 
-    static boolean isXz(int[] data) {
+    fn isXz(int[] data) : boolean {
         return Xz.isXz(data);
     }
 

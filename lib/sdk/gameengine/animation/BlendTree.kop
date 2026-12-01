@@ -2,7 +2,7 @@
 //
 // Node disimpan sebagai linked list berurutan menurut threshold.
 
-import AnimationClip;
+use AnimationClip;
 
 class BlendNode {
     AnimationClip clip;
@@ -38,7 +38,7 @@ class BlendTree {
         this.nodeCount = 0;
     }
 
-    void add(AnimationClip clip, float threshold) {
+    fn add(AnimationClip clip, float threshold)  {
         BlendNode n = BlendNode.make(clip, threshold);
         BlendNode cur = this.head;
         while (cur.next != this.head && cur.next.threshold < threshold) {
@@ -49,9 +49,9 @@ class BlendTree {
         this.nodeCount = this.nodeCount + 1;
     }
 
-    int count() { return this.nodeCount; }
+    fn count() : int { return this.nodeCount; }
 
-    float sample(int kind, float p) {
+    fn sample(int kind, float p) : float {
         if (this.nodeCount == 0) return 0.0f;
         BlendNode a = this.head.next;
         if (p <= a.threshold) {
@@ -76,7 +76,7 @@ class BlendTree {
         return cl.sample(kind, 0.0f);
     }
 
-    float weightAt(float p) {
+    fn weightAt(float p) : float {
         // bobot node terakhir yang dilewati (untuk inspeksi)
         BlendNode cur = this.head.next;
         float w = 0.0f;

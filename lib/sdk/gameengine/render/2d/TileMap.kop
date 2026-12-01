@@ -4,9 +4,9 @@
 // Rendering hanya menggambar ubin yang berada di viewport kamera;
 // statistik chunkCulled/rendered dipakai test performa.
 
-import Camera2D;
-import SpriteBatch;
-import TextureAtlas;
+use Camera2D;
+use SpriteBatch;
+use TextureAtlas;
 
 class TileMap {
     int width;
@@ -41,33 +41,33 @@ class TileMap {
         this.hasAtlas = 0;
     }
 
-    void setAtlas(TextureAtlas a) { this.atlas = a; this.hasAtlas = 1; }
+    fn setAtlas(TextureAtlas a)  { this.atlas = a; this.hasAtlas = 1; }
 
-    int indexOf(int layer, int x, int y) {
+    fn indexOf(int layer, int x, int y) : int {
         if (layer < 0 || layer >= this.layers) return -1;
         if (x < 0 || x >= this.width || y < 0 || y >= this.height) return -1;
         return (layer * this.height + y) * this.width + x;
     }
 
-    int setTile(int layer, int x, int y, int tileId) {
+    fn setTile(int layer, int x, int y, int tileId) : int {
         int i = this.indexOf(layer, x, y);
         if (i < 0) return -1;
         this.tiles[i] = tileId;
         return 0;
     }
 
-    int getTile(int layer, int x, int y) {
+    fn getTile(int layer, int x, int y) : int {
         int i = this.indexOf(layer, x, y);
         if (i < 0) return -1;
         return this.tiles[i];
     }
 
-    void clear() {
+    fn clear()  {
         int i = 0;
         while (i < this.tiles.length) { this.tiles[i] = 0; i = i + 1; }
     }
 
-    int fillLayer(int layer, int tileId) {
+    fn fillLayer(int layer, int tileId) : int {
         if (layer < 0 || layer >= this.layers) return -1;
         int y = 0;
         while (y < this.height) {
@@ -82,7 +82,7 @@ class TileMap {
     }
 
     // jumlah ubin non-kosong
-    int nonEmptyCount() {
+    fn nonEmptyCount() : int {
         int n = 0;
         int i = 0;
         while (i < this.tiles.length) {
@@ -93,7 +93,7 @@ class TileMap {
     }
 
     // render ubin yang terlihat; return jumlah quad yang dikirim
-    int render(SpriteBatch batch, Camera2D cam) {
+    fn render(SpriteBatch batch, Camera2D cam) : int {
         this.rendered = 0;
         this.culled = 0;
         this.chunkCulled = 0;
@@ -157,8 +157,8 @@ class TileMap {
         return this.rendered;
     }
 
-    int getRendered() { return this.rendered; }
-    int getCulled() { return this.culled; }
-    int getChunkCulled() { return this.chunkCulled; }
-    int getChunkTotal() { return this.chunkTotal; }
+    fn getRendered() : int { return this.rendered; }
+    fn getCulled() : int { return this.culled; }
+    fn getChunkCulled() : int { return this.chunkCulled; }
+    fn getChunkTotal() : int { return this.chunkTotal; }
 }

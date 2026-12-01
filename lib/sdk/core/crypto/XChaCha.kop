@@ -16,10 +16,10 @@
  *   XChaCha.openRandom(key, aad, blob)            → pt
  */
 
-import ChaCha;
-import Aead;
-import Subtle;
-import Rand;
+use ChaCha;
+use Aead;
+use Subtle;
+use Rand;
 
 class XChaCha {
 
@@ -77,7 +77,7 @@ class XChaCha {
         return Aead.seal(k, nonce12(nonce24), aad, pt);
     }
 
-    static int verify(int[] key, int[] nonce24, int[] aad, int[] ctTag) {
+    fn verify(int[] key, int[] nonce24, int[] aad, int[] ctTag) : int {
         int[] k = subkey(key, nonce24);
         return Aead.verify(k, nonce12(nonce24), aad, ctTag);
     }

@@ -4,7 +4,7 @@
 // World lalu menyalin nilai. Override dilakukan dengan copy() lalu
 // mengubah field, atau lewat instantiateAt / overrideTag.
 
-import World;
+use World;
 
 class Prefab {
     String name;
@@ -82,13 +82,13 @@ class Prefab {
         return p;
     }
 
-    void setPos(float x, float y) {
+    fn setPos(float x, float y)  {
         this.hasPos = 1;
         this.px = x;
         this.py = y;
     }
 
-    void setSprite(int layer, int color, float w, float h) {
+    fn setSprite(int layer, int color, float w, float h)  {
         this.hasSprite = 1;
         this.spriteLayer = layer;
         this.spriteColor = color;
@@ -96,12 +96,12 @@ class Prefab {
         this.sh = h;
     }
 
-    void setSpriteColor(int color) {
+    fn setSpriteColor(int color)  {
         this.hasSprite = 1;
         this.spriteColor = color;
     }
 
-    void setBody(float r, float m, float e, boolean isStatic) {
+    fn setBody(float r, float m, float e, boolean isStatic)  {
         this.hasBody = 1;
         this.radius = r;
         this.mass = m;
@@ -109,26 +109,26 @@ class Prefab {
         this.bodyStatic = isStatic ? 1 : 0;
     }
 
-    void setHealth(int cur, int max) {
+    fn setHealth(int cur, int max)  {
         this.hasHealth = 1;
         this.hp = cur;
         this.hpMax = max;
     }
 
-    void setTag(String n, int group) {
+    fn setTag(String n, int group)  {
         this.hasTag = 1;
         this.tagName = n;
         this.tagGroup = group;
     }
 
-    void overrideTag(String n) {
+    fn overrideTag(String n)  {
         this.hasTag = 1;
         this.tagName = n;
     }
 
-    int instantiate(World w) { return this.instantiateAt(w, 0.0f, 0.0f); }
+    fn instantiate(World w) : int { return this.instantiateAt(w, 0.0f, 0.0f); }
 
-    int instantiateAt(World w, float dx, float dy) {
+    fn instantiateAt(World w, float dx, float dy) : int {
         World ww = w;
         int e = ww.createEntity();
         if (this.hasTag != 0) ww.addTag(e, this.tagName, this.tagGroup);

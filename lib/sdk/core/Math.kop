@@ -12,71 +12,71 @@ class Math {
 
     /* ═══════════════ dasar ═══════════════ */
 
-    static int abs(int x) {
+    fn abs(int x) : int {
         if (x < 0) { return -x; }
         return x;
     }
 
     /* tanda: -1, 0, +1 */
-    static int sign(int x) {
+    fn sign(int x) : int {
         if (x < 0) { return -1; }
         if (x > 0) { return 1; }
         return 0;
     }
 
-    static int min(int a, int b) {
+    fn min(int a, int b) : int {
         if (a < b) { return a; }
         return b;
     }
 
-    static int max(int a, int b) {
+    fn max(int a, int b) : int {
         if (a > b) { return a; }
         return b;
     }
 
-    static int min3(int a, int b, int c) {
+    fn min3(int a, int b, int c) : int {
         return min(min(a, b), c);
     }
 
-    static int max3(int a, int b, int c) {
+    fn max3(int a, int b, int c) : int {
         return max(max(a, b), c);
     }
 
     /* batasi x ke [lo, hi] (lo <= hi) */
-    static int clamp(int x, int lo, int hi) {
+    fn clamp(int x, int lo, int hi) : int {
         if (x < lo) { return lo; }
         if (x > hi) { return hi; }
         return x;
     }
 
     /* |a - b| */
-    static int diff(int a, int b) {
+    fn diff(int a, int b) : int {
         return abs(a - b);
     }
 
     /* 1 + 2 + ... + n  (n >= 0; rumus Gauss) */
-    static int sumTo(int n) {
+    fn sumTo(int n) : int {
         if (n <= 0) { return 0; }
         return n * (n + 1) / 2;
     }
 
     /* rata-rata dua bilangan tanpa overflow a+b */
-    static int avgFloor(int a, int b) {
+    fn avgFloor(int a, int b) : int {
         return a + (b - a) / 2;
     }
 
     /* ═══════════════ paritas & bit ═══════════════ */
 
-    static boolean isEven(int n) {
+    fn isEven(int n) : boolean {
         return n % 2 == 0;
     }
 
-    static boolean isOdd(int n) {
+    fn isOdd(int n) : boolean {
         return n % 2 != 0;
     }
 
     /* jumlah bit 1 dalam representasi 32-bit (two's complement) */
-    static int popcount(int n) {
+    fn popcount(int n) : int {
         int c = 0;
         int x = n;
         for (int i = 0; i < 32; i++) {
@@ -87,7 +87,7 @@ class Math {
     }
 
     /* posisi bit 1 tertinggi (0..31); -1 bila n == 0 */
-    static int highestBit(int n) {
+    fn highestBit(int n) : int {
         if (n == 0) { return -1; }
         int x = n;
         int p = 0;
@@ -99,7 +99,7 @@ class Math {
     }
 
     /* posisi bit 1 terendah (0..31); -1 bila n == 0 */
-    static int lowestBit(int n) {
+    fn lowestBit(int n) : int {
         if (n == 0) { return -1; }
         int x = n;
         int p = 0;
@@ -111,7 +111,7 @@ class Math {
     }
 
     /* jumlah bit signifikan (0 untuk 0; negatif dianggap 32 bit) */
-    static int bitLength(int n) {
+    fn bitLength(int n) : int {
         if (n == 0) { return 0; }
         if (n < 0) { return 32; }
         int x = n;
@@ -123,13 +123,13 @@ class Math {
         return c;
     }
 
-    static boolean isPowerOfTwo(int n) {
+    fn isPowerOfTwo(int n) : boolean {
         if (n <= 0) { return false; }
         return (n & (n - 1)) == 0;
     }
 
     /* pangkat dua terkecil >= n (n >= 1); 0 bila meluap */
-    static int nextPow2(int n) {
+    fn nextPow2(int n) : int {
         if (n <= 1) { return 1; }
         int r = 1;
         while (r < n) {
@@ -140,7 +140,7 @@ class Math {
     }
 
     /* pangkat dua terbesar <= n; 0 bila n < 1 */
-    static int prevPow2(int n) {
+    fn prevPow2(int n) : int {
         if (n < 1) { return 0; }
         int r = 1;
         while (r <= n / 2) {
@@ -150,7 +150,7 @@ class Math {
     }
 
     /* balik urutan 32 bit */
-    static int reverseBits(int n) {
+    fn reverseBits(int n) : int {
         int x = n;
         int r = 0;
         for (int i = 0; i < 32; i++) {
@@ -163,7 +163,7 @@ class Math {
     /* ═══════════════ pangkat, akar, log ═══════════════ */
 
     /* a^e (e >= 0); meluap membungkus */
-    static int pow(int a, int e) {
+    fn pow(int a, int e) : int {
         int r = 1;
         for (int i = 0; i < e; i++) {
             r = r * a;
@@ -172,7 +172,7 @@ class Math {
     }
 
     /* sisa non-negatif: selalu 0 .. m-1 (m > 0) */
-    static int mod(int a, int m) {
+    fn mod(int a, int m) : int {
         if (m <= 0) { return -1; }
         int r = a % m;
         if (r < 0) { r = r + m; }
@@ -180,7 +180,7 @@ class Math {
     }
 
     /* (a+b) mod m, aman overflow */
-    static int addMod(int a, int b, int m) {
+    fn addMod(int a, int b, int m) : int {
         if (m <= 0) { return -1; }
         int x = mod(a, m);
         int y = mod(b, m);
@@ -188,7 +188,7 @@ class Math {
     }
 
     /* (a*b) mod m tanpa overflow (doubling), m > 0 */
-    static int mulMod(int a, int b, int m) {
+    fn mulMod(int a, int b, int m) : int {
         if (m <= 0) { return -1; }
         int x = mod(a, m);
         int y = mod(b, m);
@@ -206,7 +206,7 @@ class Math {
     }
 
     /* a^e mod m (fast exponentiation), e >= 0, m > 0 */
-    static int powMod(int a, int e, int m) {
+    fn powMod(int a, int e, int m) : int {
         if (m <= 0) { return -1; }
         int base = mod(a, m);
         int r = mod(1, m);
@@ -220,7 +220,7 @@ class Math {
     }
 
     /* akar kuadrat bulat ke bawah (n >= 0) */
-    static int sqrt(int n) {
+    fn sqrt(int n) : int {
         if (n < 0) { return -1; }
         if (n < 2) { return n; }
         int x = n;
@@ -233,7 +233,7 @@ class Math {
     }
 
     /* akar pangkat tiga bulat ke bawah, tanda dipertahankan */
-    static int cbrt(int n) {
+    fn cbrt(int n) : int {
         boolean neg = n < 0;
         int m = n;
         if (neg) { m = -m; }
@@ -250,7 +250,7 @@ class Math {
     }
 
     /* log2 bulat ke bawah (n >= 1) */
-    static int log2(int n) {
+    fn log2(int n) : int {
         if (n < 1) { return -1; }
         int x = n;
         int c = 0;
@@ -262,7 +262,7 @@ class Math {
     }
 
     /* log10 bulat ke bawah (n >= 1) */
-    static int log10(int n) {
+    fn log10(int n) : int {
         if (n < 1) { return -1; }
         int x = n;
         int c = 0;
@@ -273,20 +273,20 @@ class Math {
         return c;
     }
 
-    static boolean isPerfectSquare(int n) {
+    fn isPerfectSquare(int n) : boolean {
         if (n < 0) { return false; }
         int r = sqrt(n);
         return r * r == n;
     }
 
-    static boolean isPerfectCube(int n) {
+    fn isPerfectCube(int n) : boolean {
         int c = cbrt(n);
         return c * c * c == n;
     }
 
     /* ═══════════════ FPB / KPK / modular ═══════════════ */
 
-    static int gcd(int a, int b) {
+    fn gcd(int a, int b) : int {
         if (a < 0) { a = -a; }
         if (b < 0) { b = -b; }
         while (b != 0) {
@@ -297,21 +297,21 @@ class Math {
         return a;
     }
 
-    static int gcd3(int a, int b, int c) {
+    fn gcd3(int a, int b, int c) : int {
         return gcd(gcd(a, b), c);
     }
 
     /* KPK; bagi dulu supaya tidak mudah overflow */
-    static int lcm(int a, int b) {
+    fn lcm(int a, int b) : int {
         if (a == 0 || b == 0) { return 0; }
         return abs(a) / gcd(a, b) * abs(b);
     }
 
-    static int lcm3(int a, int b, int c) {
+    fn lcm3(int a, int b, int c) : int {
         return lcm(lcm(a, b), c);
     }
 
-    static boolean isCoprime(int a, int b) {
+    fn isCoprime(int a, int b) : boolean {
         return gcd(a, b) == 1;
     }
 
@@ -348,7 +348,7 @@ class Math {
     }
 
     /* invers a modulo m (m > 1); -1 bila tidak ada */
-    static int modInverse(int a, int m) {
+    fn modInverse(int a, int m) : int {
         if (m <= 1) { return -1; }
         int[] e = extendedGcd(a, m);
         if (e[0] != 1) { return -1; }
@@ -358,7 +358,7 @@ class Math {
     /* ═══════════════ prima & faktorisasi ═══════════════ */
 
     /* uji prima 6k±1; aman untuk seluruh int32 (pakai n/i) */
-    static boolean isPrime(int n) {
+    fn isPrime(int n) : boolean {
         if (n < 2) { return false; }
         if (n < 4) { return true; }
         if (n % 2 == 0 || n % 3 == 0) { return false; }
@@ -371,7 +371,7 @@ class Math {
     }
 
     /* prima berikutnya > n */
-    static int nextPrime(int n) {
+    fn nextPrime(int n) : int {
         int x = n + 1;
         if (x < 2) { x = 2; }
         if (x == 2) { return 2; }
@@ -384,7 +384,7 @@ class Math {
     }
 
     /* prima terbesar < n; -1 bila tidak ada */
-    static int prevPrime(int n) {
+    fn prevPrime(int n) : int {
         if (n <= 2) { return -1; }
         int x = n - 1;
         if (x == 2) { return 2; }
@@ -439,12 +439,12 @@ class Math {
     }
 
     /* banyaknya prima <= n (π(n)) */
-    static int primeCount(int n) {
+    fn primeCount(int n) : int {
         return primesUpTo(n).length;
     }
 
     /* prima ke-k, k mulai 1 (2,3,5,...); 0 bila melampaui int */
-    static int nthPrime(int k) {
+    fn nthPrime(int k) : int {
         if (k < 1) { return 0; }
         int found = 0;
         int x = 1;
@@ -491,7 +491,7 @@ class Math {
     }
 
     /* jumlah pembagi positif d(n) */
-    static int numDivisors(int n) {
+    fn numDivisors(int n) : int {
         if (n < 1) { return 0; }
         int m = n;
         int count = 1;
@@ -516,7 +516,7 @@ class Math {
     }
 
     /* jumlah semua pembagi positif σ(n) */
-    static int sumDivisors(int n) {
+    fn sumDivisors(int n) : int {
         if (n < 1) { return 0; }
         int m = n;
         int sigma = 1;
@@ -539,25 +539,25 @@ class Math {
     }
 
     /* jumlah pembagi sejati (kecuali n) */
-    static int aliquotSum(int n) {
+    fn aliquotSum(int n) : int {
         if (n < 1) { return 0; }
         return sumDivisors(n) - n;
     }
 
-    static boolean isPerfect(int n) {
+    fn isPerfect(int n) : boolean {
         return n > 1 && aliquotSum(n) == n;
     }
 
-    static boolean isAbundant(int n) {
+    fn isAbundant(int n) : boolean {
         return aliquotSum(n) > n;
     }
 
-    static boolean isDeficient(int n) {
+    fn isDeficient(int n) : boolean {
         return aliquotSum(n) < n;
     }
 
     /* φ(n) Euler */
-    static int eulerPhi(int n) {
+    fn eulerPhi(int n) : int {
         if (n < 1) { return 0; }
         int m = n;
         int phi = n;
@@ -574,7 +574,7 @@ class Math {
     }
 
     /* hasil kali faktor prima berbeda: 360 → 2*3*5 = 30 */
-    static int radical(int n) {
+    fn radical(int n) : int {
         if (n < 1) { return 0; }
         int m = n;
         int r = 1;
@@ -591,7 +591,7 @@ class Math {
     }
 
     /* fungsi Möbius μ(n) */
-    static int mobius(int n) {
+    fn mobius(int n) : int {
         if (n < 1) { return 0; }
         int m = n;
         int distinct = 0;
@@ -611,7 +611,7 @@ class Math {
 
     /* ═══════════════ kombinatorika ═══════════════ */
 
-    static int factorial(int n) {
+    fn factorial(int n) : int {
         if (n < 0) { return 0; }
         int r = 1;
         for (int i = 2; i <= n; i++) {
@@ -621,7 +621,7 @@ class Math {
     }
 
     /* C(n,k) — perkalian eksak bertahap (aman selama hasil muat int) */
-    static int binomial(int n, int k) {
+    fn binomial(int n, int k) : int {
         if (n < 0 || k < 0 || k > n) { return 0; }
         int kk = k;
         if (kk > n - kk) { kk = n - kk; }
@@ -633,7 +633,7 @@ class Math {
     }
 
     /* P(n,k) = n!/(n-k)! */
-    static int permutation(int n, int k) {
+    fn permutation(int n, int k) : int {
         if (n < 0 || k < 0 || k > n) { return 0; }
         int r = 1;
         for (int i = 0; i < k; i++) {
@@ -643,13 +643,13 @@ class Math {
     }
 
     /* bilangan Catalan C(n) = C(2n,n)/(n+1) */
-    static int catalan(int n) {
+    fn catalan(int n) : int {
         if (n < 0) { return 0; }
         return binomial(2 * n, n) / (n + 1);
     }
 
     /* Fibonacci iteratif (n >= 0) */
-    static int fib(int n) {
+    fn fib(int n) : int {
         if (n < 0) { return 0; }
         int a = 0;
         int b = 1;
@@ -662,7 +662,7 @@ class Math {
     }
 
     /* Lucas L(n): 2,1,3,4,7,11,... */
-    static int lucas(int n) {
+    fn lucas(int n) : int {
         if (n < 0) { return 0; }
         if (n == 0) { return 2; }
         int a = 2;
@@ -676,7 +676,7 @@ class Math {
     }
 
     /* Tribonacci: 0,0,1,1,2,4,7,13,... */
-    static int tribonacci(int n) {
+    fn tribonacci(int n) : int {
         if (n < 0) { return 0; }
         if (n == 0) { return 0; }
         if (n <= 2) { return 1; }
@@ -693,13 +693,13 @@ class Math {
     }
 
     /* bilangan segitiga T(n) = n(n+1)/2 (n >= 0) */
-    static int triangular(int n) {
+    fn triangular(int n) : int {
         if (n < 0) { return 0; }
         return n * (n + 1) / 2;
     }
 
     /* derangement !n (subfaktorial) */
-    static int derangement(int n) {
+    fn derangement(int n) : int {
         if (n < 0) { return 0; }
         if (n == 0) { return 1; }
         if (n == 1) { return 0; }
@@ -714,7 +714,7 @@ class Math {
     }
 
     /* bilangan Stirling jenis kedua S(n,k) */
-    static int stirling2(int n, int k) {
+    fn stirling2(int n, int k) : int {
         if (n < 0 || k < 0 || k > n) { return 0; }
         int[] prev = new int[k + 1];
         prev[0] = 1;
@@ -731,7 +731,7 @@ class Math {
     }
 
     /* bilangan Bell B(n) = Σ S(n,k) */
-    static int bell(int n) {
+    fn bell(int n) : int {
         if (n < 0) { return 0; }
         int total = 0;
         for (int k = 0; k <= n; k++) {
@@ -743,27 +743,27 @@ class Math {
     /* ═══════════════ geometri integer ═══════════════ */
 
     /* kuadrat jarak Euclidean */
-    static int distanceSq(int x1, int y1, int x2, int y2) {
+    fn distanceSq(int x1, int y1, int x2, int y2) : int {
         int dx = x2 - x1;
         int dy = y2 - y1;
         return dx * dx + dy * dy;
     }
 
     /* jarak Manhattan */
-    static int manhattan(int x1, int y1, int x2, int y2) {
+    fn manhattan(int x1, int y1, int x2, int y2) : int {
         return abs(x2 - x1) + abs(y2 - y1);
     }
 
-    static int rectArea(int w, int h) {
+    fn rectArea(int w, int h) : int {
         return w * h;
     }
 
-    static int rectPerimeter(int w, int h) {
+    fn rectPerimeter(int w, int h) : int {
         return 2 * (w + h);
     }
 
     /* apakah (a,b,c) sisi segitiga siku-siku (urut sembarang) */
-    static boolean isRightTriangle(int a, int b, int c) {
+    fn isRightTriangle(int a, int b, int c) : boolean {
         int x = max3(a, b, c);
         int s1 = 0;
         int s2 = 0;
@@ -774,13 +774,13 @@ class Math {
     }
 
     /* 16·luas² segitiga (rumus Heron, bilangan bulat): sisi a,b,c */
-    static int heron16(int a, int b, int c) {
+    fn heron16(int a, int b, int c) : int {
         int p = a + b + c;
         return p * (p - 2 * a) * (p - 2 * b) * (p - 2 * c);
     }
 
     /* apakah tiga sisi membentuk segitiga valid */
-    static boolean isTriangle(int a, int b, int c) {
+    fn isTriangle(int a, int b, int c) : boolean {
         if (a <= 0 || b <= 0 || c <= 0) { return false; }
         return a + b > c && a + c > b && b + c > a;
     }

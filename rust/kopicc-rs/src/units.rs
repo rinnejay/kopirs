@@ -178,10 +178,11 @@ fn find_use_module(name: &str, line: u32) -> UseTarget {
                 return UseTarget::File(cand);
             }
         }
-        for cand in [root.join(name), root.join(&low)] {
-            if cand.is_dir() {
-                return UseTarget::Dir(cand);
-            }
+        // Direktori hanya cocok bila nama sesuai secara case-sensitive,
+        // sehingga `use Scene;` tidak kecocokan folder `scene/` dan memuat
+        // seluruh isinya.
+        if root.join(name).is_dir() {
+            return UseTarget::Dir(root.join(name));
         }
     }
     for root in &roots {

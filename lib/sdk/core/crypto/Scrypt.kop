@@ -11,19 +11,19 @@
  * Bergantung Pbkdf2.kop (PBKDF2-HMAC-SHA256) dan Bytes.kop.
  */
 
-import Pbkdf2;
-import Bytes;
+use Pbkdf2;
+use Bytes;
 
 class Scrypt {
 
     /* rotasi kiri 32-bit */
-    private static int rotl(int x, int n) {
+    fn rotl(int x, int n) : int {
         if (n == 0) return x;
         return (x << n) | (x >>> (32 - n));
     }
 
     /*-load 4 kata 32-bit little-endian dari 16 byte pada pos */
-    private static void loadWords(int[] b, int pos, int[] w) {
+    fn loadWords(int[] b, int pos, int[] w)  {
         for (int i = 0; i < 16; i++) {
             int v = 0;
             for (int j = 3; j >= 0; j--) {
@@ -34,7 +34,7 @@ class Scrypt {
     }
 
     /* simpan 16 kata 32-bit little-endian → 64 byte */
-    private static void storeWords(int[] w, int[] out, int pos) {
+    fn storeWords(int[] w, int[] out, int pos)  {
         for (int i = 0; i < 16; i++) {
             int v = w[i];
             for (int j = 0; j < 4; j++) {
@@ -45,7 +45,7 @@ class Scrypt {
     }
 
     /* Salsa20/8 core pada 64 byte (blok 16 kata) */
-    private static void salsa8(int[] in, int pos, int[] out, int opos) {
+    fn salsa8(int[] in, int pos, int[] out, int opos)  {
         int[] x = new int[16];
         loadWords(in, pos, x);
         int[] orig = new int[16];
@@ -117,7 +117,7 @@ class Scrypt {
     /* integerify: 8 byte pertama dari blok 64-byte terakhir (little-endian)
      * sebagai unsigned 32-bit; dikembalikan sebagai long agar bisa
      * dimodulo N tanpa tanda. */
-    private static long integerify(int[] b, int r) {
+    fn integerify(int[] b, int r) : long {
         int pos = (2 * r - 1) * 64;
         long v = 0;
         for (int i = 7; i >= 0; i--) {

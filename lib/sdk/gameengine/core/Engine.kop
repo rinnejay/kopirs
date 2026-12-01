@@ -13,7 +13,7 @@
 //       eng.frame(ft, cfg, ms);
 //   }
 
-import FrameTime;
+use FrameTime;
 
 class EngineConfig {
     int windowWidth;
@@ -53,7 +53,7 @@ class Engine {
     }
 
     // siapkan loop; panggil sekali sebelum frame pertama
-    void init(FrameTime ft, EngineConfig cfg) {
+    fn init(FrameTime ft, EngineConfig cfg)  {
         ft.reset();
         ft.setFixedDelta(cfg.fixedDelta);
         ft.setMaxSubSteps(cfg.maxSubSteps);
@@ -62,13 +62,13 @@ class Engine {
         this.initialized = 1;
     }
 
-    boolean running() { return this.runningFlag != 0; }
+    fn running() : boolean { return this.runningFlag != 0; }
 
-    void quit() { this.runningFlag = 0; }
+    fn quit()  { this.runningFlag = 0; }
 
     // satu frame: tick waktu, jalankan semua fixed step, lalu endFrame.
     // Return jumlah fixed step yang dijalankan.
-    int frame(FrameTime ft, EngineConfig cfg, float frameMs) {
+    fn frame(FrameTime ft, EngineConfig cfg, float frameMs) : int {
         if (this.initialized == 0) { this.init(ft, cfg); }
         ft.tick(frameMs);
         int steps = 0;

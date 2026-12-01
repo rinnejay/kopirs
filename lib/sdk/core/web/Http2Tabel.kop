@@ -5,7 +5,7 @@
  *   - stName/stVal   : tabel statik 61 entri (Appendix A), ASCII
  *   - stNameOff/stValOff : offset u16 per entri (62 = sentinel akhir)
  */
-import Cipher;
+use Cipher;
 
 class Http2Tabel {
 

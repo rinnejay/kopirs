@@ -1,6 +1,6 @@
 // audio/Music.kop — musik latar + crossfade (Fase 10).
 
-import AudioClip;
+use AudioClip;
 
 class Music {
     AudioClip current;
@@ -35,7 +35,7 @@ class Music {
         this.name = "";
     }
 
-    void play(AudioClip c, float vol, boolean lp) {
+    fn play(AudioClip c, float vol, boolean lp)  {
         this.current = c;
         this.hasCurrent = 1;
         this.hasNext = 0;
@@ -47,7 +47,7 @@ class Music {
         this.name = c.name;
     }
 
-    void stop(float fade) {
+    fn stop(float fade)  {
         if (fade <= 0.0f) {
             this.playing = 0;
             this.volume = 0.0f;
@@ -58,7 +58,7 @@ class Music {
         this.targetVolume = 0.0f;
     }
 
-    void crossFadeTo(AudioClip c, float dur) {
+    fn crossFadeTo(AudioClip c, float dur)  {
         this.next = c;
         this.hasNext = 1;
         this.crossfading = 1;
@@ -73,13 +73,13 @@ class Music {
         this.fadeSpeed = this.volume / dur;
     }
 
-    void setVolume(float v) {
+    fn setVolume(float v)  {
         if (v < 0.0f) v = 0.0f;
         this.volume = v;
         this.targetVolume = v;
     }
 
-    void update(float dt) {
+    fn update(float dt)  {
         if (this.crossfading != 0) {
             this.volume = this.volume - this.fadeSpeed * dt;
             if (this.volume <= 0.0f) {
@@ -105,8 +105,8 @@ class Music {
         }
     }
 
-    float currentVolume() { return this.volume; }
-    String currentName() { return this.name; }
-    boolean isPlaying() { return this.playing != 0; }
-    boolean isCrossfading() { return this.crossfading != 0; }
+    fn currentVolume() : float { return this.volume; }
+    fn currentName() : String { return this.name; }
+    fn isPlaying() : boolean { return this.playing != 0; }
+    fn isCrossfading() : boolean { return this.crossfading != 0; }
 }

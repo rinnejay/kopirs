@@ -1,9 +1,10 @@
-import PhysicsWorld2D;
-import Body2D;
-import Collider2D;
-import BroadPhase;
-import NarrowPhase;
-import Solver2D;
+use PhysicsWorld2D;
+use Body2D;
+use Collider2D;
+use BroadPhase;
+use NarrowPhase;
+use Solver2D;
+use World;
 // physics/Physics2D.kop — fisika 2D (Fase 7).
 //
 // Integrasi Verlet + resolusi tumbukan lingkaran (impulse-based).
@@ -28,7 +29,7 @@ class Physics2D {
     }
 
     // satu fixed step
-    void step(World w, float dt, float gravityY) {
+    fn step(World w, float dt, float gravityY)  {
         this.collisionCount = 0;
         int[] buf = new int[4096];
         int n = w.entities(buf);
@@ -60,7 +61,7 @@ class Physics2D {
     }
 
     // deteksi + resolusi semua pasangan
-    void collideAll(World w, int[] buf, int n) {
+    fn collideAll(World w, int[] buf, int n)  {
         int i = 0;
         while (i < n) {
             int a = buf[i];
@@ -76,7 +77,7 @@ class Physics2D {
     }
 
     // resolusi tumbukan pasangan lingkaran
-    void collide(World w, int a, int b) {
+    fn collide(World w, int a, int b)  {
         if (w.bodyStatic(a) != 0 && w.bodyStatic(b) != 0) return;
         float dx = w.posX(b) - w.posX(a);
         float dy = w.posY(b) - w.posY(a);
@@ -127,7 +128,7 @@ class Physics2D {
     }
 
     // helper sqrt tanpa import F (hindari siklus)
-    static float sqrtf(float x) {
+    fn sqrtf(float x) : float {
         if (x <= 0.0f) return 0.0f;
         float g = x;
         int i = 0;
@@ -138,5 +139,5 @@ class Physics2D {
         return g;
     }
 
-    static float minf(float a, float b) { return a < b ? a : b; }
+    fn minf(float a, float b) : float { return a < b ? a : b; }
 }

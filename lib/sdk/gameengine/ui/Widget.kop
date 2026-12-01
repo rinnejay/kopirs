@@ -8,41 +8,41 @@
 // hanyalah pabrik + helper yang mengisi field Widget.
 
 class Widget {
-    static int PANEL() { return 0; }
-    static int BUTTON() { return 1; }
-    static int TEXT() { return 2; }
-    static int IMAGE() { return 3; }
-    static int INPUT() { return 4; }
-    static int SCROLL() { return 5; }
-    static int LIST() { return 6; }
-    static int SLIDER() { return 7; }
-    static int TOGGLE() { return 8; }
-    static int TOOLTIP() { return 9; }
+    fn PANEL() : int { return 0; }
+    fn BUTTON() : int { return 1; }
+    fn TEXT() : int { return 2; }
+    fn IMAGE() : int { return 3; }
+    fn INPUT() : int { return 4; }
+    fn SCROLL() : int { return 5; }
+    fn LIST() : int { return 6; }
+    fn SLIDER() : int { return 7; }
+    fn TOGGLE() : int { return 8; }
+    fn TOOLTIP() : int { return 9; }
 
-    static int PROGRESS() { return 10; }
+    fn PROGRESS() : int { return 10; }
 
-    static int DIVIDER() { return 11; }
-    static int SLIDER2() { return 11; }
+    fn DIVIDER() : int { return 11; }
+    fn SLIDER2() : int { return 11; }
 
-    static int ROLE_TITLEBAR() { return 1; }
-    static int ROLE_MENU() { return 2; }
+    fn ROLE_TITLEBAR() : int { return 1; }
+    fn ROLE_MENU() : int { return 2; }
 
-    static int ROLE_MIN() { return 3; }
-    static int ROLE_MAX() { return 4; }
-    static int ROLE_CLOSE() { return 5; }
-    static int ROLE_DRAWER() { return 6; }
-    static int ROLE_SIDEBAR_ITEM() { return 7; }
-    static int ROLE_TAB() { return 8; }
-    static int ROLE_TOAST() { return 9; }
-    static int ROLE_DIALOG() { return 10; }
-    static int ROLE_DIALOG_OK() { return 11; }
-    static int ROLE_DIALOG_CANCEL() { return 12; }
-    static int ROLE_MENU_ITEM() { return 13; }
+    fn ROLE_MIN() : int { return 3; }
+    fn ROLE_MAX() : int { return 4; }
+    fn ROLE_CLOSE() : int { return 5; }
+    fn ROLE_DRAWER() : int { return 6; }
+    fn ROLE_SIDEBAR_ITEM() : int { return 7; }
+    fn ROLE_TAB() : int { return 8; }
+    fn ROLE_TOAST() : int { return 9; }
+    fn ROLE_DIALOG() : int { return 10; }
+    fn ROLE_DIALOG_OK() : int { return 11; }
+    fn ROLE_DIALOG_CANCEL() : int { return 12; }
+    fn ROLE_MENU_ITEM() : int { return 13; }
 
     // layout mode
-    static int LAYOUT_FLEX() { return 0; }
-    static int LAYOUT_GRID() { return 1; }
-    static int LAYOUT_ABSOLUTE() { return 2; }
+    fn LAYOUT_FLEX() : int { return 0; }
+    fn LAYOUT_GRID() : int { return 1; }
+    fn LAYOUT_ABSOLUTE() : int { return 2; }
 
     int kind;
     int id;
@@ -303,77 +303,77 @@ class Widget {
 
     // ── konfigurasi ──────────────────────────────────────────────
 
-    void setAbsolute() { this.layoutKind = LAYOUT_ABSOLUTE(); }
+    fn setAbsolute()  { this.layoutKind = LAYOUT_ABSOLUTE(); }
 
-    void setRadius(float r) { }
+    fn setRadius(float r)  { }
 
-    void setBorder(float w, int col) { }
+    fn setBorder(float w, int col)  { }
 
-    void setGradient(int a, int b) { }
+    fn setGradient(int a, int b)  { }
 
-    void setShadow(float sx, float sy, float blur, int col) { }
+    fn setShadow(float sx, float sy, float blur, int col)  { }
 
-    void setRole(int role, int id, Widget owner) { }
+    fn setRole(int role, int id, Widget owner)  { }
 
-    void setTextAlign(int a) { this.textAlign = a; }
+    fn setTextAlign(int a)  { this.textAlign = a; }
 
-    void setAnchorLeft(float v) { }
+    fn setAnchorLeft(float v)  { }
 
-    void setAnchorRight(float v) { }
+    fn setAnchorRight(float v)  { }
 
-    void setAnchorTop(float v) { }
+    fn setAnchorTop(float v)  { }
 
-    void setAnchorBottom(float v) { }
+    fn setAnchorBottom(float v)  { }
 
-    void setClipChildren(int v) { }
+    fn setClipChildren(int v)  { }
 
-    void fillWidth() { this.width = -1.0f; }
+    fn fillWidth()  { this.width = -1.0f; }
 
-    void fillHeight() { this.height = -1.0f; }
+    fn fillHeight()  { this.height = -1.0f; }
 
-    void setSize(float w, float h) {
+    fn setSize(float w, float h)  {
         this.width = w; this.height = h;
         this.lw = w; this.lh = h;
     }
-    void setPos(float px, float py) { this.x = px; this.y = py; }
-    void setMargin(float l, float t, float r, float b) {
+    fn setPos(float px, float py)  { this.x = px; this.y = py; }
+    fn setMargin(float l, float t, float r, float b)  {
         this.marginL = l; this.marginT = t;
         this.marginR = r; this.marginB = b;
     }
-    void setPadding(float l, float t, float r, float b) {
+    fn setPadding(float l, float t, float r, float b)  {
         this.paddingL = l; this.paddingT = t;
         this.paddingR = r; this.paddingB = b;
     }
-    void setFlex(float grow, float shrink, float basis) {
+    fn setFlex(float grow, float shrink, float basis)  {
         this.flexGrow = grow;
         this.flexShrink = shrink;
         this.flexBasis = basis;
     }
-    void setLayout(int mode) { this.layoutKind = mode; }
-    void setFlexDirection(int d) { this.flexDirection = d; }
-    void setJustify(int j) { this.justifyContent = j; }
-    void setAlign(int a) { this.alignItems = a; }
-    void setGap(float g) { this.gap = g; }
-    void setWrap(boolean on) { this.wrap = on; }
-    void setGrid(int cols) {
+    fn setLayout(int mode)  { this.layoutKind = mode; }
+    fn setFlexDirection(int d)  { this.flexDirection = d; }
+    fn setJustify(int j)  { this.justifyContent = j; }
+    fn setAlign(int a)  { this.alignItems = a; }
+    fn setGap(float g)  { this.gap = g; }
+    fn setWrap(boolean on)  { this.wrap = on; }
+    fn setGrid(int cols)  {
         this.layoutKind = 1;
         if (cols < 1) cols = 1;
         this.gridColumns = cols;
     }
-    void setText(String s) { this.text = s; }
-    void setColors(int fg, int bg, int border) {
+    fn setText(String s)  { this.text = s; }
+    fn setColors(int fg, int bg, int border)  {
         this.textColor = fg;
         this.bgColor = bg;
         this.borderColor = border;
     }
-    void setFontSize(float s) { this.fontSize = s; }
-    void show() { this.visible = true; }
-    void hide() { this.visible = false; }
-    void setEnabled(boolean on) { this.enabled = on; }
+    fn setFontSize(float s)  { this.fontSize = s; }
+    fn show()  { this.visible = true; }
+    fn hide()  { this.visible = false; }
+    fn setEnabled(boolean on)  { this.enabled = on; }
 
     // ── pohon ────────────────────────────────────────────────────
 
-    void addChild(Widget c) {
+    fn addChild(Widget c)  {
         if (c == this) return;
         c.parent = this;
         c.nextSibling = this;
@@ -388,7 +388,7 @@ class Widget {
         this.childCount = this.childCount + 1;
     }
 
-    void removeChild(Widget c) {
+    fn removeChild(Widget c)  {
         if (c == this) return;
         Widget prev = this;
         Widget cur = this.firstChild;
@@ -407,7 +407,7 @@ class Widget {
         }
     }
 
-    void clearChildren() {
+    fn clearChildren()  {
         Widget c = this.firstChild;
         while (c != this) {
             Widget n = c.nextSibling;
@@ -420,7 +420,7 @@ class Widget {
         this.childCount = 0;
     }
 
-    int indexOfChild(Widget c) {
+    fn indexOfChild(Widget c) : int {
         int i = 0;
         Widget cur = this.firstChild;
         while (cur != this) {
@@ -445,28 +445,28 @@ class Widget {
 
     // ── geometri ─────────────────────────────────────────────────
 
-    float absX() {
+    fn absX() : float {
         if (this.parent == this) return this.lx;
         Widget p = this.parent;
         return this.lx + p.absX();
     }
 
-    float absY() {
+    fn absY() : float {
         if (this.parent == this) return this.ly;
         Widget p = this.parent;
         return this.ly + p.absY();
     }
 
-    float centerX() { return this.absX() + this.lw * 0.5f; }
-    float centerY() { return this.absY() + this.lh * 0.5f; }
+    fn centerX() : float { return this.absX() + this.lw * 0.5f; }
+    fn centerY() : float { return this.absY() + this.lh * 0.5f; }
 
-    boolean containsPoint(float px, float py) {
+    fn containsPoint(float px, float py) : boolean {
         float ax = this.absX();
         float ay = this.absY();
         return px >= ax && px <= ax + this.lw && py >= ay && py <= ay + this.lh;
     }
 
-    boolean canFocus() {
+    fn canFocus() : boolean {
         return this.visible && this.enabled && this.focusable;
     }
 
@@ -487,15 +487,15 @@ class Widget {
 
     // ── event sederhana ─────────────────────────────────────────
 
-    void press() { this.pressed = true; }
-    void release(boolean inside) {
+    fn press()  { this.pressed = true; }
+    fn release(boolean inside)  {
         if (this.pressed && inside) {
             this.clicked = 1;
             this.clickCount = this.clickCount + 1;
         }
         this.pressed = false;
     }
-    boolean takeClick() {
+    fn takeClick() : boolean {
         boolean r = this.clicked != 0;
         this.clicked = 0;
         return r;

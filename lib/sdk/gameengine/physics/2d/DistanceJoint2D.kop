@@ -1,7 +1,7 @@
 // physics/2d/DistanceJoint2D.kop — joint jarak (Fase 7).
 
-import Joint2D;
-import Math2D;
+use Joint2D;
+use Math2D;
 
 class DistanceJoint2D {
     static Joint2D make(int a, int b, float restLength) {
@@ -24,7 +24,7 @@ class DistanceJoint2D {
         return j;
     }
 
-    static float distance(float ax, float ay, float bx, float by) {
+    fn distance(float ax, float ay, float bx, float by) : float {
         return Math2D.sqrt(Math2D.distSq(ax, ay, bx, by));
     }
 }

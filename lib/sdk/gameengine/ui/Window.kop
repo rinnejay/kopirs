@@ -5,22 +5,22 @@
 // diproses UIManager. Jendela hidup di layer absolute milik UIManager,
 // jadi tidak mengganggu layout root.
 
-import Widget;
-import Button;
-import Color;
-import Anim;
-import Layout;
+use Widget;
+use Button;
+use Color;
+use Anim;
+use Layout;
 
 class Window {
-    static float barHeight(float s) {
+    fn barHeight(float s) : float {
         float h = 30.0f * s;
         if (h < 22.0f) h = 22.0f;
         return h;
     }
 
-    static int titleBg() { return Color.rgb(15, 23, 42); }
-    static int panelBg() { return Color.rgb(30, 41, 59); }
-    static int borderCol() { return Color.rgba(100, 116, 139, 170); }
+    fn titleBg() : int { return Color.rgb(15, 23, 42); }
+    fn panelBg() : int { return Color.rgb(30, 41, 59); }
+    fn borderCol() : int { return Color.rgba(100, 116, 139, 170); }
 
     static Widget button(String label, float x, float y, float bw, float bh,
                          float s, int role, Widget win) {
@@ -129,12 +129,12 @@ class Window {
         return win;
     }
 
-    static void layout(Widget win) {
+    fn layout(Widget win)  {
         Layout.apply(win);
     }
 
     // pindahkan jendela ke depan (urutan gambar = urutan anak layer)
-    static void toFront(Widget win) {
+    fn toFront(Widget win)  {
         Widget p = win.parent;
         if (p == win) return;
         p.removeChild(win);
@@ -142,13 +142,13 @@ class Window {
         Window.reflow(win);
     }
 
-    static void reflow(Widget win) {
+    fn reflow(Widget win)  {
         Widget p = win.parent;
         if (p != win && p.visible) Layout.apply(p);
         Layout.apply(win);
     }
 
-    static void minimize(Widget win) {
+    fn minimize(Widget win)  {
         if (win.winState == 1) {
             Window.restore(win);
             return;
@@ -169,7 +169,7 @@ class Window {
         Window.reflow(win);
     }
 
-    static void maximize(Widget win) {
+    fn maximize(Widget win)  {
         if (win.winState == 2) {
             Window.restore(win);
             return;
@@ -202,7 +202,7 @@ class Window {
         Window.reflow(win);
     }
 
-    static void restore(Widget win) {
+    fn restore(Widget win)  {
         win.winState = 0;
         win.x = win.winX0;
         win.y = win.winY0;
@@ -216,12 +216,12 @@ class Window {
         Window.reflow(win);
     }
 
-    static void close(Widget win) {
+    fn close(Widget win)  {
         Anim.stop(win);
         win.hide();
     }
 
-    static void drag(Widget win, float dx, float dy) {
+    fn drag(Widget win, float dx, float dy)  {
         if (win.winState != 0) return;
         win.x = win.x + dx;
         win.y = win.y + dy;
@@ -235,6 +235,6 @@ class Window {
         Window.reflow(win);
     }
 
-    static boolean isMinimized(Widget win) { return win.winState == 1; }
-    static boolean isMaximized(Widget win) { return win.winState == 2; }
+    fn isMinimized(Widget win) : boolean { return win.winState == 1; }
+    fn isMaximized(Widget win) : boolean { return win.winState == 2; }
 }

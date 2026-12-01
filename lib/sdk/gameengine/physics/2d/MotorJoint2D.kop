@@ -1,7 +1,7 @@
 // physics/2d/MotorJoint2D.kop — joint motor sudut (Fase 7).
 
-import Joint2D;
-import JointType;
+use Joint2D;
+use JointType;
 
 class MotorJoint2D {
     static Joint2D make(int a, int b, float speed, float maxForce) {

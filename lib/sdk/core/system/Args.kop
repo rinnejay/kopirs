@@ -8,13 +8,13 @@
 //   String out = Args.value("--out", "a.txt");
 //   String[] pos = Args.positionals();
 
-import Str;
+use Str;
 
 class Args {
 
-    static int count() { return Net.argc(); }
+    fn count() : int { return Net.argc(); }
 
-    static String at(int i) {
+    fn at(int i) : String {
         if (i < 0 || i >= Net.argc()) return "";
         return Net.argv(i);
     }
@@ -26,13 +26,13 @@ class Args {
         return out;
     }
 
-    static boolean isFlag(String a) {
+    fn isFlag(String a) : boolean {
         if (a.length == 0) return false;
         return a[0] == 45;                              /* '-' */
     }
 
     /* cocokkan "--nama", "-n", atau "--nama=nilai" */
-    static boolean hasFlag(String flag) {
+    fn hasFlag(String flag) : boolean {
         for (int i = 0; i < Net.argc(); i++) {
             String a = Net.argv(i);
             if (Str.eq(a, flag)) return true;
@@ -43,7 +43,7 @@ class Args {
     }
 
     /* nilai "--nama=nilai", "--nama nilai", atau "-n=nilai" */
-    static String value(String flag, String def) {
+    fn value(String flag, String def) : String {
         for (int i = 0; i < Net.argc(); i++) {
             String a = Net.argv(i);
             if (Str.eq(a, flag)) {
@@ -57,7 +57,7 @@ class Args {
         return def;
     }
 
-    static int intValue(String flag, int def) {
+    fn intValue(String flag, int def) : int {
         String v = value(flag, "");
         if (!Str.isNumber(v)) return def;
         return Str.toInt(v);
@@ -77,7 +77,7 @@ class Args {
     }
 
     /* perintah = positional pertama, "" bila tidak ada */
-    static String command() {
+    fn command() : String {
         String[] p = positionals();
         if (p.length == 0) return "";
         return p[0];

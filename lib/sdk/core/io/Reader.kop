@@ -15,8 +15,8 @@
  *   }
  */
 
-import File;
-import Text;
+use File;
+use Text;
 
 class Reader {
 
@@ -43,12 +43,12 @@ class Reader {
     }
 
     /* true bila file berhasil dibuka */
-    boolean valid() {
+    fn valid() : boolean {
         return this.fd >= 0;
     }
 
     /* isi buffer; false kalau sudah EOF */
-    boolean fill() {
+    fn fill() : boolean {
         if (this.pos < this.len) return true;
         if (this.eofSeen) return false;
         int got = File.readInto(this.fd, this.buf);
@@ -64,7 +64,7 @@ class Reader {
     }
 
     /* satu byte; -1 kalau EOF */
-    int readByte() {
+    fn readByte() : int {
         if (!this.fill()) return -1;
         int v = this.buf[this.pos] & 255;
         this.pos = this.pos + 1;
@@ -72,12 +72,12 @@ class Reader {
     }
 
     /* true kalau tidak ada byte lagi */
-    boolean eof() {
+    fn eof() : boolean {
         return !this.fill();
     }
 
     /* satu baris tanpa newline; "" kalau EOF */
-    String readLine() {
+    fn readLine() : String {
         int[] out = Text.make(64);
         boolean got = false;
         while (true) {
@@ -98,7 +98,7 @@ class Reader {
     }
 
     /* seluruh sisa isi sebagai teks */
-    String readAll() {
+    fn readAll() : String {
         int[] out = Text.make(1024);
         while (true) {
             int c = this.readByte();
@@ -125,12 +125,12 @@ class Reader {
     }
 
     /* jumlah byte yang belum dibaca (perkiraan) */
-    int available() {
+    fn available() : int {
         if (this.pos < this.len) return this.len - this.pos;
         return 0;
     }
 
-    void close() {
+    fn close()  {
         if (this.fd >= 0) {
             File.close(this.fd);
             this.fd = -1;

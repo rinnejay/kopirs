@@ -1,6 +1,6 @@
-import Vec3;
-import Quat;
-import Mat4;
+use Vec3;
+use Quat;
+use Mat4;
 // Transform.kop — Position + Rotation + Scale (local saja; parent opsional).
 
 class Transform {
@@ -52,7 +52,7 @@ class Transform {
         return pm.mul(lm);
     }
 
-    void setFromMat4(Mat4 m) {
+    fn setFromMat4(Mat4 m)  {
         this.position = m.getTranslation();
         this.scale = m.getScale();
         this.rotation = m.toQuat();
@@ -60,18 +60,18 @@ class Transform {
 
     // ── translation ───────────────────────────────────────────
 
-    void translate(Vec3 v) { this.position = this.position.add(v); }
-    void translateLocal(Vec3 v) {
+    fn translate(Vec3 v)  { this.position = this.position.add(v); }
+    fn translateLocal(Vec3 v)  {
         Vec3 dv = this.rotation.mulVec3(v);
         this.position = this.position.add(dv);
     }
 
     // ── rotation ──────────────────────────────────────────────
 
-    void rotate(Quat q) { this.rotation = q.mul(this.rotation); }
-    void rotateLocal(Quat q) { this.rotation = this.rotation.mul(q); }
+    fn rotate(Quat q)  { this.rotation = q.mul(this.rotation); }
+    fn rotateLocal(Quat q)  { this.rotation = this.rotation.mul(q); }
 
-    void rotateAround(Vec3 point, Vec3 axis, float angle) {
+    fn rotateAround(Vec3 point, Vec3 axis, float angle)  {
         Quat q = Quat.fromAxisAngle(axis, angle);
         Vec3 delta = this.position.sub(point);
         delta = q.mulVec3(delta);
@@ -79,20 +79,20 @@ class Transform {
         this.rotation = q.mul(this.rotation);
     }
 
-    void lookAt(Vec3 target, Vec3 up) {
+    fn lookAt(Vec3 target, Vec3 up)  {
         Vec3 d = target.sub(this.position);
         this.rotation = Quat.lookRotation(d, up);
     }
 
     // ── scale ─────────────────────────────────────────────────
 
-    void scaleBy(Vec3 s) {
+    fn scaleBy(Vec3 s)  {
         float sx = this.scale.x * s.x;
         float sy = this.scale.y * s.y;
         float sz = this.scale.z * s.z;
         this.scale = Vec3.from(sx, sy, sz);
     }
-    void setScale(float s) { this.scale = Vec3.from(s, s, s); }
+    fn setScale(float s)  { this.scale = Vec3.from(s, s, s); }
 
     // ── transforms ────────────────────────────────────────────
 
@@ -173,7 +173,7 @@ class Transform {
         return t;
     }
 
-    boolean equals(Transform other) {
+    fn equals(Transform other) : boolean {
         return this.position.equals(other.position) &&
                this.rotation.equals(other.rotation) &&
                this.scale.equals(other.scale);

@@ -1,7 +1,7 @@
 // Font.kop — font piksel 3x5 (0-9 A-Z), quad per piksel.
 // Digambar langsung ke SpriteBatch dunia (bebas bug atlas font).
 
-import SpriteBatch;
+use SpriteBatch;
 
 class Font {
     SpriteBatch b;
@@ -50,7 +50,7 @@ class Font {
         this.g[35] = "111001010100111"; // Z
     }
 
-    int glyphIndex(int ch) {
+    fn glyphIndex(int ch) : int {
         int i = 0;
         while (i < this.chars.length) {
             if (this.chars.charAt(i) == ch) return i;
@@ -59,11 +59,11 @@ class Font {
         return -1;
     }
 
-    float textW(String text, float scale) {
+    fn textW(String text, float scale) : float {
         return text.length * 4.0f * scale;
     }
 
-    void tiny(String text, float x, float y, float scale, int color) {
+    fn tiny(String text, float x, float y, float scale, int color)  {
         SpriteBatch bb = this.b;
         int n = text.length;
         int i = 0;

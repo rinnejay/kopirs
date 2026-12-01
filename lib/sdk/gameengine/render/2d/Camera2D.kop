@@ -4,8 +4,8 @@
 // screenX/Y memakai zoom tanpa rotasi (dipakai UI dan test deterministik);
 // rotasi disimpan untuk Renderer2D yang menghitung matriks penuh.
 
-import Rect;
-import Vec2;
+use Rect;
+use Vec2;
 
 class Camera2D {
     float x;              // posisi kamera (pusat view, koordinat world)
@@ -32,31 +32,31 @@ class Camera2D {
         this.shakeY = 0.0f;
     }
 
-    void setView(int w, int h) { this.viewW = w; this.viewH = h; }
-    void setPosition(float px, float py) { this.x = px; this.y = py; }
-    void setZoom(float z) {
+    fn setView(int w, int h)  { this.viewW = w; this.viewH = h; }
+    fn setPosition(float px, float py)  { this.x = px; this.y = py; }
+    fn setZoom(float z)  {
         if (z < 0.01f) z = 0.01f;
         this.zoom = z;
     }
-    void zoomBy(float factor) { this.setZoom(this.zoom * factor); }
-    void setRotation(float rad) { this.rotation = rad; }
-    void centerOn(float cx, float cy) { this.x = cx; this.y = cy; }
+    fn zoomBy(float factor)  { this.setZoom(this.zoom * factor); }
+    fn setRotation(float rad)  { this.rotation = rad; }
+    fn centerOn(float cx, float cy)  { this.x = cx; this.y = cy; }
 
     // world → screen: (p - cam) * zoom + view/2
-    float screenX(float wx) {
+    fn screenX(float wx) : float {
         return (wx - this.x) * this.zoom + (float)this.viewW * 0.5f;
     }
 
-    float screenY(float wy) {
+    fn screenY(float wy) : float {
         return (wy - this.y) * this.zoom + (float)this.viewH * 0.5f;
     }
 
     // screen → world (invers)
-    float worldX(float sx) {
+    fn worldX(float sx) : float {
         return (sx - (float)this.viewW * 0.5f) / this.zoom + this.x;
     }
 
-    float worldY(float sy) {
+    fn worldY(float sy) : float {
         return (sy - (float)this.viewH * 0.5f) / this.zoom + this.y;
     }
 
@@ -64,7 +64,7 @@ class Camera2D {
     Vec2 screenToWorld(Vec2 p) { return Vec2.from(this.worldX(p.x), this.worldY(p.y)); }
 
     // apakah titik world terlihat di viewport (dengan margin)
-    boolean visible(float wx, float wy, float margin) {
+    fn visible(float wx, float wy, float margin) : boolean {
         float sx = this.screenX(wx);
         float sy = this.screenY(wy);
         return sx >= 0.0f - margin && sx <= (float)this.viewW + margin &&
@@ -72,7 +72,7 @@ class Camera2D {
     }
 
     // ikuti target dengan smoothing (lerp)
-    void follow(float tx, float ty, float t) {
+    fn follow(float tx, float ty, float t)  {
         this.x = this.x + (tx - this.x) * t;
         this.y = this.y + (ty - this.y) * t;
     }
@@ -84,18 +84,18 @@ class Camera2D {
         return Rect.from(this.x - w * 0.5f, this.y - h * 0.5f, w, h);
     }
 
-    boolean visibleRect(Rect r) {
+    fn visibleRect(Rect r) : boolean {
         Rect v = this.viewRect();
         return v.intersectsRect(r);
     }
 
-    void startShake(float amp, float duration) {
+    fn startShake(float amp, float duration)  {
         this.shakeAmp = amp;
         this.shakeTime = duration;
     }
 
     // getaran deterministik: sinus dari sisa waktu
-    void updateShake(float dt) {
+    fn updateShake(float dt)  {
         if (this.shakeTime <= 0.0f) {
             this.shakeX = 0.0f;
             this.shakeY = 0.0f;
@@ -115,7 +115,7 @@ class Camera2D {
         if (k < 0.0f) k = 0.0f;
     }
 
-    float sinF(float v) {
+    fn sinF(float v) : float {
         while (v > 3.14159265f) v = v - 6.2831853f;
         while (v < -3.14159265f) v = v + 6.2831853f;
         float v2 = v * v;

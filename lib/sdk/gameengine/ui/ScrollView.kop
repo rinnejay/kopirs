@@ -1,6 +1,6 @@
 // ui/ScrollView.kop — area gulir + zoom (Fase 8).
 
-import Widget;
+use Widget;
 
 class ScrollView {
     static Widget make(float wd, float ht) {
@@ -13,19 +13,19 @@ class ScrollView {
         return w;
     }
 
-    static void setContent(Widget w, float cw, float ch) {
+    fn setContent(Widget w, float cw, float ch)  {
         w.contentW = cw;
         w.contentH = ch;
         ScrollView.clampScroll(w);
     }
 
-    static void scrollBy(Widget w, float dx, float dy) {
+    fn scrollBy(Widget w, float dx, float dy)  {
         w.scrollX = w.scrollX + dx;
         w.scrollY = w.scrollY + dy;
         ScrollView.clampScroll(w);
     }
 
-    static void clampScroll(Widget w) {
+    fn clampScroll(Widget w)  {
         float maxX = w.contentW * w.zoom - w.width;
         float maxY = w.contentH * w.zoom - w.height;
         if (maxX < 0.0f) maxX = 0.0f;
@@ -36,7 +36,7 @@ class ScrollView {
         if (w.scrollY > maxY) w.scrollY = maxY;
     }
 
-    static void pinch(Widget w, float factor) {
+    fn pinch(Widget w, float factor)  {
         if (factor <= 0.0f) return;
         w.zoom = w.zoom * factor;
         if (w.zoom < 0.25f) w.zoom = 0.25f;
@@ -44,13 +44,13 @@ class ScrollView {
         ScrollView.clampScroll(w);
     }
 
-    static float scrollRatio(Widget w) {
+    fn scrollRatio(Widget w) : float {
         float maxY = w.contentH * w.zoom - w.height;
         if (maxY <= 0.0f) return 0.0f;
         return w.scrollY / maxY;
     }
 
-    static boolean atBottom(Widget w) {
+    fn atBottom(Widget w) : boolean {
         float maxY = w.contentH * w.zoom - w.height;
         if (maxY <= 0.0f) return true;
         return w.scrollY >= maxY - 0.01f;

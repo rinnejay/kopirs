@@ -4,7 +4,7 @@
 // bila tidak cukup. Tidak butuh algoritma berat; cukup untuk sprite
 // game 2D dan hasilnya stabil antar-build (penting untuk test).
 
-import Rect;
+use Rect;
 
 class TextureAtlas {
     int width;
@@ -39,7 +39,7 @@ class TextureAtlas {
     }
 
     // tambah region; return id (1..count), -1 bila atlas penuh
-    int add(String name, int w, int h) {
+    fn add(String name, int w, int h) : int {
         if (w <= 0 || h <= 0 || w > this.width || h > this.height) return -1;
         if (this.usedX + w + this.padding > this.width) {
             this.usedY = this.usedY + this.shelfHeight + this.padding;
@@ -60,7 +60,7 @@ class TextureAtlas {
         return id;
     }
 
-    void grow() {
+    fn grow()  {
         int nc = this.cap * 2;
         String[] nn = new String[nc];
         int[] nx = new int[nc];
@@ -81,7 +81,7 @@ class TextureAtlas {
         this.cap = nc;
     }
 
-    int find(String name) {
+    fn find(String name) : int {
         int i = 0;
         while (i < this.count) {
             if (this.names[i] == name) return i + 1;
@@ -90,15 +90,15 @@ class TextureAtlas {
         return 0;
     }
 
-    String nameAt(int id) {
+    fn nameAt(int id) : String {
         if (id <= 0 || id > this.count) return "";
         return this.names[id - 1];
     }
 
-    int regionX(int id) { if (id <= 0 || id > this.count) return 0; return this.rx[id - 1]; }
-    int regionY(int id) { if (id <= 0 || id > this.count) return 0; return this.ry[id - 1]; }
-    int regionW(int id) { if (id <= 0 || id > this.count) return 0; return this.rw[id - 1]; }
-    int regionH(int id) { if (id <= 0 || id > this.count) return 0; return this.rh[id - 1]; }
+    fn regionX(int id) : int { if (id <= 0 || id > this.count) return 0; return this.rx[id - 1]; }
+    fn regionY(int id) : int { if (id <= 0 || id > this.count) return 0; return this.ry[id - 1]; }
+    fn regionW(int id) : int { if (id <= 0 || id > this.count) return 0; return this.rw[id - 1]; }
+    fn regionH(int id) : int { if (id <= 0 || id > this.count) return 0; return this.rh[id - 1]; }
 
     Rect regionRect(int id) {
         if (id <= 0 || id > this.count) return Rect.zero();
@@ -106,15 +106,15 @@ class TextureAtlas {
                          (float)this.rw[id - 1], (float)this.rh[id - 1]);
     }
 
-    float u0(int id) { return (float)this.regionX(id) / (float)this.width; }
-    float v0(int id) { return (float)this.regionY(id) / (float)this.height; }
-    float u1(int id) { return (float)(this.regionX(id) + this.regionW(id)) / (float)this.width; }
-    float v1(int id) { return (float)(this.regionY(id) + this.regionH(id)) / (float)this.height; }
+    fn u0(int id) : float { return (float)this.regionX(id) / (float)this.width; }
+    fn v0(int id) : float { return (float)this.regionY(id) / (float)this.height; }
+    fn u1(int id) : float { return (float)(this.regionX(id) + this.regionW(id)) / (float)this.width; }
+    fn v1(int id) : float { return (float)(this.regionY(id) + this.regionH(id)) / (float)this.height; }
 
     // persen area terpakai (0..100)
-    int occupancy() {
+    fn occupancy() : int {
         return (int)((float)(this.usedY + this.shelfHeight) * 100.0f / (float)this.height);
     }
 
-    int regionCount() { return this.count; }
+    fn regionCount() : int { return this.count; }
 }

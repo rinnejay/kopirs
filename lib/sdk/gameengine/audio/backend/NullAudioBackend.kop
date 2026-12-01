@@ -2,7 +2,7 @@
 //
 // Dinamai NullAudioBackend agar tidak bentrok dengan render/NullBackend.
 
-import AudioBackend;
+use AudioBackend;
 
 class NullAudioBackend {
     AudioBackend core;
@@ -27,7 +27,7 @@ class NullAudioBackend {
         this.dropped = 0;
     }
 
-    void record(int code, int a, int b, int c, int d) {
+    fn record(int code, int a, int b, int c, int d)  {
         if (this.cmdCount >= this.cmdCap) {
             this.dropped = this.dropped + 1;
             return;
@@ -41,54 +41,54 @@ class NullAudioBackend {
         this.cmdCount = i + 1;
     }
 
-    int init() {
+    fn init() : int {
         AudioBackend c = this.core;
         int r = c.init();
         if (r == 0) this.record(1, 0, 0, 0, 0);
         return r;
     }
 
-    int shutdown() {
+    fn shutdown() : int {
         AudioBackend c = this.core;
         int r = c.shutdown();
         if (r == 0) this.record(2, 0, 0, 0, 0);
         return r;
     }
 
-    int createBuffer(int ch, int rate, int frames) {
+    fn createBuffer(int ch, int rate, int frames) : int {
         AudioBackend c = this.core;
         int r = c.createBuffer(ch, rate, frames);
         if (r > 0) this.record(3, r, ch, rate, frames);
         return r;
     }
 
-    int play(int buffer, float volume, float pitch, int loop) {
+    fn play(int buffer, float volume, float pitch, int loop) : int {
         AudioBackend c = this.core;
         int r = c.play(buffer, volume, pitch, loop);
         if (r > 0) this.record(4, r, buffer, loop, (int)(volume * 100.0f));
         return r;
     }
 
-    int stop(int source) {
+    fn stop(int source) : int {
         AudioBackend c = this.core;
         int r = c.stop(source);
         if (r == 0) this.record(5, source, 0, 0, 0);
         return r;
     }
 
-    int setListener(float x, float y, float z, float fx, float fy, float fz) {
+    fn setListener(float x, float y, float z, float fx, float fy, float fz) : int {
         AudioBackend c = this.core;
         int r = c.setListener(x, y, z, fx, fy, fz);
         if (r == 0) this.record(6, (int)x, (int)y, (int)z, 0);
         return r;
     }
 
-    int commandCount() { return this.cmdCount; }
-    int commandAt(int i) {
+    fn commandCount() : int { return this.cmdCount; }
+    fn commandAt(int i) : int {
         if (i < 0 || i >= this.cmdCount) return -1;
         return this.cmds[i];
     }
-    int argAt(int i, int k) {
+    fn argAt(int i, int k) : int {
         if (i < 0 || i >= this.cmdCount) return -1;
         if (k == 0) return this.arg0[i];
         if (k == 1) return this.arg1[i];
@@ -96,6 +96,6 @@ class NullAudioBackend {
         if (k == 3) return this.arg3[i];
         return -1;
     }
-    int getActiveVoices() { return this.core.getActiveVoices(); }
-    int getBufferCount() { return this.core.getBufferCount(); }
+    fn getActiveVoices() : int { return this.core.getActiveVoices(); }
+    fn getBufferCount() : int { return this.core.getBufferCount(); }
 }

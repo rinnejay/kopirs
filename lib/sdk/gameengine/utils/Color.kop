@@ -7,25 +7,25 @@
 // jadi konversi int↔float di sini hanya untuk nilai kecil (0..255).
 
 class Color {
-    static int rgb(int r, int g, int b) {
+    fn rgb(int r, int g, int b) : int {
         return (r << 24) | (g << 16) | (b << 8) | 255;
     }
 
-    static int rgba(int r, int g, int b, int a) {
+    fn rgba(int r, int g, int b, int a) : int {
         return (r << 24) | (g << 16) | (b << 8) | (a & 255);
     }
 
-    static int red(int c)   { return (c >> 24) & 255; }
-    static int green(int c) { return (c >> 16) & 255; }
-    static int blue(int c)  { return (c >> 8) & 255; }
-    static int alpha(int c) { return c & 255; }
+    fn red(int c)   : int { return (c >> 24) & 255; }
+    fn green(int c) : int { return (c >> 16) & 255; }
+    fn blue(int c)  : int { return (c >> 8) & 255; }
+    fn alpha(int c) : int { return c & 255; }
 
-    static int withAlpha(int c, int a) {
+    fn withAlpha(int c, int a) : int {
         return (c & -256) | (a & 255);
     }
 
     // lerp 2 warna (per komponen, t 0..1)
-    static int lerp(int a, int b, float t) {
+    fn lerp(int a, int b, float t) : int {
         int ar = (a >> 24) & 255, ag = (a >> 16) & 255, ab = (a >> 8) & 255, aa = a & 255;
         int br = (b >> 24) & 255, bg = (b >> 16) & 255, bb = (b >> 8) & 255, ba = b & 255;
         int rr = (int)((float)ar + ((float)br - (float)ar) * t);
@@ -36,16 +36,16 @@ class Color {
     }
 
     // warna bawaan (awalan c_ karena red/green/blue sudah dipakai extractor)
-    static int c_white()  { return -1; }           // 0xFFFFFFFF
-    static int c_black()  { return 255; }          // 0x000000FF
-    static int c_red()    { return rgb(255, 0, 0); }
-    static int c_green()  { return rgb(0, 255, 0); }
-    static int c_blue()   { return rgb(0, 0, 255); }
-    static int c_yellow() { return rgb(255, 255, 0); }
-    static int c_cyan()   { return rgb(0, 255, 255); }
-    static int c_magenta() { return rgb(255, 0, 255); }
+    fn c_white()  : int { return -1; }           // 0xFFFFFFFF
+    fn c_black()  : int { return 255; }          // 0x000000FF
+    fn c_red()    : int { return rgb(255, 0, 0); }
+    fn c_green()  : int { return rgb(0, 255, 0); }
+    fn c_blue()   : int { return rgb(0, 0, 255); }
+    fn c_yellow() : int { return rgb(255, 255, 0); }
+    fn c_cyan()   : int { return rgb(0, 255, 255); }
+    fn c_magenta() : int { return rgb(255, 0, 255); }
 
-    static int darken(int c, float t) {
+    fn darken(int c, float t) : int {
         int r = (int)(Color.red(c) * (1.0f - t));
         int g = (int)(Color.green(c) * (1.0f - t));
         int b = (int)(Color.blue(c) * (1.0f - t));
@@ -53,16 +53,16 @@ class Color {
         return rgba(r, g, b, a);
     }
 
-    static int lighten(int c, float t) {
+    fn lighten(int c, float t) : int {
         int r = Color.red(c) + (int)((255 - Color.red(c)) * t);
         int g = Color.green(c) + (int)((255 - Color.green(c)) * t);
         int b = Color.blue(c) + (int)((255 - Color.blue(c)) * t);
         int a = Color.alpha(c);
         return rgba(r, g, b, a);
     }
-    static int c_gray()   { return rgb(128, 128, 128); }
-    static int c_lightGray() { return rgb(192, 192, 192); }
-    static int c_darkGray() { return rgb(64, 64, 64); }
-    static int c_orange() { return rgb(255, 165, 0); }
-    static int transparent() { return 0; }
+    fn c_gray()   : int { return rgb(128, 128, 128); }
+    fn c_lightGray() : int { return rgb(192, 192, 192); }
+    fn c_darkGray() : int { return rgb(64, 64, 64); }
+    fn c_orange() : int { return rgb(255, 165, 0); }
+    fn transparent() : int { return 0; }
 }

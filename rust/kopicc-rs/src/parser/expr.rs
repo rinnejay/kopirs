@@ -17,23 +17,34 @@ impl Parser {
             return false;
         }
         let mut j = 1;
+        // Empty param list: `() =>`
         if self.tokat(j, u16::from(b')')) {
             return self.tokat(j + 1, T_ARROW);
         }
-        if !self.tokat(j, T_ID) {
-            return false;
-        }
         loop {
+            // Optional type: `int x` or just `x`
+            if self.is_type_tok(self.tok_at_rel(j).ty) {
+                j += 1;
+            }
+            // Parameter name
+            if !self.tokat(j, T_ID) {
+                return false;
+            }
             j += 1;
+            // `)` or `,`
             if self.tokat(j, u16::from(b')')) {
                 return self.tokat(j + 1, T_ARROW);
             }
-            if self.tokat(j, u16::from(b',')) && self.tokat(j + 1, T_ID) {
-                j += 1;
-                continue;
+            if !self.tokat(j, u16::from(b',')) {
+                return false;
             }
-            return false;
+            j += 1;
         }
+    }
+
+    /// Returns the token at relative offset `j` from current position.
+    fn tok_at_rel(&self, j: usize) -> &Tok {
+        &self.ts[self.ti + j]
     }
 
     pub(crate) fn parse_lambda(&mut self, line: u32) -> Box<Node> {
@@ -42,10 +53,13 @@ impl Parser {
         if self.at(u16::from(b'(')) {
             self.advance();
             while !self.at(u16::from(b')')) {
+                // Support both `x` and `int x` parameter styles.
+                let pty = self.type_opt();
                 let p = self.peek_info();
                 self.expect(T_ID, "parameter lambda");
                 let mut pn = self.newnode(ex::VAR, p.line);
                 pn.str_ = Some(tok_text(&p));
+                pn.dty = pty;
                 append_chain(&mut params, Some(pn));
                 if self.at(u16::from(b',')) {
                     self.advance();
@@ -373,6 +387,9 @@ impl Parser {
             n.a = Some(h);
             return n;
         }
+        if self.lambda_ahead() {
+            return self.parse_lambda(line);
+        }
         if self.at(u16::from(b'(')) && self.is_type_tok(self.ts[self.ti + 1].ty) {
             self.advance();
             let ct = self.type_opt();
@@ -590,7 +607,28 @@ impl Parser {
                 let mname = self.peek_text();
                 self.advance();
                 let mut call = self.newnode(ex::CALL, l.line);
-                call.str_ = Some(format!("Arrays.{mname}"));
+                // Build the full method name: `Console.println`, `obj.field.method`, etc.
+                let base_name = l.str_.clone().unwrap_or_else(|| {
+                    // Walk the AST to build a dotted name for chained access
+                    let mut name = String::new();
+                    let mut cur = l.as_ref();
+                    loop {
+                        if let Some(s) = &cur.str_ {
+                            if name.is_empty() {
+                                name = s.clone();
+                            } else {
+                                name = format!("{s}.{name}");
+                            }
+                        }
+                        if let Some(a) = &cur.a {
+                            cur = a;
+                        } else {
+                            break;
+                        }
+                    }
+                    name
+                });
+                call.str_ = Some(format!("{base_name}.{mname}"));
                 self.expect(u16::from(b'('), "'(' setelah nama metode array");
                 let mut args: Vec<Box<Node>> = Vec::new();
                 args.push(l);

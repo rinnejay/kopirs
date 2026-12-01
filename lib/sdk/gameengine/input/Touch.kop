@@ -32,7 +32,7 @@ class Touch {
     }
 
     // cari slot untuk pointer id; -1 bila tidak ada
-    int find(int id) {
+    fn find(int id) : int {
         int i = 0;
         while (i < 10) {
             if (this.ids[i] == id) return i;
@@ -41,7 +41,7 @@ class Touch {
         return -1;
     }
 
-    int allocSlot() {
+    fn allocSlot() : int {
         int i = 0;
         while (i < 10) {
             if (this.ids[i] == -1) return i;
@@ -50,7 +50,7 @@ class Touch {
         return -1;
     }
 
-    void onTouch(int action, int id, float px, float py) {
+    fn onTouch(int action, int id, float px, float py)  {
         int i = this.find(id);
         if (action == 0) {
             if (i < 0) {
@@ -81,12 +81,12 @@ class Touch {
         }
     }
 
-    void poll() {
+    fn poll()  {
         int i = 0;
         while (i < 10) { this.prevState[i] = this.state[i]; i = i + 1; }
     }
 
-    void endFrame() {
+    fn endFrame()  {
         int i = 0;
         while (i < 10) {
             if (this.state[i] == 3) {
@@ -99,52 +99,52 @@ class Touch {
         }
     }
 
-    int count() { return this.activeCount; }
+    fn count() : int { return this.activeCount; }
 
     // akses per-slot (untuk GestureRecognizer)
-    int slotId(int i) {
+    fn slotId(int i) : int {
         if (i < 0 || i >= 10) return -1;
         return this.ids[i];
     }
-    float slotX(int i) { return this.xs[i]; }
-    float slotY(int i) { return this.ys[i]; }
-    float slotStartX(int i) { return this.startXs[i]; }
-    float slotStartY(int i) { return this.startYs[i]; }
-    int slotState(int i) { return this.state[i]; }
-    int slotPrevState(int i) { return this.prevState[i]; }
+    fn slotX(int i) : float { return this.xs[i]; }
+    fn slotY(int i) : float { return this.ys[i]; }
+    fn slotStartX(int i) : float { return this.startXs[i]; }
+    fn slotStartY(int i) : float { return this.startYs[i]; }
+    fn slotState(int i) : int { return this.state[i]; }
+    fn slotPrevState(int i) : int { return this.prevState[i]; }
 
     // akses per-pointer-id
-    boolean isDown(int id) {
+    fn isDown(int id) : boolean {
         int i = this.find(id);
         if (i < 0) return false;
         return this.state[i] == 1 || this.state[i] == 2;
     }
-    boolean justPressed(int id) {
+    fn justPressed(int id) : boolean {
         int i = this.find(id);
         if (i < 0) return false;
         return this.state[i] == 1 && this.prevState[i] == 0;
     }
-    boolean justReleased(int id) {
+    fn justReleased(int id) : boolean {
         int i = this.find(id);
         if (i < 0) return false;
         return this.state[i] == 3;
     }
-    float getX(int id) {
+    fn getX(int id) : float {
         int i = this.find(id);
         if (i < 0) return 0.0f;
         return this.xs[i];
     }
-    float getY(int id) {
+    fn getY(int id) : float {
         int i = this.find(id);
         if (i < 0) return 0.0f;
         return this.ys[i];
     }
-    float getDX(int id) {
+    fn getDX(int id) : float {
         int i = this.find(id);
         if (i < 0) return 0.0f;
         return this.xs[i] - this.startXs[i];
     }
-    float getDY(int id) {
+    fn getDY(int id) : float {
         int i = this.find(id);
         if (i < 0) return 0.0f;
         return this.ys[i] - this.startYs[i];

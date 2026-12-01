@@ -1,10 +1,10 @@
 // ui/Slider.kop — slider nilai kontinu / berstep (Fase 8).
 
-import Widget;
-import Color;
+use Widget;
+use Color;
 
 class Slider {
-    static float clampf(float v, float lo, float hi) {
+    fn clampf(float v, float lo, float hi) : float {
         if (v < lo) return lo;
         if (v > hi) return hi;
         return v;
@@ -23,20 +23,20 @@ class Slider {
         return w;
     }
 
-    static void setRange(Widget w, float lo, float hi) {
+    fn setRange(Widget w, float lo, float hi)  {
         if (hi <= lo) hi = lo + 0.0001f;
         w.minValue = lo;
         w.maxValue = hi;
         w.value = Slider.clampf(w.value, lo, hi);
     }
 
-    static void setStep(Widget w, float s) {
+    fn setStep(Widget w, float s)  {
         if (s < 0.0f) s = 0.0f;
         w.stepValue = s;
         Slider.setValue(w, w.value);
     }
 
-    static float snap(Widget w, float v) {
+    fn snap(Widget w, float v) : float {
         v = Slider.clampf(v, w.minValue, w.maxValue);
         if (w.stepValue > 0.0f) {
             float k = (v - w.minValue) / w.stepValue;
@@ -47,18 +47,18 @@ class Slider {
         return v;
     }
 
-    static void setValue(Widget w, float v) { w.value = Slider.snap(w, v); }
+    fn setValue(Widget w, float v)  { w.value = Slider.snap(w, v); }
 
-    static float value(Widget w) { return w.value; }
+    fn value(Widget w) : float { return w.value; }
 
     // posisi 0..1 pada track
-    static float normalized(Widget w) {
+    fn normalized(Widget w) : float {
         float span = w.maxValue - w.minValue;
         if (span <= 0.0f) return 0.0f;
         return (w.value - w.minValue) / span;
     }
 
-    static float thumbSize(Widget w) {
+    fn thumbSize(Widget w) : float {
         float t = w.lh;
         if (t < 8.0f) t = 8.0f;
         if (t > 20.0f) t = 20.0f;
@@ -66,7 +66,7 @@ class Slider {
     }
 
     // px = koordinat lokal (0..lw)
-    static void dragTo(Widget w, float px) {
+    fn dragTo(Widget w, float px)  {
         float th = Slider.thumbSize(w);
         float usable = w.lw - th;
         if (usable <= 0.0f) usable = 1.0f;
@@ -76,16 +76,16 @@ class Slider {
         Slider.setValue(w, v);
     }
 
-    static void nudge(Widget w, float delta) {
+    fn nudge(Widget w, float delta)  {
         float d = delta;
         if (w.stepValue > 0.0f) d = w.stepValue * (delta < 0.0f ? -1.0f : 1.0f);
         Slider.setValue(w, w.value + d);
     }
 
-    static void inc(Widget w) { Slider.nudge(w, 1.0f); }
-    static void dec(Widget w) { Slider.nudge(w, -1.0f); }
+    fn inc(Widget w)  { Slider.nudge(w, 1.0f); }
+    fn dec(Widget w)  { Slider.nudge(w, -1.0f); }
 
-    static float thumbX(Widget w) {
+    fn thumbX(Widget w) : float {
         float th = Slider.thumbSize(w);
         float usable = w.lw - th;
         return Slider.normalized(w) * usable;

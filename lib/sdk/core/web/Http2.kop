@@ -22,18 +22,18 @@
  *   59300..92067   body respons
  *   92100..        tabel Huffman + peta kanonik + tabel statik
  */
-import Tls;
-import Tcp;
-import Cipher;
-import Str;
-import Hash;
-import Http2Tabel;
+use Tls;
+use Tcp;
+use Cipher;
+use Str;
+use Hash;
+use Http2Tabel;
 
 class Http2 {
 
     /* ── tabel Huffman kanonik + statik → hctx ──────────────────── */
 
-    static void initTables(int[] hctx) {
+    fn initTables(int[] hctx)  {
         int HUFC = 92100;
         int HUFL = 92400;
         int SBYS = 92700;
@@ -86,7 +86,7 @@ class Http2 {
         for (int i = 0; i < svo.length; i++) hctx[STVO + i] = svo[i];
     }
 
-    static int bitAt(int[] b, int pos, int bp) {
+    fn bitAt(int[] b, int pos, int bp) : int {
         return (b[pos] >>> (7 - bp)) & 1;
     }
 
@@ -138,7 +138,7 @@ class Http2 {
     /* ── integer & string HPACK (§5.1, §5.2) ────────────────────── */
 
     /* decode integer prefix n bit di blk[p]; io[0]=nilai, io[1]=pos baru */
-    static void decInt(int[] blk, int p, int n, int[] io) {
+    fn decInt(int[] blk, int p, int n, int[] io)  {
         int mask = (1 << n) - 1;
         int v = blk[p] & mask;
         p = p + 1;
@@ -175,7 +175,7 @@ class Http2 {
 
     /* ── tabel dinamis HPACK (§4.3): 64 slot × 256 byte di hctx ─── */
 
-    static void dtEvict(int[] hctx) {
+    fn dtEvict(int[] hctx)  {
         int CUR = 256;
         int DTS = 257;
         int DTN = 258;
@@ -188,7 +188,7 @@ class Http2 {
         hctx[DTN] = hctx[DTN] - 1;
     }
 
-    static void dtAdd(int[] hctx, int[] name, int[] val) {
+    fn dtAdd(int[] hctx, int[] name, int[] val)  {
         int CUR = 256;
         int DTS = 257;
         int DTN = 258;
@@ -214,7 +214,7 @@ class Http2 {
     }
 
     /* idx HPACK → out: [0]=nameLen [1]=valLen [2]=name ‖ val; okOut[0] */
-    static void lookup(int[] hctx, int idx, int[] out, int[] okOut) {
+    fn lookup(int[] hctx, int idx, int[] out, int[] okOut)  {
         okOut[0] = 0;
         int STN = 93200;
         int STNO = 93900;
@@ -249,14 +249,14 @@ class Http2 {
         }
     }
 
-    static boolean isStatAt(int[] b, int off, int n) {
+    fn isStatAt(int[] b, int off, int n) : boolean {
         if (n != 7) return false;
         return b[off] == 58 && b[off + 1] == 115 && b[off + 2] == 116
             && b[off + 3] == 97 && b[off + 4] == 116 && b[off + 5] == 117
             && b[off + 6] == 115;
     }
 
-    static int digitsVal(int[] b, int off, int n) {
+    fn digitsVal(int[] b, int off, int n) : int {
         int v = 0;
         for (int i = 0; i < n; i++) {
             v = v * 10 + (b[off + i] - 48);
@@ -266,7 +266,7 @@ class Http2 {
 
     /* ── decode blok header (§6) ────────────────────────────────── */
 
-    static void decodeBlock(int[] hctx, int[] blk, int[] okOut) {
+    fn decodeBlock(int[] hctx, int[] blk, int[] okOut)  {
         okOut[0] = 0;
         int p = 0;
         int ST = 260;
@@ -357,7 +357,7 @@ class Http2 {
         return h;
     }
 
-    static int sendFrame(int[] hctx, int type, int flags, int sid, int[] payload) {
+    fn sendFrame(int[] hctx, int type, int flags, int sid, int[] payload) : int {
         int[] rec = Tls.cat(frameHdr(payload.length, type, flags, sid), payload);
         return Tls.writeApp(hctx, rec);
     }
@@ -394,7 +394,7 @@ class Http2 {
 
     /* ── encoder HPACK (kirim; tanpa Huffman, tanpa indexing) ───── */
 
-    static int encStr(int[] out, int n, int[] v) {
+    fn encStr(int[] out, int n, int[] v) : int {
         int L = v.length;
         if (L < 127) {
             out[n] = L;
@@ -418,14 +418,14 @@ class Http2 {
     }
 
     /* literal tanpa indexing, name-index idx ≤ 15 (prefix 4 bit) */
-    static int litIdx(int[] out, int n, int idx, int[] val) {
+    fn litIdx(int[] out, int n, int idx, int[] val) : int {
         out[n] = idx & 15;
         n = n + 1;
         return encStr(out, n, val);
     }
 
     /* literal tanpa indexing, nama baru */
-    static int litNew(int[] out, int n, int[] name, int[] val) {
+    fn litNew(int[] out, int n, int[] name, int[] val) : int {
         out[n] = 0;
         n = n + 1;
         n = encStr(out, n, name);
@@ -434,7 +434,7 @@ class Http2 {
 
     /* ── request: HEADERS + DATA stream 1 ───────────────────────── */
 
-    static int request(int[] hctx, String method, String path, String authority, int[] body) {
+    fn request(int[] hctx, String method, String path, String authority, int[] body) : int {
         int[] blk = new int[1024];
         int n = 0;
         if (Str.eq(method, "GET")) {
@@ -480,7 +480,7 @@ class Http2 {
 
     /* ── readResp: isi buffer baca dari record TLS ──────────────── */
 
-    static int fillRb(int[] hctx, int need) {
+    fn fillRb(int[] hctx, int need) : int {
         int RBL = 261;
         int RBP = 262;
         int RB = 16900;
@@ -608,15 +608,15 @@ class Http2 {
         return Tls.sliceOf(hctx, BODY, hctx[BODYL]);
     }
 
-    static int respStatus(int[] hctx) {
+    fn respStatus(int[] hctx) : int {
         return hctx[260];
     }
 
-    static int respErr(int[] hctx) {
+    fn respErr(int[] hctx) : int {
         return hctx[265];
     }
 
-    static void close(int[] hctx) {
+    fn close(int[] hctx)  {
         Net.close(hctx[0]);
     }
 }

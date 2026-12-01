@@ -4,14 +4,14 @@
 // trigger, atau bool. `from` kosong ("") berarti dari state mana pun.
 
 class AnimationTransition {
-    static int GREATER() { return 0; }
-    static int LESS() { return 1; }
-    static int EQUAL() { return 2; }
-    static int NOT_EQUAL() { return 3; }
-    static int TRIGGER() { return 4; }
-    static int BOOL_TRUE() { return 5; }
-    static int BOOL_FALSE() { return 6; }
-    static int ALWAYS() { return 7; }
+    fn GREATER() : int { return 0; }
+    fn LESS() : int { return 1; }
+    fn EQUAL() : int { return 2; }
+    fn NOT_EQUAL() : int { return 3; }
+    fn TRIGGER() : int { return 4; }
+    fn BOOL_TRUE() : int { return 5; }
+    fn BOOL_FALSE() : int { return 6; }
+    fn ALWAYS() : int { return 7; }
 
     String from;
     String to;
@@ -57,15 +57,15 @@ class AnimationTransition {
         return t;
     }
 
-    void setExitTime(float t) {
+    fn setExitTime(float t)  {
         this.hasExitTime = 1;
         this.exitTime = t;
     }
 
-    void setBlend(float d) { this.duration = d; }
+    fn setBlend(float d)  { this.duration = d; }
 
     // nilai parameter (0/1 untuk trigger/bool)
-    boolean matches(String curState, String pname, float pval, float curNorm) {
+    fn matches(String curState, String pname, float pval, float curNorm) : boolean {
         if (this.from.length > 0 && this.from != curState) return false;
         if (this.hasExitTime != 0 && curNorm < this.exitTime) return false;
         int m = this.mode;

@@ -15,15 +15,15 @@ class Mutex {
         this.h = Net.mutexnew();
     }
 
-    void lock() {
+    fn lock()  {
         Net.mutexlock(this.h);
     }
 
-    void unlock() {
+    fn unlock()  {
         Net.mutexunlock(this.h);
     }
 
-    boolean tryLock() {
+    fn tryLock() : boolean {
         return Net.mutextrylock(this.h) != 0;
     }
 }

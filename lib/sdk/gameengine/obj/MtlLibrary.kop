@@ -3,13 +3,13 @@
 // map_Ks, map_Ns, map_d, map_bump, bump, disp, refl. Texture otomatis load.
 // Gunakan circular linked list (head sentinel) untuk materials.
 
-import Str;
-import File;
-import Mesh;
-import MtlMaterial;
-import Png;
-import GlesSubmit;
-import MtlEntry;
+use Str;
+use File;
+use Mesh;
+use MtlMaterial;
+use Png;
+use GlesSubmit;
+use MtlEntry;
 
 class MtlLibrary {
     MtlEntry head;
@@ -37,7 +37,7 @@ class MtlLibrary {
         this.defaultMat.texBump = 0;
     }
 
-    static String dirOf(String path) {
+    fn dirOf(String path) : String {
         int slash = Str.lastIndexOf(path, "/");
         if (slash >= 0) return Str.sub(path, 0, slash + 1);
         int back = Str.lastIndexOf(path, "\\");
@@ -45,7 +45,7 @@ class MtlLibrary {
         return "";
     }
 
-    static String joinPath(String dir, String file) {
+    fn joinPath(String dir, String file) : String {
         if (dir.length == 0) return file;
         int last = dir.length - 1;
         if (dir.charAt(last) == 47 || dir.charAt(last) == 92) return dir + file;
@@ -58,7 +58,7 @@ class MtlLibrary {
         return lib;
     }
 
-    void parse(String mtlText) {
+    fn parse(String mtlText)  {
         MtlMaterial cur = null;
         String[] lines = Str.splitChar(mtlText, 10);
         int i = 0;
@@ -127,14 +127,14 @@ class MtlLibrary {
         }
     }
 
-    int loadTexture(String path) {
+    fn loadTexture(String path) : int {
         Png png = new Png();
         boolean ok = png.load(path);
         if (!ok) return 0;
         return png.upload();
     }
 
-    void addMaterial(MtlMaterial mat) {
+    fn addMaterial(MtlMaterial mat)  {
         MtlEntry e = new MtlEntry(mat, this.head);
         MtlEntry last = this.head;
         while (last.next != this.head) last = last.next;
@@ -151,7 +151,7 @@ class MtlLibrary {
         return this.defaultMat;
     }
 
-    void uploadAllTextures() {
+    fn uploadAllTextures()  {
         // Textures already uploaded during parse
     }
 }

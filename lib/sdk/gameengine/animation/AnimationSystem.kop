@@ -1,8 +1,8 @@
 // animation/AnimationSystem.kop — orkestrasi animator/tween/timeline (Fase 9).
 
-import Animator;
-import Tween;
-import Timeline;
+use Animator;
+use Tween;
+use Timeline;
 
 class AnimationSystem {
     Animator aHead;
@@ -27,7 +27,7 @@ class AnimationSystem {
         this.frameCount = 0;
     }
 
-    void addAnimator(Animator a) {
+    fn addAnimator(Animator a)  {
         Animator cur = this.aHead;
         while (cur.next != this.aHead) cur = cur.next;
         cur.next = a;
@@ -35,7 +35,7 @@ class AnimationSystem {
         this.animatorCount = this.animatorCount + 1;
     }
 
-    void addTween(Tween t) {
+    fn addTween(Tween t)  {
         Tween cur = this.tHead;
         while (cur.next != this.tHead) cur = cur.next;
         cur.next = t;
@@ -43,7 +43,7 @@ class AnimationSystem {
         this.tweenCount = this.tweenCount + 1;
     }
 
-    void addTimeline(Timeline tl) {
+    fn addTimeline(Timeline tl)  {
         Timeline cur = this.lHead;
         while (cur.next != this.lHead) cur = cur.next;
         cur.next = tl;
@@ -51,13 +51,13 @@ class AnimationSystem {
         this.timelineCount = this.timelineCount + 1;
     }
 
-    int getAnimatorCount() { return this.animatorCount; }
-    int getTweenCount() { return this.tweenCount; }
-    int getTimelineCount() { return this.timelineCount; }
-    int getFrameCount() { return this.frameCount; }
+    fn getAnimatorCount() : int { return this.animatorCount; }
+    fn getTweenCount() : int { return this.tweenCount; }
+    fn getTimelineCount() : int { return this.timelineCount; }
+    fn getFrameCount() : int { return this.frameCount; }
 
     // jumlah marker yang menyala pada frame ini
-    int update(float dt) {
+    fn update(float dt) : int {
         this.time = this.time + dt;
         int markers = 0;
         Animator a = this.aHead.next;
@@ -79,7 +79,7 @@ class AnimationSystem {
         return markers;
     }
 
-    int removeFinishedTweens() {
+    fn removeFinishedTweens() : int {
         int removed = 0;
         Tween prev = this.tHead;
         Tween cur = this.tHead.next;
@@ -98,5 +98,5 @@ class AnimationSystem {
         return removed;
     }
 
-    int activeTweens() { return this.tweenCount; }
+    fn activeTweens() : int { return this.tweenCount; }
 }

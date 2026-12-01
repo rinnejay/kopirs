@@ -3,22 +3,22 @@
 // Pohon UI adalah linked list (sentinel parent==diri sendiri), jadi
 // urutan fokus dihitung dengan traversal pre-order, bukan array widget.
 
-import Widget;
-import Gamepad;
+use Widget;
+use Gamepad;
 
 class FocusManager {
-    static int TAB() { return 9; }
-    static int ENTER() { return 13; }
-    static int ESC() { return 27; }
-    static int LEFT() { return 37; }
-    static int UP() { return 38; }
-    static int RIGHT() { return 39; }
-    static int DOWN() { return 40; }
+    fn TAB() : int { return 9; }
+    fn ENTER() : int { return 13; }
+    fn ESC() : int { return 27; }
+    fn LEFT() : int { return 37; }
+    fn UP() : int { return 38; }
+    fn RIGHT() : int { return 39; }
+    fn DOWN() : int { return 40; }
 
-    static int DIR_UP() { return 0; }
-    static int DIR_RIGHT() { return 1; }
-    static int DIR_DOWN() { return 2; }
-    static int DIR_LEFT() { return 3; }
+    fn DIR_UP() : int { return 0; }
+    fn DIR_RIGHT() : int { return 1; }
+    fn DIR_DOWN() : int { return 2; }
+    fn DIR_LEFT() : int { return 3; }
 
     Widget root;
     Widget current;
@@ -32,7 +32,7 @@ class FocusManager {
         this.tabCount = 0;
     }
 
-    void setRoot(Widget r) {
+    fn setRoot(Widget r)  {
         this.root = r;
         this.current = this.miss;
         this.tabCount = 0;
@@ -40,15 +40,15 @@ class FocusManager {
 
     Widget sentinel() { return this.miss; }
     Widget focused() { return this.current; }
-    boolean hasFocus() { return this.current != this.miss; }
+    fn hasFocus() : boolean { return this.current != this.miss; }
 
-    void clearFocus() {
+    fn clearFocus()  {
         Widget c = this.current;
         if (c != this.miss) c.focused = false;
         this.current = this.miss;
     }
 
-    boolean focus(Widget w) {
+    fn focus(Widget w) : boolean {
         if (w == this.miss) return false;
         if (!w.canFocus()) return false;
         Widget c = this.current;
@@ -73,7 +73,7 @@ class FocusManager {
         return root;
     }
 
-    static int countFocus(Widget root) {
+    fn countFocus(Widget root) : int {
         int k = 0;
         Widget w = root;
         while (true) {
@@ -100,7 +100,7 @@ class FocusManager {
         return miss;
     }
 
-    static int indexOfFocus(Widget root, Widget target) {
+    fn indexOfFocus(Widget root, Widget target) : int {
         int k = 0;
         Widget w = root;
         while (true) {
@@ -115,7 +115,7 @@ class FocusManager {
         return -1;
     }
 
-    int count() {
+    fn count() : int {
         if (this.root == this.miss) return 0;
         return FocusManager.countFocus(this.root);
     }
@@ -197,7 +197,7 @@ class FocusManager {
 
     // ── input ───────────────────────────────────────────────────
 
-    boolean handleKey(int key) {
+    fn handleKey(int key) : boolean {
         if (key == 9) {
             Widget n = this.next();
             if (n == this.miss) return false;
@@ -230,7 +230,7 @@ class FocusManager {
     }
 
     // dpad: 12=atas 13=bawah 14=kiri 15=kanan, A(0)=aktifkan
-    boolean handleGamepad(Gamepad gp) {
+    fn handleGamepad(Gamepad gp) : boolean {
         Gamepad g = gp;
         if (g.buttonPressed(12)) return this.handleKey(38);
         if (g.buttonPressed(13)) return this.handleKey(40);

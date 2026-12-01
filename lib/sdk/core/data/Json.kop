@@ -20,7 +20,7 @@
  * objek/array) didesugar compiler menjadi pemanggilan `Json.*`.
  */
 
-import Str;
+use Str;
 
 class Json {
 
@@ -97,7 +97,7 @@ class Json {
     }
 
     /* peta nilai: dipakai untuk skip/akses */
-    static int skip(int[] t, int p) {
+    fn skip(int[] t, int p) : int {
         int tag = t[p];
         p = p + 1;
         if (tag == NULLV()) return p;
@@ -126,19 +126,19 @@ class Json {
         return p;
     }
 
-    static int typeOf(int[] v) {
+    fn typeOf(int[] v) : int {
         if (v.length == 0) return -1;
         return v[0];
     }
 
-    static boolean isNull(int[] v) { return typeOf(v) == NULLV(); }
-    static boolean isBool(int[] v) { return typeOf(v) == BOOLV(); }
-    static boolean isNumber(int[] v) { return typeOf(v) == NUMV(); }
-    static boolean isString(int[] v) { return typeOf(v) == STRV(); }
-    static boolean isArray(int[] v) { return typeOf(v) == ARRV(); }
-    static boolean isObject(int[] v) { return typeOf(v) == OBJV(); }
+    fn isNull(int[] v) : boolean { return typeOf(v) == NULLV(); }
+    fn isBool(int[] v) : boolean { return typeOf(v) == BOOLV(); }
+    fn isNumber(int[] v) : boolean { return typeOf(v) == NUMV(); }
+    fn isString(int[] v) : boolean { return typeOf(v) == STRV(); }
+    fn isArray(int[] v) : boolean { return typeOf(v) == ARRV(); }
+    fn isObject(int[] v) : boolean { return typeOf(v) == OBJV(); }
 
-    static int asBool(int[] v) {
+    fn asBool(int[] v) : int {
         if (typeOf(v) == BOOLV()) return v[1];
         return 0;
     }
@@ -151,10 +151,10 @@ class Json {
     }
 
     /* teks mentah untuk number/string */
-    static String asText(int[] v) { return Net.mkstr(textBytes(v)); }
+    fn asText(int[] v) : String { return Net.mkstr(textBytes(v)); }
 
     /* jumlah elemen array / pasangan objek */
-    static int count(int[] v) {
+    fn count(int[] v) : int {
         int t = typeOf(v);
         if (t == ARRV() || t == OBJV()) return v[1];
         return 0;
@@ -168,7 +168,7 @@ class Json {
         return slice(arr, p, skip(arr, p) - p);
     }
 
-    private static boolean keyEqBytes(int[] t, int at, int len, int[] key) {
+    fn keyEqBytes(int[] t, int at, int len, int[] key) : boolean {
         if (len != key.length) return false;
         for (int i = 0; i < len; i++) {
             if (t[at + i] != key[i]) return false;
@@ -176,7 +176,7 @@ class Json {
         return true;
     }
 
-    static boolean keyEq(int[] t, int at, int len, String key) {
+    fn keyEq(int[] t, int at, int len, String key) : boolean {
         return keyEqBytes(t, at, len, Net.strbytes(key));
     }
 
@@ -199,7 +199,7 @@ class Json {
 
     static int[] get(int[] obj, String key) { return getBytes(obj, Net.strbytes(key)); }
 
-    static boolean has(int[] obj, String key) {
+    fn has(int[] obj, String key) : boolean {
         return getBytes(obj, Net.strbytes(key)).length > 0;
     }
 
@@ -298,7 +298,7 @@ class Json {
     /* ── konversi angka ────────────────────────────────────────── */
 
     /* integer dari teks number (bagian pecahan dipotong); wrap int32 */
-    static int asInt(int[] v) {
+    fn asInt(int[] v) : int {
         if (typeOf(v) == BOOLV()) return v[1];
         int[] t = textBytes(v);
         int i = 0;
@@ -316,7 +316,7 @@ class Json {
     }
 
     /* double dari teks number (dukung pecahan & eksponen) */
-    static double asDouble(int[] v) {
+    fn asDouble(int[] v) : double {
         int[] t = textBytes(v);
         int i = 0;
         int neg = 0;
@@ -365,15 +365,15 @@ class Json {
 
     /* ── parser ────────────────────────────────────────────────── */
 
-    static boolean isWs(int c) {
+    fn isWs(int c) : boolean {
         return c == 32 || c == 9 || c == 10 || c == 13;
     }
 
-    static void pws(int[] t, int[] pos) {
+    fn pws(int[] t, int[] pos)  {
         while (pos[0] < t.length && isWs(t[pos[0]])) pos[0] = pos[0] + 1;
     }
 
-    static int hexv(int c) {
+    fn hexv(int c) : int {
         if (c >= 48 && c <= 57) return c - 48;
         if (c >= 65 && c <= 70) return c - 55;
         if (c >= 97 && c <= 102) return c - 87;
@@ -528,7 +528,7 @@ class Json {
 
     /* ── penulis ───────────────────────────────────────────────── */
 
-    static int hexdig(int v) {
+    fn hexdig(int v) : int {
         if (v < 10) return 48 + v;
         return 87 + v;
     }
@@ -610,7 +610,7 @@ class Json {
 
     /* ── getter bertipe dengan nilai default ───────────────────── */
 
-    static int getInt(int[] obj, String key, int def) {
+    fn getInt(int[] obj, String key, int def) : int {
         int[] v = get(obj, key);
         if (v.length == 0) return def;
         int t = typeOf(v);
@@ -618,7 +618,7 @@ class Json {
         return def;
     }
 
-    static long getLong(int[] obj, String key, long def) {
+    fn getLong(int[] obj, String key, long def) : long {
         int[] v = get(obj, key);
         if (v.length == 0) return def;
         int t = typeOf(v);
@@ -627,14 +627,14 @@ class Json {
         return def;
     }
 
-    static double getDouble(int[] obj, String key, double def) {
+    fn getDouble(int[] obj, String key, double def) : double {
         int[] v = get(obj, key);
         if (v.length == 0) return def;
         if (typeOf(v) == NUMV()) return asDouble(v);
         return def;
     }
 
-    static boolean getBool(int[] obj, String key, boolean def) {
+    fn getBool(int[] obj, String key, boolean def) : boolean {
         int[] v = get(obj, key);
         if (v.length == 0) return def;
         int t = typeOf(v);
@@ -643,7 +643,7 @@ class Json {
         return def;
     }
 
-    static String getString(int[] obj, String key, String def) {
+    fn getString(int[] obj, String key, String def) : String {
         int[] v = get(obj, key);
         if (v.length == 0 || typeOf(v) != STRV()) return def;
         return asText(v);
@@ -666,7 +666,7 @@ class Json {
         return at(arr, idx);
     }
 
-    static String typeName(int[] v) {
+    fn typeName(int[] v) : String {
         int t = typeOf(v);
         if (t == NULLV()) return "null";
         if (t == BOOLV()) return "bool";
@@ -705,20 +705,20 @@ class Json {
         return cur;
     }
 
-    static boolean hasPath(int[] root, String expr) {
+    fn hasPath(int[] root, String expr) : boolean {
         int[] v = path(root, expr);
         return v.length > 0;
     }
 
     /* ── penulis pretty (indentasi 2 spasi) ────────────────────── */
 
-    static String pad2(int depth) {
+    fn pad2(int depth) : String {
         String p = "";
         for (int i = 0; i < depth; i++) p = p + "  ";
         return p;
     }
 
-    static String wrp(int[] v, int depth) {
+    fn wrp(int[] v, int depth) : String {
         int t = typeOf(v);
         if (t == ARRV()) {
             if (v[1] == 0) return "[]";
@@ -746,11 +746,11 @@ class Json {
     }
 
     /* API publik: serialisasi ke teks */
-    static String write(int[] v) { return Net.mkstr(wr(v)); }
+    fn write(int[] v) : String { return Net.mkstr(wr(v)); }
 
-    static String writePretty(int[] v) { return wrp(v, 0); }
+    fn writePretty(int[] v) : String { return wrp(v, 0); }
 
-    static int writePrettyInto(int[] v, int[] buf) {
+    fn writePrettyInto(int[] v, int[] buf) : int {
         String s = wrp(v, 0);
         if (buf.length < s.length) return -1;
         for (int i = 0; i < s.length; i++) buf[i] = s[i];
@@ -758,14 +758,14 @@ class Json {
     }
 
     /* tulis ke stdout (fd 1) byte demi byte — melengkapi println(int) */
-    static void print(int[] v) {
+    fn print(int[] v)  {
         int[] s = wr(v);
         for (int i = 0; i < s.length; i++) {
             Net.wrb(1, s[i]);
         }
     }
 
-    static void line(int[] v) {
+    fn line(int[] v)  {
         print(v);
         Net.wrb(1, 10);
     }

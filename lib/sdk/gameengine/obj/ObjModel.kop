@@ -1,15 +1,15 @@
 // lib/game/obj/ObjModel.kop — model 3D multi-material (sub-mesh per usemtl)
 // Terintegrasi langsung dengan Mesh, Renderer3D, Camera3D, dan GlesSubmit.
 
-import F;
-import Mesh;
-import MtlMaterial;
-import MtlLibrary;
-import Renderer3D;
-import Camera3D;
-import Mat4;
-import GlesSubmit;
-import ObjPart;
+use F;
+use Mesh;
+use MtlMaterial;
+use MtlLibrary;
+use Renderer3D;
+use Camera3D;
+use Mat4;
+use GlesSubmit;
+use ObjPart;
 
 class ObjModel {
     ObjPart head;
@@ -63,7 +63,7 @@ class ObjModel {
         return p;
     }
 
-    void recomputeBounds() {
+    fn recomputeBounds()  {
         this.boundsInit = 0;
         this.totalVertices = 0;
         this.totalFaces = 0;
@@ -93,7 +93,7 @@ class ObjModel {
     }
 
     // Pusatkan model ke (0,0,0) dan skalakan sisi terpanjang ke 1.0 unit
-    void normalizeToUnitBox() {
+    fn normalizeToUnitBox()  {
         if (this.preNorm != 0) return;   // sudah dinormalisasi saat packing
         if (this.boundsInit == 0) return;
         float cx = (this.bMinX + this.bMaxX) * 0.5f;
@@ -152,12 +152,12 @@ class ObjModel {
         this.recomputeBounds();
     }
 
-    void uploadTextures() {
+    fn uploadTextures()  {
        MtlLibrary material = this.materials;
         material.uploadAllTextures();
     }
 
-    void drawPart(ObjPart p, Renderer3D r3d, Mat4 model, Camera3D cam,
+    fn drawPart(ObjPart p, Renderer3D r3d, Mat4 model, Camera3D cam,
                   GlesSubmit gs, float sw, float sh) {
         Mesh m = p.mesh;
         if (m.fCount == 0) return;
@@ -178,7 +178,7 @@ class ObjModel {
     }
 
     // Render seluruh sub-mesh: Pass 1 = opaque, Pass 2 = transparent (d < 0.99)
-    void draw(Renderer3D r3d, Mat4 model, Camera3D cam,
+    fn draw(Renderer3D r3d, Mat4 model, Camera3D cam,
               GlesSubmit gs, float sw, float sh) {
         ObjPart cur = this.head.next;
         while (cur != this.head) {

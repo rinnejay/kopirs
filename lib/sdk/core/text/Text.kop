@@ -16,7 +16,7 @@
 //   b = Text.appendInt(b, 42);
 //   String s = Text.build(b);          // "Halo 42"
 
-import Str;
+use Str;
 
 class Text {
 
@@ -27,9 +27,9 @@ class Text {
         return b;
     }
 
-    static int len(int[] b) { return b[0]; }
-    static int cap(int[] b) { return b[1]; }
-    static boolean isEmpty(int[] b) { return b[0] == 0; }
+    fn len(int[] b) : int { return b[0]; }
+    fn cap(int[] b) : int { return b[1]; }
+    fn isEmpty(int[] b) : boolean { return b[0] == 0; }
 
     /* pastikan ruang untuk `need` byte lagi; kembalikan buffer (mungkin baru) */
     static int[] reserve(int[] b, int need) {
@@ -99,14 +99,14 @@ class Text {
         return b;
     }
 
-    static void clear(int[] b) { b[0] = 0; }
+    fn clear(int[] b)  { b[0] = 0; }
 
-    static String build(int[] b) {
+    fn build(int[] b) : String {
         if (b[0] == 0) return "";
         int[] out = new int[b[0]];
         for (int i = 0; i < b[0]; i++) out[i] = b[2 + i];
         return Net.mkstr(out);
     }
 
-    static String toString(int[] b) { return build(b); }
+    fn toString(int[] b) : String { return build(b); }
 }

@@ -11,28 +11,28 @@
 //   String id = Session.create(ids, exps, 7, 3600);
 //   int uid = Session.get(ids, exps, id, Net.time());
 
-import MapStr;
-import Rand;
-import Cipher;
+use MapStr;
+use Rand;
+use Cipher;
 
 class Session {
 
-    static String newId() { return Cipher.hexenc(Rand.bytes(16)); }
+    fn newId() : String { return Cipher.hexenc(Rand.bytes(16)); }
 
-    static boolean put(int[] ids, int[] exps, String id, int uid, int ttl, int now) {
+    fn put(int[] ids, int[] exps, String id, int uid, int ttl, int now) : boolean {
         boolean a = MapStr.put(ids, id, uid);
         boolean b = MapStr.put(exps, id, now + ttl);
         return a && b;
     }
 
-    static String create(int[] ids, int[] exps, int uid, int ttl) {
+    fn create(int[] ids, int[] exps, int uid, int ttl) : String {
         String id = newId();
         put(ids, exps, id, uid, ttl, Net.time());
         return id;
     }
 
     /* -1 bila tidak ada / kedaluwarsa (entri dibersihkan sekalian) */
-    static int get(int[] ids, int[] exps, String id, int now) {
+    fn get(int[] ids, int[] exps, String id, int now) : int {
         int e = MapStr.getOr(exps, id, -1);
         if (e < 0) return -1;
         if (now > e) {
@@ -43,13 +43,13 @@ class Session {
         return MapStr.getOr(ids, id, -1);
     }
 
-    static boolean drop(int[] ids, int[] exps, String id) {
+    fn drop(int[] ids, int[] exps, String id) : boolean {
         MapStr.remove(ids, id);
         return MapStr.remove(exps, id);
     }
 
     /* buang semua sesi kedaluwarsa; hasil = jumlah yang dibuang */
-    static int sweep(int[] ids, int[] exps, int now) {
+    fn sweep(int[] ids, int[] exps, int now) : int {
         int c = MapStr.cap(exps);
         int n = 0;
         for (int i = 0; i < c; i++) {

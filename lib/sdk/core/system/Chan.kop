@@ -21,22 +21,22 @@ class Chan {
     }
 
     /* kirim/terima nilai long (int otomatis naik ke long) */
-    void send(long v) {
+    fn send(long v)  {
         Net.chansend(this.h, v);
     }
 
-    long recv() {
+    fn recv() : long {
         return Net.chanrecv(this.h);
     }
 
     /* varian aman: ok[0] = 1 bila nilai diterima, 0 bila channel
      * sudah ditutup dan kosong (tidak kehilangan nilai terakhir). */
-    long recvOk(int[] ok) {
+    fn recvOk(int[] ok) : long {
         return Net.chanrecvok(this.h, ok);
     }
 
     /* kirim/terima closure — dipakai executor untuk antrean tugas */
-    void sendFn(fn f) {
+    fn sendFn(fn f)  {
         Net.chansendfn(this.h, f);
     }
 
@@ -48,15 +48,15 @@ class Chan {
         return Net.chanrecvfnok(this.h, ok);
     }
 
-    void close() {
+    fn close()  {
         Net.chanclose(this.h);
     }
 
-    int len() {
+    fn len() : int {
         return Net.chanlen(this.h);
     }
 
-    boolean isClosed() {
+    fn isClosed() : boolean {
         return Net.chanclosed(this.h) != 0;
     }
 }

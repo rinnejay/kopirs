@@ -1,9 +1,9 @@
 // physics/2d/JointType.kop — jenis joint (Fase 7).
 
 class JointType {
-    static int DISTANCE() { return 0; }
-    static int REVOLUTE() { return 1; }
-    static int PRISMATIC() { return 2; }
-    static int MOTOR() { return 3; }
+    fn DISTANCE() : int { return 0; }
+    fn REVOLUTE() : int { return 1; }
+    fn PRISMATIC() : int { return 2; }
+    fn MOTOR() : int { return 3; }
 }
 

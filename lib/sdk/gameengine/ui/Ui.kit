@@ -14,21 +14,21 @@
 // Layouting pakai class Ui: baris bawah, kolom kanan, tengah —
 // hasil rect di ui.out[0..3] (x,y,w,h) tanpa alokasi.
 
-import SpriteBatch;
-import Font;
-import F;
+use SpriteBatch;
+use Font;
+use F;
 use Smooth;
 
 // ── trait UiFx: perilaku visual widget (pola trait-first — semua
 // widget meng-impl supaya gaya animasi konsisten & gampang diubah)
 trait UiFx {
     // pop saat ditekan: 8% mengecil
-    float popScale(float press) {
+    fn popScale(float press) : float {
         return 1.0f - 0.08f * press;
     }
 
     // campur warna base→hot sesuai tekanan (alpha tetap)
-    int tintMix(int base, int hot, float t) {
+    fn tintMix(int base, int hot, float t) : int {
         int ar = (base >> 16) & 255;
         int ag = (base >> 8) & 255;
         int ab = base & 255;
@@ -67,7 +67,7 @@ class UiButton {
         this.armed = 0;
     }
 
-    void setup(float bx, float by, float bw, float bh,
+    fn setup(float bx, float by, float bw, float bh,
                String lb, int colBase, int colHot) {
         this.x = bx;
         this.y = by;
@@ -78,13 +78,13 @@ class UiButton {
         this.hotCol = colHot;
     }
 
-    boolean inside(float px, float py) {
+    fn inside(float px, float py) : boolean {
         return px >= this.x && px <= this.x + this.w
             && py >= this.y && py <= this.y + this.h;
     }
 
     // feed event sentuh: return 1 saat tap SELESAI (lepas di dalam)
-    int feed(int action, int id, float px, float py) {
+    fn feed(int action, int id, float px, float py) : int {
         if (action == 0) {
             if (this.pid == 0 - 1 && this.inside(px, py)) {
                 this.pid = id;
@@ -104,18 +104,18 @@ class UiButton {
     }
 
     // paksa lepas (mis. saat pindah layar) tanpa memicu aksi
-    void cancel() {
+    fn cancel()  {
         this.pid = 0 - 1;
         this.armed = 0;
     }
 
     // animasi tekan (bebas frame-rate via trait Smooth)
-    void tick(float dt) {
+    fn tick(float dt)  {
         float tgt = this.pid != 0 - 1 ? 1.0f : 0.0f;
         this.press = this.expTo(this.press, tgt, 16.0f, dt);
     }
 
-    void draw(SpriteBatch b, Font f) {
+    fn draw(SpriteBatch b, Font f)  {
         float sc = this.popScale(this.press);
         float w2 = this.w * sc;
         float h2 = this.h * sc;
@@ -147,13 +147,13 @@ class Ui {
         this.out = new float[4];
     }
 
-    void setScreen(float w, float h) {
+    fn setScreen(float w, float h)  {
         this.sw = w;
         this.sh = h;
     }
 
     // baris bawah (menu ala konsol): sel ke-i dari n, rata tengah
-    void bottomRow(int i, int n, float w, float h, float gap, float margin) {
+    fn bottomRow(int i, int n, float w, float h, float gap, float margin)  {
         float total = (float)n * w + (float)(n - 1) * gap;
         this.out[0] = (this.sw - total) * 0.5f + (float)i * (w + gap);
         this.out[1] = this.sh - h - margin;
@@ -162,7 +162,7 @@ class Ui {
     }
 
     // baris atas (hud ala konsol): sel ke-i dari n
-    void topRow(int i, int n, float w, float h, float gap, float margin) {
+    fn topRow(int i, int n, float w, float h, float gap, float margin)  {
         float total = (float)n * w + (float)(n - 1) * gap;
         this.out[0] = (this.sw - total) * 0.5f + (float)i * (w + gap);
         this.out[1] = margin;
@@ -171,7 +171,7 @@ class Ui {
     }
 
     // kolom kanan (tombol aksi utama): sel ke-i dari n dari bawah
-    void rightCol(int i, int n, float w, float h, float gap, float margin) {
+    fn rightCol(int i, int n, float w, float h, float gap, float margin)  {
         this.out[0] = this.sw - w - margin;
         this.out[1] = this.sh - margin - h - (float)i * (h + gap);
         this.out[2] = w;
@@ -179,7 +179,7 @@ class Ui {
     }
 
     // kotak di tengah area (x0..x1, y0..y1)
-    void centerIn(float x0, float y0, float x1, float y1,
+    fn centerIn(float x0, float y0, float x1, float y1,
                   float w, float h) {
         this.out[0] = (x0 + x1) * 0.5f - w * 0.5f;
         this.out[1] = (y0 + y1) * 0.5f - h * 0.5f;
@@ -188,7 +188,7 @@ class Ui {
     }
 
     // paslah lebar teks di tengah layar; return x kiri
-    float centerX(float textW, float scale) {
+    fn centerX(float textW, float scale) : float {
         return (this.sw - textW) * 0.5f;
     }
 }

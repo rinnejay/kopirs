@@ -41,9 +41,9 @@
 //   OFF0+192 SCN  (jumlah sel, 64)
 //   OFF0+256 STP  (status frame: 0=muat 1=leaf 2=interior, 64)
 
-import Str;
-import Bytes;
-import File;
+use Str;
+use Bytes;
+use File;
 
 class Sqlite {
 
@@ -57,7 +57,7 @@ class Sqlite {
 
     /* baca sampai buffer penuh; recvb biasanya penuh untuk regular
      * file, tapi jangan bersandar */
-    private static int readFull(int fd, int[] buf) {
+    fn readFull(int fd, int[] buf) : int {
         int n = File.readInto(fd, buf);
         if (n >= buf.length) return n;
         if (n < 0) n = 0;
@@ -115,7 +115,7 @@ class Sqlite {
         return ctx;
     }
 
-    static void close(int[] ctx) {
+    fn close(int[] ctx)  {
         if (ctx[0] >= 0) { File.close(ctx[0]); ctx[0] = -1; }
     }
 
@@ -123,7 +123,7 @@ class Sqlite {
 
     /* muat halaman pgno ke PB; hasil = tipe halaman (13 leaf tabel,
      * 5 interior tabel), <0 galat */
-    private static int readPage(int[] ctx, int pgno) {
+    fn readPage(int[] ctx, int pgno) : int {
         int ps = ctx[1];
         int off = (pgno - 1) * ps;
         if (pgno < 1 || File.seekSet(ctx[0], off) != off) {
@@ -143,7 +143,7 @@ class Sqlite {
         return t;
     }
 
-    private static int readOv(int[] ctx, int pgno) {
+    fn readOv(int[] ctx, int pgno) : int {
         int ps = ctx[1];
         int off = (pgno - 1) * ps;
         if (pgno < 1 || File.seekSet(ctx[0], off) != off) {
@@ -158,32 +158,32 @@ class Sqlite {
     }
 
     /* u16/u32 big-endian dari PB / OV */
-    private static int u16Pb(int[] ctx, int off) {
+    fn u16Pb(int[] ctx, int off) : int {
         int pb = ctx[12];
         return ((ctx[pb + off] & 255) << 8) | (ctx[pb + off + 1] & 255);
     }
 
-    private static int u32Pb(int[] ctx, int off) {
+    fn u32Pb(int[] ctx, int off) : int {
         int pb = ctx[12];
         return ((ctx[pb + off] & 255) << 24) | ((ctx[pb + off + 1] & 255) << 16)
             | ((ctx[pb + off + 2] & 255) << 8) | (ctx[pb + off + 3] & 255);
     }
 
-    private static int u32Ov(int[] ctx) {
+    fn u32Ov(int[] ctx) : int {
         int ov = ctx[13];
         return ((ctx[ov] & 255) << 24) | ((ctx[ov + 1] & 255) << 16)
             | ((ctx[ov + 2] & 255) << 8) | (ctx[ov + 3] & 255);
     }
 
     /* posisi sel ke-i (array pointer sel: 2 byte per sel) */
-    private static int cellPtr(int[] ctx, int i) {
+    fn cellPtr(int[] ctx, int i) : int {
         return u16Pb(ctx, ctx[8] + ctx[9] + 2 * i);
     }
 
     /* ── varint (§1.5): 7 bit per byte, byte ke-9 penuh ─────────── */
 
     /* varint di halaman PB; io[0]=nilai(long) io[1]=pos baru */
-    private static void pvPage(int[] ctx, int off, long[] io) {
+    fn pvPage(int[] ctx, int off, long[] io)  {
         int pb = ctx[12];
         long v = 0;
         int p = off;
@@ -199,7 +199,7 @@ class Sqlite {
     }
 
     /* varint di payload PAY */
-    private static void pvPay(int[] ctx, int off, long[] io) {
+    fn pvPay(int[] ctx, int off, long[] io)  {
         int pay = ctx[14];
         long v = 0;
         int p = off;
@@ -216,7 +216,7 @@ class Sqlite {
 
     /* ── record (§2.1): header varint + serial type + data ──────── */
 
-    private static int typeSize(int t) {
+    fn typeSize(int t) : int {
         if (t == 0 || t == 8 || t == 9) return 0;
         if (t == 1) return 1;
         if (t == 2) return 2;
@@ -229,7 +229,7 @@ class Sqlite {
     }
 
     /* decode payload di PAY (payLen byte) → TYP/OFF/ncol */
-    private static int decodeRec(int[] ctx) {
+    fn decodeRec(int[] ctx) : int {
         long[] io = new long[2];
         pvPay(ctx, 0, io);
         int hlen = (int)io[0];
@@ -257,7 +257,7 @@ class Sqlite {
 
     /* parse sel leaf pada off: varint P, varint rowid, payload lokal
      * + halaman overflow; payload penuh ditempatkan di PAY */
-    private static int loadCell(int[] ctx, int off) {
+    fn loadCell(int[] ctx, int off) : int {
         int us = ctx[2];
         long[] io = new long[2];
         pvPage(ctx, off, io);
@@ -303,7 +303,7 @@ class Sqlite {
 
     /* ── traversal b-tree tabel (iteratif, preorder = urutan rowid) */
 
-    private static void push(int[] ctx, int pgno) {
+    fn push(int[] ctx, int pgno)  {
         int d = ctx[4];
         int stk = ctx[16] + 64;
         int six = stk + 64;
@@ -317,7 +317,7 @@ class Sqlite {
     }
 
     /* maju ke record berikutnya; decode ke TYP/OFF; false = habis/galat */
-    static boolean next(int[] ctx) {
+    fn next(int[] ctx) : boolean {
         if (ctx[0] < 0 || ctx[3] != 0) return false;
         int stk = ctx[16] + 64;
         int six = stk + 64;
@@ -366,23 +366,23 @@ class Sqlite {
 
     /* ── akses nilai record saat ini ────────────────────────────── */
 
-    static int typeOf(int[] ctx, int i) { return ctx[ctx[15] + i]; }
+    fn typeOf(int[] ctx, int i) : int { return ctx[ctx[15] + i]; }
 
-    static int count(int[] ctx) { return ctx[5]; }
+    fn count(int[] ctx) : int { return ctx[5]; }
 
-    static int errOf(int[] ctx) { return ctx[3]; }
+    fn errOf(int[] ctx) : int { return ctx[3]; }
 
-    static long rowid(int[] ctx) {
+    fn rowid(int[] ctx) : long {
         return ((long)ctx[11] << 32) | (ctx[6] & 4294967295L);
     }
 
-    static boolean isNull(int[] ctx, int i) {
+    fn isNull(int[] ctx, int i) : boolean {
         if (typeOf(ctx, i) != 0) return false;
         return i != ctx[7];               /* kolom INTEGER PRIMARY KEY = rowid */
     }
 
     /* integer bertanda big-endian 1..6 byte */
-    private static long rawInt(int[] ctx, int i) {
+    fn rawInt(int[] ctx, int i) : long {
         int t = typeOf(ctx, i);
         int s = typeSize(t);
         int o = ctx[ctx[16] + i] + ctx[14];
@@ -393,13 +393,13 @@ class Sqlite {
     }
 
     /* 8 byte big-endian (bit double / integer 64) */
-    private static long raw8(int[] ctx, int o) {
+    fn raw8(int[] ctx, int o) : long {
         long v = 0;
         for (int k = 0; k < 8; k++) v = (v << 8) | (ctx[o + k] & 255);
         return v;
     }
 
-    static long intOf(int[] ctx, int i) {
+    fn intOf(int[] ctx, int i) : long {
         int t = typeOf(ctx, i);
         if (t == 8) return 0L;
         if (t == 9) return 1L;
@@ -412,7 +412,7 @@ class Sqlite {
         return 0L;
     }
 
-    static double realOf(int[] ctx, int i) {
+    fn realOf(int[] ctx, int i) : double {
         int t = typeOf(ctx, i);
         if (t == 7) return bitsToDouble(raw8(ctx, ctx[ctx[16] + i] + ctx[14]));
         if (t >= 1 && t <= 6) return (double)rawInt(ctx, i);
@@ -420,7 +420,7 @@ class Sqlite {
         return 0.0;
     }
 
-    static String strOf(int[] ctx, int i) {
+    fn strOf(int[] ctx, int i) : String {
         int t = typeOf(ctx, i);
         if (t < 13 || (t % 2) == 0) return Net.mkstr(new int[0]);
         int n = (t - 13) / 2;
@@ -441,7 +441,7 @@ class Sqlite {
     }
 
     /* IEEE-754: 64 bit → double (subnormal/normal/inf/nan) */
-    static double bitsToDouble(long bits) {
+    fn bitsToDouble(long bits) : double {
         boolean neg = bits < 0;
         long m = bits & 4503599627370495L;       /* mantissa 52 bit */
         int e = (int)((bits >> 52) & 2047L);
@@ -475,7 +475,7 @@ class Sqlite {
     /* ── sqlite_master (root halaman 1) ─────────────────────────── */
 
     /* scan sqlite_master: type,name,tbl_name,rootpage,sql */
-    private static int findRoot(int[] ctx, String table) {
+    fn findRoot(int[] ctx, String table) : int {
         ctx[4] = 0;
         push(ctx, 1);
         int found = -1;
@@ -490,7 +490,7 @@ class Sqlite {
         return found;
     }
 
-    private static String tableSql(int[] ctx, String table) {
+    fn tableSql(int[] ctx, String table) : String {
         ctx[4] = 0;
         push(ctx, 1);
         String out = "";
@@ -577,7 +577,7 @@ class Sqlite {
         return fin;
     }
 
-    private static boolean isNameByte(int c) {
+    fn isNameByte(int c) : boolean {
         if (c >= 97 && c <= 122) return true;
         if (c >= 65 && c <= 90) return true;
         if (c >= 48 && c <= 57) return true;
@@ -586,7 +586,7 @@ class Sqlite {
         return false;
     }
 
-    private static boolean isConstraint(String low) {
+    fn isConstraint(String low) : boolean {
         if (Str.equalsIgnoreCase(low, "primary")) return true;
         if (Str.equalsIgnoreCase(low, "unique")) return true;
         if (Str.equalsIgnoreCase(low, "check")) return true;
@@ -638,7 +638,7 @@ class Sqlite {
     }
 
     /* indeks kolom INTEGER PRIMARY KEY (alias rowid); -1 bila tidak ada */
-    static int findIpk(String sql) {
+    fn findIpk(String sql) : int {
         if (sql.length == 0) return -1;
         String[] seg = topSegments(Str.lower(sql));
         for (int i = 0; i < seg.length; i++) {
@@ -657,7 +657,7 @@ class Sqlite {
     /* ── mulai scan tabel ───────────────────────────────────────── */
 
     /* siapkan traversal; hasil = jumlah kolom, <0 galat */
-    static int query(int[] ctx, String table) {
+    fn query(int[] ctx, String table) : int {
         if (ctx[0] < 0) return -1;
         ctx[3] = 0;
         int root = findRoot(ctx, table);

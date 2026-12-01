@@ -2,28 +2,28 @@
 // Builtin: Net.assetOpen/Read/Close/Size (bi 110-113), Net.mkstr.
 // Tipe: uint8[] = byte buffer (1 byte/elemen, 0..255).
 
-import File;
+use File;
 
 class Asset {
     // buka aset (path relatif dari root APK assets/, e.g. "models/car.obj")
     // return: slot int (>0) atau -1 kalau gagal
-    static int open(String path) { return Net.assetOpen(path); }
+    fn open(String path) : int { return Net.assetOpen(path); }
 
     // baca dari slot → buffer int[] (dipakai Net.recvb convention: buf[0]=cap, data di buf[1..])
     // return: bytes read atau -1
-    static int read(int slot, int[] buf, int len) { return Net.assetRead(slot, buf, len); }
+    fn read(int slot, int[] buf, int len) : int { return Net.assetRead(slot, buf, len); }
 
     // tutup slot
-    static void close(int slot) { Net.assetClose(slot); }
+    fn close(int slot)  { Net.assetClose(slot); }
 
     // ukuran aset (bytes), -1 kalau tidak ketemu
-    static int size(String path) { return (int)Net.assetSize(path); }
+    fn size(String path) : int { return (int)Net.assetSize(path); }
 
     // ── convenience: baca seluruh aset sebagai byte array ──
     static uint8[] readAllB(String path) { return File.readAssetB(path); }
 
     // baca seluruh aset sebagai String (UTF-8)
-    static String readText(String path) {
+    fn readText(String path) : String {
         uint8[] b = readAllB(path);
         int n = b.length;
         int[] tmp = new int[n];

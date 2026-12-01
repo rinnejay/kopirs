@@ -17,9 +17,9 @@
  * dengan p, b, n, G sesuai SEC 2 / NIST SP 800-186 untuk P-256.
  */
 
-import BigInt;
-import Hash;
-import Cipher;
+use BigInt;
+use Hash;
+use Cipher;
 
 class Ecdsa {
 
@@ -113,18 +113,18 @@ class Ecdsa {
 
     /* ── operasi titik (Jacobian) ────────────────────────────────── */
 
-    private void setInf() {
+    fn setInf()  {
         this.X = BigInt.fromInt(0);
         this.Y = BigInt.fromInt(1);
         this.Z = BigInt.fromInt(0);
     }
 
-    private boolean isInf() {
+    fn isInf() : boolean {
         return BigInt.isZero(this.Z);
     }
 
     /* penggandaan — rumus dbl-2001-l (khusus a = -3) */
-    private void dbl() {
+    fn dbl()  {
         if (this.isInf()) return;
         int[] delta = this.fmul(this.Z, this.Z);
         int[] gamma = this.fmul(this.Y, this.Y);
@@ -147,7 +147,7 @@ class Ecdsa {
     }
 
     /* penjumlahan titik affine (Z2 = 1) ke akumulator Jacobian */
-    private void addAffine(int[] x2, int[] y2) {
+    fn addAffine(int[] x2, int[] y2)  {
         if (this.isInf()) {
             this.X = x2;
             this.Y = y2;
@@ -177,7 +177,7 @@ class Ecdsa {
     }
 
     /* perkalian skalar: this = k * (x2, y2); k = 0 menghasilkan infinity */
-    private void scalarMul(int[] k, int[] x2, int[] y2) {
+    fn scalarMul(int[] k, int[] x2, int[] y2)  {
         this.setInf();
         int bits = BigInt.bitLength(k);
         for (int i = bits - 1; i >= 0; i--) {
@@ -248,7 +248,7 @@ class Ecdsa {
     }
 
     /* verifikasi: pk 64 byte (X || Y), sig 64 byte (r || s) */
-    static boolean verify(int[] pk, int[] msg, int[] sig) {
+    fn verify(int[] pk, int[] msg, int[] sig) : boolean {
         if (pk.length != 64 || sig.length != 64) return false;
         Ecdsa c = new Ecdsa();
         int[] qx = beBigBytes(slice(pk, 0, 32));

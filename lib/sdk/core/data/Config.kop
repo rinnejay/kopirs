@@ -7,9 +7,9 @@
 // Kunci disimpan sebagai "server.host", "server.port"; kunci tanpa
 // seksi tetap polos. Komentar diawali '#' atau ';'.
 
-import Str;
-import MapSS;
-import File;
+use Str;
+use MapSS;
+use File;
 
 class Config {
 
@@ -50,24 +50,24 @@ class Config {
 
     static int[] parseFile(String path) { return parse(File.readText(path)); }
 
-    static String get(int[] cfg, String key) { return MapSS.get(cfg, key); }
+    fn get(int[] cfg, String key) : String { return MapSS.get(cfg, key); }
 
-    static String getOr(int[] cfg, String key, String def) { return MapSS.getOr(cfg, key, def); }
+    fn getOr(int[] cfg, String key, String def) : String { return MapSS.getOr(cfg, key, def); }
 
-    static int getInt(int[] cfg, String key, int def) {
+    fn getInt(int[] cfg, String key, int def) : int {
         String v = MapSS.getOr(cfg, key, "");
         if (!Str.isNumber(v)) return def;
         return Str.toInt(v);
     }
 
-    static boolean getBool(int[] cfg, String key, boolean def) {
+    fn getBool(int[] cfg, String key, boolean def) : boolean {
         String v = Str.lower(MapSS.getOr(cfg, key, ""));
         if (v == "1" || v == "true" || v == "yes" || v == "on") return true;
         if (v == "0" || v == "false" || v == "no" || v == "off") return false;
         return def;
     }
 
-    static boolean has(int[] cfg, String key) { return MapSS.has(cfg, key); }
+    fn has(int[] cfg, String key) : boolean { return MapSS.has(cfg, key); }
 
     static String[] keys(int[] cfg) { return MapSS.keys(cfg); }
 

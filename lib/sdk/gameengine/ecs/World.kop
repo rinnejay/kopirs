@@ -1,5 +1,5 @@
-import ComponentPool;
-import List;
+use ComponentPool;
+use List;
 
 // World.kop — kontainer ECS utama (Fase 2).
 //
@@ -63,7 +63,7 @@ class World {
 
     // ── siklus hidup entity ──────────────────────────────────────
 
-    int createEntity() {
+    fn createEntity() : int {
         int e = 0;
         if (this.freeCount > 0) {
             this.freeCount = this.freeCount - 1;
@@ -78,7 +78,7 @@ class World {
         return e;
     }
 
-    void destroyEntity(int e) {
+    fn destroyEntity(int e)  {
         if (e <= 0 || e >= this.capacity) return;
         if (this.liveEntities[e] == 0) return;
         this.liveEntities[e] = 0;
@@ -108,12 +108,12 @@ class World {
         this.freeCount = this.freeCount + 1;
     }
 
-    boolean isAlive(int e) {
+    fn isAlive(int e) : boolean {
         if (e <= 0 || e >= this.capacity) return false;
         return this.liveEntities[e] != 0;
     }
 
-    void growEntities(int need) {
+    fn growEntities(int need)  {
         int nc = this.capacity;
         while (nc <= need) nc = nc * 2;
         int[] nl = new int[nc];
@@ -162,105 +162,105 @@ class World {
 
     // ── Pos2 ────────────────────────────────────────────────────
 
-    void addPos(int e) {
+    fn addPos(int e)  {
         this.posData = this.growF(this.posData, e * 2 + 1);
         ComponentPool tmpposPool = this.posPool;
         tmpposPool.mark(e);
     }
 
-    boolean hasPos(int e) {
+    fn hasPos(int e) : boolean {
         ComponentPool tmpposPool = this.posPool;
         return tmpposPool.has(e);
     }
 
-    float posX(int e) { return this.posData[e * 2]; }
-    float posY(int e) { return this.posData[e * 2 + 1]; }
-    void setPosX(int e, float v) { this.posData[e * 2] = v; }
-    void setPosY(int e, float v) { this.posData[e * 2 + 1] = v; }
+    fn posX(int e) : float { return this.posData[e * 2]; }
+    fn posY(int e) : float { return this.posData[e * 2 + 1]; }
+    fn setPosX(int e, float v)  { this.posData[e * 2] = v; }
+    fn setPosY(int e, float v)  { this.posData[e * 2 + 1] = v; }
 
     // ── Vel2 ────────────────────────────────────────────────────
 
-    void addVel(int e) {
+    fn addVel(int e)  {
         this.velData = this.growF(this.velData, e * 2 + 1);
         ComponentPool tmpvelPool = this.velPool;
         tmpvelPool.mark(e);
     }
 
-    boolean hasVel(int e) {
+    fn hasVel(int e) : boolean {
         ComponentPool tmpvelPool = this.velPool;
         return tmpvelPool.has(e);
     }
 
-    float velX(int e) { return this.velData[e * 2]; }
-    float velY(int e) { return this.velData[e * 2 + 1]; }
-    void setVelX(int e, float v) { this.velData[e * 2] = v; }
-    void setVelY(int e, float v) { this.velData[e * 2 + 1] = v; }
+    fn velX(int e) : float { return this.velData[e * 2]; }
+    fn velY(int e) : float { return this.velData[e * 2 + 1]; }
+    fn setVelX(int e, float v)  { this.velData[e * 2] = v; }
+    fn setVelY(int e, float v)  { this.velData[e * 2 + 1] = v; }
 
     // ── Sprite ──────────────────────────────────────────────────
 
-    void addSprite(int e) {
+    fn addSprite(int e)  {
         this.spriteData = this.growF(this.spriteData, e * 4 + 3);
         ComponentPool tmpspritePool = this.spritePool;
         tmpspritePool.mark(e);
     }
 
-    boolean hasSprite(int e) {
+    fn hasSprite(int e) : boolean {
         ComponentPool tmpspritePool = this.spritePool;
         return tmpspritePool.has(e);
     }
 
-    int spriteLayer(int e) { return (int)this.spriteData[e * 4]; }
-    int spriteColor(int e) { return (int)this.spriteData[e * 4 + 1]; }
-    float spriteW(int e) { return this.spriteData[e * 4 + 2]; }
-    float spriteH(int e) { return this.spriteData[e * 4 + 3]; }
-    void setSpriteLayer(int e, int v) { this.spriteData[e * 4] = (float)v; }
-    void setSpriteColor(int e, int v) { this.spriteData[e * 4 + 1] = (float)v; }
-    void setSpriteW(int e, float v) { this.spriteData[e * 4 + 2] = v; }
-    void setSpriteH(int e, float v) { this.spriteData[e * 4 + 3] = v; }
+    fn spriteLayer(int e) : int { return (int)this.spriteData[e * 4]; }
+    fn spriteColor(int e) : int { return (int)this.spriteData[e * 4 + 1]; }
+    fn spriteW(int e) : float { return this.spriteData[e * 4 + 2]; }
+    fn spriteH(int e) : float { return this.spriteData[e * 4 + 3]; }
+    fn setSpriteLayer(int e, int v)  { this.spriteData[e * 4] = (float)v; }
+    fn setSpriteColor(int e, int v)  { this.spriteData[e * 4 + 1] = (float)v; }
+    fn setSpriteW(int e, float v)  { this.spriteData[e * 4 + 2] = v; }
+    fn setSpriteH(int e, float v)  { this.spriteData[e * 4 + 3] = v; }
 
     // ── Body2 ───────────────────────────────────────────────────
 
-    void addBody(int e) {
+    fn addBody(int e)  {
         this.bodyData = this.growF(this.bodyData, e * 4 + 3);
         ComponentPool tmpbodyPool = this.bodyPool;
         tmpbodyPool.mark(e);
     }
 
-    boolean hasBody(int e) {
+    fn hasBody(int e) : boolean {
         ComponentPool tmpbodyPool = this.bodyPool;
         return tmpbodyPool.has(e);
     }
 
-    float bodyRadius(int e) { return this.bodyData[e * 4]; }
-    float bodyMass(int e) { return this.bodyData[e * 4 + 1]; }
-    float bodyRest(int e) { return this.bodyData[e * 4 + 2]; }
-    int bodyStatic(int e) { return (int)this.bodyData[e * 4 + 3]; }
-    void setBodyRadius(int e, float v) { this.bodyData[e * 4] = v; }
-    void setBodyMass(int e, float v) { this.bodyData[e * 4 + 1] = v; }
-    void setBodyRest(int e, float v) { this.bodyData[e * 4 + 2] = v; }
-    void setBodyStatic(int e, int v) { this.bodyData[e * 4 + 3] = (float)v; }
+    fn bodyRadius(int e) : float { return this.bodyData[e * 4]; }
+    fn bodyMass(int e) : float { return this.bodyData[e * 4 + 1]; }
+    fn bodyRest(int e) : float { return this.bodyData[e * 4 + 2]; }
+    fn bodyStatic(int e) : int { return (int)this.bodyData[e * 4 + 3]; }
+    fn setBodyRadius(int e, float v)  { this.bodyData[e * 4] = v; }
+    fn setBodyMass(int e, float v)  { this.bodyData[e * 4 + 1] = v; }
+    fn setBodyRest(int e, float v)  { this.bodyData[e * 4 + 2] = v; }
+    fn setBodyStatic(int e, int v)  { this.bodyData[e * 4 + 3] = (float)v; }
 
     // ── Health ──────────────────────────────────────────────────
 
-    void addHealth(int e) {
+    fn addHealth(int e)  {
         this.healthData = this.growF(this.healthData, e * 2 + 1);
         ComponentPool tmphealthPool = this.healthPool;
         tmphealthPool.mark(e);
     }
 
-    boolean hasHealth(int e) {
+    fn hasHealth(int e) : boolean {
         ComponentPool tmphealthPool = this.healthPool;
         return tmphealthPool.has(e);
     }
 
-    int hp(int e) { return (int)this.healthData[e * 2]; }
-    int hpMax(int e) { return (int)this.healthData[e * 2 + 1]; }
-    void setHp(int e, int v) { this.healthData[e * 2] = (float)v; }
-    void setHpMax(int e, int v) { this.healthData[e * 2 + 1] = (float)v; }
+    fn hp(int e) : int { return (int)this.healthData[e * 2]; }
+    fn hpMax(int e) : int { return (int)this.healthData[e * 2 + 1]; }
+    fn setHp(int e, int v)  { this.healthData[e * 2] = (float)v; }
+    fn setHpMax(int e, int v)  { this.healthData[e * 2 + 1] = (float)v; }
 
     // ── Tag ─────────────────────────────────────────────────────
 
-    void addTag(int e, String name, int group) {
+    fn addTag(int e, String name, int group)  {
         this.tagData = this.growI(this.tagData, e);
         this.tagName = this.growS(this.tagName, e);
         ComponentPool tmptagPool = this.tagPool;
@@ -269,17 +269,17 @@ class World {
         this.tagName[e] = name;
     }
 
-    boolean hasTag(int e) {
+    fn hasTag(int e) : boolean {
         ComponentPool tmptagPool = this.tagPool;
         return tmptagPool.has(e);
     }
 
-    String tagNameOf(int e) { return this.tagName[e]; }
-    int tagGroupOf(int e) { return this.tagData[e]; }
+    fn tagNameOf(int e) : String { return this.tagName[e]; }
+    fn tagGroupOf(int e) : int { return this.tagData[e]; }
 
     // ── Life ────────────────────────────────────────────────────
 
-    void addLife(int e, float max) {
+    fn addLife(int e, float max)  {
         this.lifeData = this.growF(this.lifeData, e * 2 + 1);
         ComponentPool tmplifePool = this.lifePool;
         tmplifePool.mark(e);
@@ -287,40 +287,40 @@ class World {
         this.lifeData[e * 2 + 1] = max;
     }
 
-    boolean hasLife(int e) {
+    fn hasLife(int e) : boolean {
         ComponentPool tmplifePool = this.lifePool;
         return tmplifePool.has(e);
     }
 
-    float lifeT(int e) { return this.lifeData[e * 2]; }
-    float lifeMax(int e) { return this.lifeData[e * 2 + 1]; }
-    void setLifeT(int e, float v) { this.lifeData[e * 2] = v; }
+    fn lifeT(int e) : float { return this.lifeData[e * 2]; }
+    fn lifeMax(int e) : float { return this.lifeData[e * 2 + 1]; }
+    fn setLifeT(int e, float v)  { this.lifeData[e * 2] = v; }
 
     // ── hapus komponen ──────────────────────────────────────────
 
-    void removePos(int e) { ComponentPool tmpposPool = this.posPool;
+    fn removePos(int e)  { ComponentPool tmpposPool = this.posPool;
         tmpposPool.unmark(e); }
-    void removeVel(int e) { ComponentPool tmpvelPool = this.velPool;
+    fn removeVel(int e)  { ComponentPool tmpvelPool = this.velPool;
         tmpvelPool.unmark(e); }
-    void removeSprite(int e) { ComponentPool tmpspritePool = this.spritePool;
+    fn removeSprite(int e)  { ComponentPool tmpspritePool = this.spritePool;
         tmpspritePool.unmark(e); }
-    void removeBody(int e) { ComponentPool tmpbodyPool = this.bodyPool;
+    fn removeBody(int e)  { ComponentPool tmpbodyPool = this.bodyPool;
         tmpbodyPool.unmark(e); }
-    void removeHealth(int e) { ComponentPool tmphealthPool = this.healthPool;
+    fn removeHealth(int e)  { ComponentPool tmphealthPool = this.healthPool;
         tmphealthPool.unmark(e); }
-    void removeTag(int e) { ComponentPool tmptagPool = this.tagPool;
+    fn removeTag(int e)  { ComponentPool tmptagPool = this.tagPool;
         tmptagPool.unmark(e); }
-    void removeLife(int e) { ComponentPool tmplifePool = this.lifePool;
+    fn removeLife(int e)  { ComponentPool tmplifePool = this.lifePool;
         tmplifePool.unmark(e); }
 
     // ── query iterasi ───────────────────────────────────────────
 
     // jumlah entity aktif (untuk alokasi buffer query)
-    int aliveCount() { return this.entityCount; }
+    fn aliveCount() : int { return this.entityCount; }
 
     // isi `out` dengan id entity aktif; kembalikan jumlahnya.
     // out harus cukup besar (>= entityCount).
-    int entities(int[] out) {
+    fn entities(int[] out) : int {
         int n = 0;
         int i = 1;
         while (i < this.capacity) {
@@ -331,7 +331,7 @@ class World {
     }
 
     // entity aktif yang punya Pos2 + Vel2 (query gerak)
-    int movers(int[] out) {
+    fn movers(int[] out) : int {
         ComponentPool pp = this.posPool;
         ComponentPool vp = this.velPool;
         int n = 0;

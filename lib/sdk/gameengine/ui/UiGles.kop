@@ -12,13 +12,13 @@
 //   ui.presentList(manager.getRenderer()); // UI di atasnya
 //   ui.present();                          // swap buffer
 
-import UIRenderer;
-import GlesSubmit;
-import FontAtlas;
-import TextRenderer;
-import SpriteBatch;
-import Color;
-import F;
+use UIRenderer;
+use GlesSubmit;
+use FontAtlas;
+use TextRenderer;
+use SpriteBatch;
+use Color;
+use F;
 
 class UiGles {
     GlesSubmit gs;
@@ -73,7 +73,7 @@ class UiGles {
         this.stBorderW = 0.0f;
     }
 
-    boolean init() {
+    fn init() : boolean {
         GlesSubmit g = this.gs;
         if (!g.init()) return false;
         g.refreshSize();
@@ -90,7 +90,7 @@ class UiGles {
     // shader SDF: rounded rect + gradien + border + bayangan lembut.
     // Warna gradien dikirim per-vertex (aColor), jadi tidak perlu
     // uniform tambahan per draw selain parameter bentuk.
-    void initStyle() {
+    fn initStyle()  {
         String vs = "uniform mat4 uProj; attribute vec2 aPos; attribute vec2 aUV; attribute vec4 aColor; varying vec2 vLocal; varying vec4 vColor; void main(){ vLocal=aUV; vColor=aColor; gl_Position=uProj*vec4(aPos,0.0,1.0); }";
         String fs = "precision mediump float;";
         fs = fs + "varying vec2 vLocal; varying vec4 vColor;";
@@ -147,13 +147,13 @@ class UiGles {
     }
 
     // ukuran surface nyata (setelah glInit)
-    int width() { return this.gs.W; }
-    int height() { return this.gs.H; }
+    fn width() : int { return this.gs.W; }
+    fn height() : int { return this.gs.H; }
     GlesSubmit gles() { return this.gs; }
-    boolean ready() { return this.initialized != 0; }
-    int fontTexture() { return this.fontTex; }
+    fn ready() : boolean { return this.initialized != 0; }
+    fn fontTexture() : int { return this.fontTex; }
 
-    void beginFrame(int clearColor) {
+    fn beginFrame(int clearColor)  {
         GlesSubmit g = this.gs;
         g.refreshSize();
         g.begin();
@@ -164,14 +164,14 @@ class UiGles {
 
     // lib/game/ui menyimpan warna 0xRRGGBBAA, GlesSubmit memakai
     // 0xAARRGGBB — ubah urutan byte sebelum dikirim ke GPU.
-    static int glColor(int c) {
+    fn glColor(int c) : int {
         int a = c & 255;
         int rgb = (c >> 8) & 16777215;
         return (a << 24) | rgb;
     }
 
     // satu perintah rect (tanpa tekstur)
-    void rect(float x, float y, float w, float h, int color) {
+    fn rect(float x, float y, float w, float h, int color)  {
         if (w <= 0.0f || h <= 0.0f) return;
         SpriteBatch b = this.batch;
         b.setUv(0.0f, 0.0f, 1.0f, 1.0f);
@@ -179,7 +179,7 @@ class UiGles {
         b.draw(0, x, y, w, h, UiGles.glColor(color));
     }
 
-    static float absf(float v) {
+    fn absf(float v) : float {
         if (v < 0.0f) return 0.0f - v;
         return v;
     }
@@ -188,7 +188,7 @@ class UiGles {
     // Semua yang sudah terekam di batch dikirim dulu supaya urutan UI
     // (z-order) tetap benar.
     // atur bayangan untuk styledRect() berikutnya
-    void setStyledShadow(int color, float size, float dx, float dy) {
+    fn setStyledShadow(int color, float size, float dx, float dy)  {
         this.stShadowCol = color;
         this.stShadowSize = size;
         this.stShadowDx = dx;
@@ -196,18 +196,18 @@ class UiGles {
     }
 
     // atur gradien untuk styledRect() berikutnya
-    void setStyledGradient(int color, int dir) {
+    fn setStyledGradient(int color, int dir)  {
         this.stGradCol = color;
         this.stGradDir = dir;
     }
 
     // atur radius + tebal border untuk styledRect() berikutnya
-    void setStyledShape(float radius, float borderW) {
+    fn setStyledShape(float radius, float borderW)  {
         this.stRadius = radius;
         this.stBorderW = borderW;
     }
 
-    void styledRect(float x, float y, float w, float h,
+    fn styledRect(float x, float y, float w, float h,
                     int fill, int borderColor) {
         if (w <= 0.0f || h <= 0.0f) return;
         int shadowColor = this.stShadowCol;
@@ -315,7 +315,7 @@ class UiGles {
                           this.styleIbuf, 6, 1);
     }
 
-    static void putVert(float[] d, int o, float px, float py,
+    fn putVert(float[] d, int o, float px, float py,
                         float u, float v, int color) {
         d[o] = px;
         d[o + 1] = py;
@@ -328,7 +328,7 @@ class UiGles {
     }
 
     // satu perintah teks; font = tinggi glyph dalam piksel
-    void textAt(String s, float x, float y, int color, float font) {
+    fn textAt(String s, float x, float y, int color, float font)  {
         if (s.length == 0) return;
         float sc = font / 7.0f;
         if (sc <= 0.0f) sc = 1.0f;
@@ -337,13 +337,13 @@ class UiGles {
     }
 
     // kirim geometri 3D yang sudah dikumpulkan sebelum UI ditambahkan
-    void flushScene() {
+    fn flushScene()  {
         GlesSubmit g = this.gs;
         g.flush();
     }
 
     // putar seluruh display list ke GPU
-    int presentList(UIRenderer r) {
+    fn presentList(UIRenderer r) : int {
         int n = 0;
         int i = 0;
         int count = r.commandCount();
@@ -385,7 +385,7 @@ class UiGles {
     }
 
     // kirim quad yang terkumpul; recordBatch mem-flush per ganti tekstur
-    void flushBatch() {
+    fn flushBatch()  {
         SpriteBatch b = this.batch;
         if (b.getQuadCount() <= 0) return;
         GlesSubmit g = this.gs;
@@ -393,12 +393,12 @@ class UiGles {
         b.begin();
     }
 
-    void present() {
+    fn present()  {
         GlesSubmit g = this.gs;
         g.present();
     }
 
-    void shutdown() {
+    fn shutdown()  {
         this.initialized = 0;
         GlesSubmit g = this.gs;
         g.shutdown();

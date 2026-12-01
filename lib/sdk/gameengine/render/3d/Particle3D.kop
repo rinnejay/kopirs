@@ -15,12 +15,12 @@
 //   g.bindTexture(whiteTex);
 //   dust.render(r3d, cam, g, sw, sh);
 
-import F;
-import Mesh;
-import Camera3D;
-import Mat4;
-import GlesSubmit;
-import Renderer3D;
+use F;
+use Mesh;
+use Camera3D;
+use Mat4;
+use GlesSubmit;
+use Renderer3D;
 use FxMath;
 
 class Particle3D {
@@ -71,20 +71,20 @@ class Particle3D {
         this.killed = 0;
     }
 
-    void setGravity(float gx, float gy, float gz) {
+    fn setGravity(float gx, float gy, float gz)  {
         this.gravityX = gx;
         this.gravityY = gy;
         this.gravityZ = gz;
     }
-    void setSizeCurve(float s0, float s1) { this.startSize = s0; this.endSize = s1; }
-    void setColorCurve(int c0, int c1) { this.startColor = c0; this.endColor = c1; }
-    void setSeed(int s) { this.seed = s; }
+    fn setSizeCurve(float s0, float s1)  { this.startSize = s0; this.endSize = s1; }
+    fn setColorCurve(int c0, int c1)  { this.startColor = c0; this.endColor = c1; }
+    fn setSeed(int s)  { this.seed = s; }
 
     // nextRand/sinf/cosf disuplai trait FxMath (impl di bawah)
 
     // emisi bola: arah acak 3D (azimuth + elevasi merata per bidang),
     // kecepatan speed m/s, hidup lifeSec detik
-    int emit(float x, float y, float z, int n, float speed, float lifeSec) {
+    fn emit(float x, float y, float z, int n, float speed, float lifeSec) : int {
         int made = 0;
         int i = 0;
         while (i < n) {
@@ -116,8 +116,8 @@ class Particle3D {
     }
 
     // emisi terarah: arah (dirX,dirY,dirZ) ternormalisasi + sebaran
-    int emitDirectional(float x, float y, float z, int n, float speed,
-                        float lifeSec, float dirX, float dirY, float dirZ) {
+    fn emitDirectional(float x, float y, float z, int n, float speed,
+                        float lifeSec, float dirX, float dirY, float dirZ) : int {
         int made = 0;
         int i = 0;
         while (i < n) {
@@ -152,7 +152,7 @@ class Particle3D {
         return made;
     }
 
-    void update(float dt) {
+    fn update(float dt)  {
         int i = 0;
         while (i < this.count) {
             this.vx[i] = this.vx[i] + this.gravityX * dt;
@@ -173,7 +173,7 @@ class Particle3D {
         }
     }
 
-    void kill(int i) {
+    fn kill(int i)  {
         int last = this.count - 1;
         if (i != last) {
             this.px[i] = this.px[last];
@@ -193,8 +193,8 @@ class Particle3D {
 
     // render semua partikel sebagai billboard ber-fog. Texture
     // diikat pemanggil (bindTexture sebelum call).
-    int render(Renderer3D r, Camera3D cam, GlesSubmit g,
-               float sw, float sh) {
+    fn render(Renderer3D r, Camera3D cam, GlesSubmit g,
+               float sw, float sh) : int {
         int i = 0;
         while (i < this.count) {
             r.drawBillboard(this.px[i], this.py[i], this.pz[i],
@@ -205,7 +205,7 @@ class Particle3D {
     }
 
     // lerp ARGB per channel (a di byte tertinggi, konvensi drawCorners)
-    int lerpColor(int a, int b, float t) {
+    fn lerpColor(int a, int b, float t) : int {
         int aa = (a >> 24) & 255;
         int ar = (a >> 16) & 255;
         int ag = (a >> 8) & 255;
@@ -221,13 +221,13 @@ class Particle3D {
         return (ra << 24) | (rr << 16) | (rg << 8) | rb;
     }
 
-    int activeCount() { return this.count; }
-    int getEmitted() { return this.emitted; }
-    int getKilled() { return this.killed; }
-    float particleX(int i) { return this.px[i]; }
-    float particleY(int i) { return this.py[i]; }
-    float particleZ(int i) { return this.pz[i]; }
-    float particleSize(int i) { return this.size[i]; }
+    fn activeCount() : int { return this.count; }
+    fn getEmitted() : int { return this.emitted; }
+    fn getKilled() : int { return this.killed; }
+    fn particleX(int i) : float { return this.px[i]; }
+    fn particleY(int i) : float { return this.py[i]; }
+    fn particleZ(int i) : float { return this.pz[i]; }
+    fn particleSize(int i) : float { return this.size[i]; }
 }
 
 // trait FxMath menyuplai nextRand/sinf/cosf (pola trait-first)

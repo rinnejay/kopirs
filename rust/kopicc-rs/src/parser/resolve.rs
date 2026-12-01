@@ -642,7 +642,8 @@ impl Parser {
             };
             for p in &params {
                 if let Some(pc) = &p.cls {
-                    if self.prog.find_class(pc).is_none() {
+                    // Accept both class and trait types
+                    if self.prog.find_class(pc).is_none() && self.prog.find_trait(pc).is_none() {
                         die(format!(
                             "baris ???: tipe class '{pc}' tidak ada (param metode {mcls}.{mname})"
                         ));

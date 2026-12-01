@@ -6,11 +6,11 @@
 //
 // Alignment: 0=kiri, 1=tengah, 2=kanan.
 
-import SpriteBatch;
-import Vec2;
-import Rect;
-import Str;
-import FontAtlas;
+use SpriteBatch;
+use Vec2;
+use Rect;
+use Str;
+use FontAtlas;
 
 class TextRenderer {
     float charWidth;
@@ -31,7 +31,7 @@ class TextRenderer {
         this.glyphCount = 0;
     }
 
-    void setAtlas(FontAtlas a) { this.atlas = a; }
+    fn setAtlas(FontAtlas a)  { this.atlas = a; }
 
     static TextRenderer withMetrics(float cw, float ch, float adv, float lh) {
         TextRenderer t = new TextRenderer();
@@ -66,7 +66,7 @@ class TextRenderer {
     }
 
     // gambar teks satu baris; return jumlah quad glyph
-    int draw(SpriteBatch b, String text, float x, float y, int color, float scale) {
+    fn draw(SpriteBatch b, String text, float x, float y, int color, float scale) : int {
         float cx = x;
         float cy = y;
         int n = 0;
@@ -88,8 +88,8 @@ class TextRenderer {
         return n;
     }
 
-    int drawAligned(SpriteBatch b, String text, float x, float y, int color,
-                    float scale, int align) {
+    fn drawAligned(SpriteBatch b, String text, float x, float y, int color,
+                    float scale, int align) : int {
         Vec2 m = this.measure(text, scale);
         float dx = 0.0f;
         if (align == 1) dx = 0.0f - m.x * 0.5f;
@@ -98,8 +98,8 @@ class TextRenderer {
     }
 
     // lebar maksimum → bungkus per kata; return tinggi total
-    float drawWrapped(SpriteBatch b, String text, float x, float y, float maxWidth,
-                      int color, float scale) {
+    fn drawWrapped(SpriteBatch b, String text, float x, float y, float maxWidth,
+                      int color, float scale) : float {
         float adv = this.advance * scale;
         int perLine = (int)(maxWidth / adv);
         if (perLine < 1) perLine = 1;
@@ -185,12 +185,12 @@ class TextRenderer {
     }
 
     // posisi baseline baris ke-`line`
-    float lineY(float y, int line, float scale) {
+    fn lineY(float y, int line, float scale) : float {
         return y + (float)line * this.lineHeight * scale;
     }
 
     // glyph count untuk statistik
-    int glyphsIn(String text) {
+    fn glyphsIn(String text) : int {
         int n = 0;
         int i = 0;
         while (i < text.length) {

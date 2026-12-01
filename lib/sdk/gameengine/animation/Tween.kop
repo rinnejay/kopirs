@@ -3,22 +3,22 @@
 // Kopi tidak punya callback/fungsi-sebagai-nilai, jadi penyelesaian
 // di-poll lewat isDone()/current(); rantai tween memakai `next`.
 
-import Math2D;
+use Math2D;
 
 class Tween {
-    static int LINEAR() { return 0; }
-    static int IN_QUAD() { return 1; }
-    static int OUT_QUAD() { return 2; }
-    static int IN_OUT_QUAD() { return 3; }
-    static int IN_CUBIC() { return 4; }
-    static int OUT_CUBIC() { return 5; }
-    static int IN_OUT_CUBIC() { return 6; }
-    static int IN_SINE() { return 7; }
-    static int OUT_SINE() { return 8; }
-    static int IN_OUT_SINE() { return 9; }
-    static int OUT_BACK() { return 10; }
-    static int OUT_BOUNCE() { return 11; }
-    static int OUT_ELASTIC() { return 12; }
+    fn LINEAR() : int { return 0; }
+    fn IN_QUAD() : int { return 1; }
+    fn OUT_QUAD() : int { return 2; }
+    fn IN_OUT_QUAD() : int { return 3; }
+    fn IN_CUBIC() : int { return 4; }
+    fn OUT_CUBIC() : int { return 5; }
+    fn IN_OUT_CUBIC() : int { return 6; }
+    fn IN_SINE() : int { return 7; }
+    fn OUT_SINE() : int { return 8; }
+    fn IN_OUT_SINE() : int { return 9; }
+    fn OUT_BACK() : int { return 10; }
+    fn OUT_BOUNCE() : int { return 11; }
+    fn OUT_ELASTIC() : int { return 12; }
 
     float from;
     float to;
@@ -68,20 +68,20 @@ class Tween {
         return Tween.make(from, to, duration);
     }
 
-    void setEasing(int e) { this.easing = e; }
-    void setDelay(float d) {
+    fn setEasing(int e)  { this.easing = e; }
+    fn setDelay(float d)  {
         if (d < 0.0f) d = 0.0f;
         this.delay = d;
     }
-    void setLoop(boolean on) { this.loop = on; }
-    void setPingPong(boolean on) { this.pingPong = on; }
+    fn setLoop(boolean on)  { this.loop = on; }
+    fn setPingPong(boolean on)  { this.pingPong = on; }
 
-    void chain(Tween t) {
+    fn chain(Tween t)  {
         this.next = t;
         t.playing = 0;
     }
 
-    void reset() {
+    fn reset()  {
         this.elapsed = 0.0f;
         this.value = this.from;
         this.playing = 1;
@@ -91,18 +91,18 @@ class Tween {
         this.loopCount = 0;
     }
 
-    float current() { return this.value; }
-    float progress() {
+    fn current() : float { return this.value; }
+    fn progress() : float {
         if (this.duration <= 0.0f) return 1.0f;
         float p = this.elapsed / this.duration;
         if (p < 0.0f) p = 0.0f;
         if (p > 1.0f) p = 1.0f;
         return p;
     }
-    boolean isDone() { return this.done != 0; }
-    int getLoopCount() { return this.loopCount; }
+    fn isDone() : boolean { return this.done != 0; }
+    fn getLoopCount() : int { return this.loopCount; }
 
-    void update(float dt) {
+    fn update(float dt)  {
         if (this.playing == 0) {
             // rantai: tween berikutnya baru mulai setelah yang ini selesai
             if (this.next != this && this.next.playing != 0) {
@@ -149,7 +149,7 @@ class Tween {
         }
     }
 
-    void finish() {
+    fn finish()  {
         this.done = 1;
         this.playing = 0;
         if (this.next != this) {
@@ -159,7 +159,7 @@ class Tween {
         }
     }
 
-    static float ease(int kind, float t) {
+    fn ease(int kind, float t) : float {
         float u = t;
         if (u < 0.0f) u = 0.0f;
         if (u > 1.0f) u = 1.0f;
@@ -212,7 +212,7 @@ class Tween {
         return u;
     }
 
-    static float exp(float x) {
+    fn exp(float x) : float {
         // e^x = (e^(x/8))^8, Taylor untuk argumen kecil
         float t = x / 8.0f;
         float y = 1.0f;
@@ -229,5 +229,5 @@ class Tween {
         return y;
     }
 
-    static float pow2(float x) { return Tween.exp(x * 0.6931472f); }
+    fn pow2(float x) : float { return Tween.exp(x * 0.6931472f); }
 }

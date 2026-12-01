@@ -10,11 +10,11 @@
 //   xs = ListStr.add(xs, "dua");
 //   Console.println(ListStr.get(xs, 1));   // dua
 
-import Str;
+use Str;
 
 class ListStr {
 
-    static int base(int[] xs) { return 4 + 2 * xs[1]; }
+    fn base(int[] xs) : int { return 4 + 2 * xs[1]; }
 
     static int[] make(int cap, int poolCap) {
         if (cap < 1) cap = 1;
@@ -41,11 +41,11 @@ class ListStr {
         return xs;
     }
 
-    static int size(int[] xs) { return xs[0]; }
-    static int cap(int[] xs) { return xs[1]; }
-    static boolean isEmpty(int[] xs) { return xs[0] == 0; }
+    fn size(int[] xs) : int { return xs[0]; }
+    fn cap(int[] xs) : int { return xs[1]; }
+    fn isEmpty(int[] xs) : boolean { return xs[0] == 0; }
 
-    static String get(int[] xs, int i) {
+    fn get(int[] xs, int i) : String {
         if (i < 0 || i >= xs[0]) return "";
         int b = base(xs);
         int off = xs[4 + i];
@@ -55,7 +55,7 @@ class ListStr {
         return Net.mkstr(out);
     }
 
-    static String getOr(int[] xs, int i, String def) {
+    fn getOr(int[] xs, int i, String def) : String {
         if (i < 0 || i >= xs[0]) return def;
         return get(xs, i);
     }
@@ -116,7 +116,7 @@ class ListStr {
         return xs;
     }
 
-    static boolean setAt(int[] xs, int i, String s) {
+    fn setAt(int[] xs, int i, String s) : boolean {
         if (i < 0 || i >= xs[0]) return false;
         int b = base(xs);
         int oldOff = xs[4 + i];
@@ -168,19 +168,19 @@ class ListStr {
         return removeAt(xs, i);
     }
 
-    static int indexOf(int[] xs, String s) {
+    fn indexOf(int[] xs, String s) : int {
         for (int i = 0; i < xs[0]; i++) if (Str.eq(get(xs, i), s)) return i;
         return -1;
     }
 
-    static int lastIndexOf(int[] xs, String s) {
+    fn lastIndexOf(int[] xs, String s) : int {
         for (int i = xs[0] - 1; i >= 0; i--) if (Str.eq(get(xs, i), s)) return i;
         return -1;
     }
 
-    static boolean contains(int[] xs, String s) { return indexOf(xs, s) >= 0; }
+    fn contains(int[] xs, String s) : boolean { return indexOf(xs, s) >= 0; }
 
-    static void clear(int[] xs) { xs[0] = 0; xs[2] = 0; }
+    fn clear(int[] xs)  { xs[0] = 0; xs[2] = 0; }
 
     static String[] toArray(int[] xs) {
         String[] out = new String[xs[0]];
@@ -201,5 +201,5 @@ class ListStr {
         return out;
     }
 
-    static String join(int[] xs, String sep) { return Str.join(toArray(xs), sep); }
+    fn join(int[] xs, String sep) : String { return Str.join(toArray(xs), sep); }
 }

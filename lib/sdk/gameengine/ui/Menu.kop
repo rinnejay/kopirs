@@ -4,20 +4,20 @@
 // sidebar/drawer, dialog. Semua memakai Widget biasa + role sehingga
 // UIManager bisa mendispatch klik tanpa callback pointer.
 
-import Widget;
-import Button;
-import Color;
-import Anim;
+use Widget;
+use Button;
+use Color;
+use Anim;
 
 class Menu {
-    static int bg() { return Color.rgb(30, 41, 59); }
-    static int bgDeep() { return Color.rgb(15, 23, 42); }
-    static int line() { return Color.rgba(100, 116, 139, 150); }
-    static int text() { return Color.rgb(226, 232, 240); }
-    static int textDim() { return Color.rgb(148, 163, 184); }
-    static int accent() { return Color.rgb(59, 130, 246); }
+    fn bg() : int { return Color.rgb(30, 41, 59); }
+    fn bgDeep() : int { return Color.rgb(15, 23, 42); }
+    fn line() : int { return Color.rgba(100, 116, 139, 150); }
+    fn text() : int { return Color.rgb(226, 232, 240); }
+    fn textDim() : int { return Color.rgb(148, 163, 184); }
+    fn accent() : int { return Color.rgb(59, 130, 246); }
 
-    static float textW(String s, float scale) {
+    fn textW(String s, float scale) : float {
         return (float)s.length * 8.0f * scale;
     }
 
@@ -219,12 +219,12 @@ class Menu {
         return p;
     }
 
-    static void bindTabs(Widget strip, Widget pagePanel) {
+    fn bindTabs(Widget strip, Widget pagePanel)  {
         strip.owner = pagePanel;
         Menu.selectTab(strip, strip.selectedIndex);
     }
 
-    static void selectTab(Widget strip, int idx) {
+    fn selectTab(Widget strip, int idx)  {
         if (idx < 0) idx = 0;
         strip.selectedIndex = idx;
         int i = 0;
@@ -377,13 +377,13 @@ class Menu {
     }
 
     // ambil aksi terakhir (dipanggil host setelah klik)
-    static String takeAction(Widget m) {
+    fn takeAction(Widget m) : String {
         String a = m.action;
         m.action = "";
         return a;
     }
 
-    static int takeIndex(Widget m) {
+    fn takeIndex(Widget m) : int {
         int i = m.actionId;
         m.actionId = -1;
         return i;

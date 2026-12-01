@@ -8,13 +8,13 @@
 class Arrays {
 
     /* jumlah seluruh elemen (semantik wrap int 32-bit) */
-    static int sum(int[] xs) {
+    fn sum(int[] xs) : int {
         int s = 0;
         for (int i = 0; i < xs.length; i++) s += xs[i];
         return s;
     }
 
-    static int max(int[] xs) {
+    fn max(int[] xs) : int {
         if (xs.length == 0) return 0;
         int m = xs[0];
         for (int i = 1; i < xs.length; i++)
@@ -22,7 +22,7 @@ class Arrays {
         return m;
     }
 
-    static int min(int[] xs) {
+    fn min(int[] xs) : int {
         if (xs.length == 0) return 0;
         int m = xs[0];
         for (int i = 1; i < xs.length; i++)
@@ -31,14 +31,14 @@ class Arrays {
     }
 
     /* pencarian linier: indeks pertama atau -1 */
-    static int find(int[] xs, int v) {
+    fn find(int[] xs, int v) : int {
         for (int i = 0; i < xs.length; i++)
             if (xs[i] == v) return i;
         return -1;
     }
 
     /* banding dua array: 1 jika sama panjang & tiap elemen sama */
-    static int arrEq(int[] a, int[] b) {
+    fn arrEq(int[] a, int[] b) : int {
         if (a.length != b.length) return 0;
         for (int i = 0; i < a.length; i++)
             if (a[i] != b[i]) return 0;
@@ -46,7 +46,7 @@ class Arrays {
     }
 
     /* berapa kali v muncul */
-    static int count(int[] xs, int v) {
+    fn count(int[] xs, int v) : int {
         int n = 0;
         for (int i = 0; i < xs.length; i++)
             if (xs[i] == v) n++;
@@ -106,7 +106,7 @@ class Arrays {
     }
 
     /* biner: pada array terurut, indeks v atau -1 */
-    static int binSearch(int[] xs, int v) {
+    fn binSearch(int[] xs, int v) : int {
         int lo = 0;
         int hi = xs.length - 1;
         while (lo <= hi) {
@@ -135,14 +135,14 @@ class Arrays {
     /* ── gaya fungsional (lambda Kopi) ──────────────────────────── */
 
     /* panggil f(x) untuk tiap elemen; hasil f diabaikan */
-    static void forEach(int[] xs, fn f) {
+    fn forEach(int[] xs, fn f)  {
         for (int i = 0; i < xs.length; i++) {
             f(xs[i]);
         }
     }
 
     /* panggil f(i, x) untuk tiap elemen (indeks, nilai) */
-    static void forEachIndexed(int[] xs, fn f) {
+    fn forEachIndexed(int[] xs, fn f)  {
         for (int i = 0; i < xs.length; i++) {
             f(i, xs[i]);
         }
@@ -170,7 +170,7 @@ class Arrays {
     }
 
     /* lipat kiri: acc = f(acc, x) mulai dari init */
-    static int reduce(int[] xs, int init, fn f) {
+    fn reduce(int[] xs, int init, fn f) : int {
         int acc = init;
         for (int i = 0; i < xs.length; i++) {
             acc = f(acc, xs[i]);
@@ -178,21 +178,21 @@ class Arrays {
         return acc;
     }
 
-    static boolean any(int[] xs, fn pred) {
+    fn any(int[] xs, fn pred) : boolean {
         for (int i = 0; i < xs.length; i++) {
             if (pred(xs[i]) != 0) return true;
         }
         return false;
     }
 
-    static boolean all(int[] xs, fn pred) {
+    fn all(int[] xs, fn pred) : boolean {
         for (int i = 0; i < xs.length; i++) {
             if (pred(xs[i]) == 0) return false;
         }
         return true;
     }
 
-    static int countWhere(int[] xs, fn pred) {
+    fn countWhere(int[] xs, fn pred) : int {
         int n = 0;
         for (int i = 0; i < xs.length; i++) {
             if (pred(xs[i]) != 0) n++;
@@ -200,14 +200,14 @@ class Arrays {
         return n;
     }
 
-    static int findIndex(int[] xs, fn pred) {
+    fn findIndex(int[] xs, fn pred) : int {
         for (int i = 0; i < xs.length; i++) {
             if (pred(xs[i]) != 0) return i;
         }
         return -1;
     }
 
-    static int sumBy(int[] xs, fn f) {
+    fn sumBy(int[] xs, fn f) : int {
         int s = 0;
         for (int i = 0; i < xs.length; i++) s += f(xs[i]);
         return s;

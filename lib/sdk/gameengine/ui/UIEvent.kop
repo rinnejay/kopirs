@@ -4,12 +4,12 @@
 // punya satu jalur dispatch (Kopi tanpa inheritance).
 
 class UIEvent {
-    static int TOUCH_DOWN() { return 0; }
-    static int TOUCH_UP() { return 1; }
-    static int TOUCH_MOVE() { return 2; }
-    static int KEY_DOWN() { return 3; }
-    static int KEY_UP() { return 4; }
-    static int SCROLL() { return 5; }
+    fn TOUCH_DOWN() : int { return 0; }
+    fn TOUCH_UP() : int { return 1; }
+    fn TOUCH_MOVE() : int { return 2; }
+    fn KEY_DOWN() : int { return 3; }
+    fn KEY_UP() : int { return 4; }
+    fn SCROLL() : int { return 5; }
 
     int kind;
     float x;
@@ -67,6 +67,6 @@ class UIEvent {
         return e;
     }
 
-    void consume() { this.consumed = 1; }
-    boolean isConsumed() { return this.consumed != 0; }
+    fn consume()  { this.consumed = 1; }
+    fn isConsumed() : boolean { return this.consumed != 0; }
 }

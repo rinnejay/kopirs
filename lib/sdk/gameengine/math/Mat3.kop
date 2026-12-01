@@ -1,5 +1,5 @@
-import F;
-import Vec3;
+use F;
+use Vec3;
 // Mat3.kop — 3x3 Matrix (column-major, OpenGL/Vulkan compatible).
 
 class Mat3 {
@@ -98,7 +98,7 @@ class Mat3 {
         return r;
     }
 
-    float determinant() {
+    fn determinant() : float {
         return this.m[0]*(this.m[4]*this.m[8] - this.m[7]*this.m[5])
              - this.m[3]*(this.m[1]*this.m[8] - this.m[7]*this.m[2])
              + this.m[6]*(this.m[1]*this.m[5] - this.m[4]*this.m[2]);
@@ -143,7 +143,7 @@ class Mat3 {
         return Vec2.from(sx, sy);
     }
 
-    float getRotation() { return F.atan2(this.m[1], this.m[0]); }
+    fn getRotation() : float { return F.atan2(this.m[1], this.m[0]); }
 
     // ── utility ───────────────────────────────────────────────────
 

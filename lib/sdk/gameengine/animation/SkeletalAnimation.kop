@@ -3,7 +3,7 @@
 // Bone disimpan SOA; parent selalu berindeks lebih kecil sehingga
 // transform dunia bisa dihitung sekali jalan O(n).
 
-import Math2D;
+use Math2D;
 
 class SkeletalAnimation {
     int boneCount;
@@ -66,7 +66,7 @@ class SkeletalAnimation {
         return s;
     }
 
-    void growBones() {
+    fn growBones()  {
         int nc = this.boneCap * 2;
         int[] np = new int[nc + 1];
         float[] nbx = new float[nc + 1];
@@ -105,7 +105,7 @@ class SkeletalAnimation {
         this.boneKeyN = nkn;
     }
 
-    int addBone(int p) {
+    fn addBone(int p) : int {
         if (this.boneCount >= this.boneCap) this.growBones();
         int i = this.boneCount;
         this.parent[i] = p;
@@ -122,21 +122,21 @@ class SkeletalAnimation {
         return i;
     }
 
-    int getBoneCount() { return this.boneCount; }
-    int getFrameCount() { return this.frameCount; }
+    fn getBoneCount() : int { return this.boneCount; }
+    fn getFrameCount() : int { return this.frameCount; }
 
-    void setBoneOffset(int bone, float x, float y) {
+    fn setBoneOffset(int bone, float x, float y)  {
         if (bone < 0 || bone >= this.boneCount) return;
         this.bx[bone] = x;
         this.by[bone] = y;
     }
 
-    void setBoneRotation(int bone, float a) {
+    fn setBoneRotation(int bone, float a)  {
         if (bone < 0 || bone >= this.boneCount) return;
         this.baseRot[bone] = a;
     }
 
-    void growKeys() {
+    fn growKeys()  {
         int nc = this.keyCap * 2;
         int[] nb = new int[nc + 1];
         float[] nt = new float[nc + 1];
@@ -154,7 +154,7 @@ class SkeletalAnimation {
         this.keyRot = nr;
     }
 
-    void addKey(int bone, float t, float angle) {
+    fn addKey(int bone, float t, float angle)  {
         if (bone < 0 || bone >= this.boneCount) return;
         if (this.keyCount >= this.keyCap) this.growKeys();
         int at = this.boneKeyStart[bone] + this.boneKeyN[bone];
@@ -177,7 +177,7 @@ class SkeletalAnimation {
         }
     }
 
-    float sampleBone(int bone, float t) {
+    fn sampleBone(int bone, float t) : float {
         if (bone < 0 || bone >= this.boneCount) return 0.0f;
         int n = this.boneKeyN[bone];
         float base = this.baseRot[bone];
@@ -203,7 +203,7 @@ class SkeletalAnimation {
         return base + this.keyRot[last];
     }
 
-    void applyPose() {
+    fn applyPose()  {
         float t = this.time;
         int i = 0;
         while (i < this.boneCount) {
@@ -230,7 +230,7 @@ class SkeletalAnimation {
         }
     }
 
-    void update(float dt) {
+    fn update(float dt)  {
         this.time = this.time + dt * this.speed;
         if (this.duration > 0.0f) {
             if (this.loop) {
@@ -244,7 +244,7 @@ class SkeletalAnimation {
         this.frameCount = this.frameCount + 1;
     }
 
-    float boneWorldX(int i) { return this.wx[i]; }
-    float boneWorldY(int i) { return this.wy[i]; }
-    float boneWorldRot(int i) { return this.wrot[i]; }
+    fn boneWorldX(int i) : float { return this.wx[i]; }
+    fn boneWorldY(int i) : float { return this.wy[i]; }
+    fn boneWorldRot(int i) : float { return this.wrot[i]; }
 }

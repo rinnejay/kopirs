@@ -1,6 +1,6 @@
 // scene/SceneManager.kop — registry + transisi scene (Fase 11).
 
-import Scene;
+use Scene;
 
 class SceneManager {
     Scene head;
@@ -40,15 +40,15 @@ class SceneManager {
         return s;
     }
 
-    boolean has(String n) { return this.find(n) != this.head; }
-    int count() { return this.sceneCount; }
+    fn has(String n) : boolean { return this.find(n) != this.head; }
+    fn count() : int { return this.sceneCount; }
 
     Scene activeScene() { return this.active; }
-    String activeName() {
+    fn activeName() : String {
         Scene a = this.active;
         return a.name;
     }
-    boolean hasActive() { return this.active != this.head; }
+    fn hasActive() : boolean { return this.active != this.head; }
 
     Scene load(String n) {
         Scene s = this.find(n);
@@ -60,14 +60,14 @@ class SceneManager {
         return s;
     }
 
-    void unloadActive() {
+    fn unloadActive()  {
         Scene a = this.active;
         if (a == this.head) return;
         a.onUnload();
         this.active = this.head;
     }
 
-    int remove(String n) {
+    fn remove(String n) : int {
         Scene prev = this.head;
         Scene cur = this.head.next;
         while (cur != this.head) {
@@ -87,13 +87,13 @@ class SceneManager {
         return -1;
     }
 
-    void update(float dt) {
+    fn update(float dt)  {
         Scene a = this.active;
         if (a == this.head) return;
         a.stepPhysics(dt);
     }
 
-    String nameAt(int i) {
+    fn nameAt(int i) : String {
         int k = 0;
         Scene s = this.head.next;
         while (s != this.head) {

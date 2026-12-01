@@ -5,10 +5,10 @@
 // Tiap entity hanya memuat komponen yang dimiliki, plus tag/nama.
 // Muat ulang membuat entity baru (id lama tidak dipertahankan).
 
-import Scene;
-import World;
-import Json;
-import Str;
+use Scene;
+use World;
+use Json;
+use Str;
 
 class Serialization {
     static int[] numI(int v) { return Json.num(Str.fromInt(v)); }
@@ -48,7 +48,7 @@ class Serialization {
         return o;
     }
 
-    static String saveScene(Scene s) {
+    fn saveScene(Scene s) : String {
         Scene sc = s;
         World w = sc.world;
         int[] ents = Json.arr0();
@@ -65,7 +65,7 @@ class Serialization {
         return Json.write(doc);
     }
 
-    static int loadEntity(World w, int[] eo) {
+    fn loadEntity(World w, int[] eo) : int {
         World ww = w;
         if (Json.typeOf(eo) != Json.OBJV()) return 0;
         int e = ww.createEntity();
@@ -105,7 +105,7 @@ class Serialization {
         return e;
     }
 
-    static int loadScene(Scene s, String text) {
+    fn loadScene(Scene s, String text) : int {
         Scene sc = s;
         if (text.length == 0) return -1;
         int[] doc = Json.parse(text);
@@ -129,7 +129,7 @@ class Serialization {
         return loaded;
     }
 
-    static String saveEntities(World w, int[] ids, int n) {
+    fn saveEntities(World w, int[] ids, int n) : String {
         int[] ents = Json.arr0();
         int i = 0;
         while (i < n) {

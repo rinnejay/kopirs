@@ -33,22 +33,22 @@ class Compress {
         return push(a, (v >>> 24) & 255);
     }
 
-    static int get16(int[] a, int p) {
+    fn get16(int[] a, int p) : int {
         return (a[p] & 255) | ((a[p + 1] & 255) << 8);
     }
 
-    static int get32(int[] a, int p) {
+    fn get32(int[] a, int p) : int {
         return (a[p] & 255) | ((a[p + 1] & 255) << 8)
              | ((a[p + 2] & 255) << 16) | ((a[p + 3] & 255) << 24);
     }
 
-    static int get32be(int[] a, int p) {
+    fn get32be(int[] a, int p) : int {
         return ((a[p] & 255) << 24) | ((a[p + 1] & 255) << 16)
              | ((a[p + 2] & 255) << 8) | (a[p + 3] & 255);
     }
 
     /* CRC-32 (polinom 0xEDB88320) */
-    static int crc32(int[] data) {
+    fn crc32(int[] data) : int {
         int crc = -1;
         for (int i = 0; i < data.length; i++) {
             crc = crc ^ (data[i] & 255);
@@ -61,7 +61,7 @@ class Compress {
     }
 
     /* Adler-32 (RFC 1950) */
-    static int adler32(int[] data) {
+    fn adler32(int[] data) : int {
         int a = 1;
         int b = 0;
         for (int i = 0; i < data.length; i++) {
@@ -116,9 +116,9 @@ class Compress {
 
     /* ── bit reader ───────────────────────────────────────────── */
 
-    static void align(int[] st) { st[2] = 0; }
+    fn align(int[] st)  { st[2] = 0; }
 
-    static int bit(int[] in, int[] st) {
+    fn bit(int[] in, int[] st) : int {
         if (st[2] == 0) {
             if (st[0] >= in.length) { st[3] = 1; return 0; }
             st[1] = in[st[0]] & 255;
@@ -131,13 +131,13 @@ class Compress {
         return v;
     }
 
-    static int bits(int[] in, int[] st, int n) {
+    fn bits(int[] in, int[] st, int n) : int {
         int v = 0;
         for (int i = 0; i < n; i++) v = v | (bit(in, st) << i);
         return v;
     }
 
-    static int byteAt(int[] in, int[] st) {
+    fn byteAt(int[] in, int[] st) : int {
         if (st[0] >= in.length) { st[3] = 1; return 0; }
         int v = in[st[0]] & 255;
         st[0] = st[0] + 1;
@@ -171,7 +171,7 @@ class Compress {
         return t;
     }
 
-    static int decode(int[] in, int[] st, int[] t) {
+    fn decode(int[] in, int[] st, int[] t) : int {
         int max = t[0];
         int code = 0;
         int first = 0;
@@ -208,7 +208,7 @@ class Compress {
         return l;
     }
 
-    static int lenBase(int s) {
+    fn lenBase(int s) : int {
         if (s < 8) return 3 + s;
         if (s == 8) return 11;
         if (s == 9) return 13;
@@ -233,7 +233,7 @@ class Compress {
         return 258;
     }
 
-    static int lenExtra(int s) {
+    fn lenExtra(int s) : int {
         if (s < 8) return 0;
         if (s < 12) return 1;
         if (s < 16) return 2;
@@ -243,7 +243,7 @@ class Compress {
         return 0;
     }
 
-    static int distBase(int s) {
+    fn distBase(int s) : int {
         if (s < 4) return 1 + s;
         if (s == 4) return 5;
         if (s == 5) return 7;
@@ -273,7 +273,7 @@ class Compress {
         return 24577;
     }
 
-    static int distExtra(int s) {
+    fn distExtra(int s) : int {
         if (s < 4) return 0;
         if (s < 6) return 1;
         if (s < 8) return 2;
@@ -293,7 +293,7 @@ class Compress {
     /* ── inflate ───────────────────────────────────────────────── */
 
     /* tulis hasil ke out; -1 bila galat atau melebihi kapasitas */
-    static int inflateInto(int[] in, int from, int to, int[] out, int cap) {
+    fn inflateInto(int[] in, int from, int to, int[] out, int cap) : int {
         int[] st = new int[4];
         int[] src = new int[to - from];
         for (int i = 0; i < src.length; i++) src[i] = in[from + i];
@@ -454,6 +454,6 @@ class Compress {
         return r;
     }
 
-    static String gunzipText(int[] data) { return Net.mkstr(gunzip(data)); }
+    fn gunzipText(int[] data) : String { return Net.mkstr(gunzip(data)); }
     static int[] gzipText(String s) { return gzip(Net.strbytes(s)); }
 }

@@ -1,7 +1,7 @@
 // audio/AudioSource.kop — sumber suara 3D (Fase 10).
 
-import AudioClip;
-import AudioListener;
+use AudioClip;
+use AudioListener;
 
 class AudioSource {
     int sourceId;
@@ -45,45 +45,45 @@ class AudioSource {
         return s;
     }
 
-    void attach(int id) {
+    fn attach(int id)  {
         this.sourceId = id;
         this.hasSource = id > 0 ? 1 : 0;
         this.playing = id > 0 ? 1 : 0;
     }
 
-    void setPosition(float px, float py, float pz) {
+    fn setPosition(float px, float py, float pz)  {
         this.x = px;
         this.y = py;
         this.z = pz;
     }
 
-    void setRange(float mn, float mx) {
+    fn setRange(float mn, float mx)  {
         this.minDist = mn;
         this.maxDist = mx;
     }
 
-    void setVolume(float v) {
+    fn setVolume(float v)  {
         if (v < 0.0f) v = 0.0f;
         this.volume = v;
     }
 
-    void setPitch(float p) {
+    fn setPitch(float p)  {
         if (p <= 0.0f) p = 0.01f;
         this.pitch = p;
     }
 
-    void setLoop(boolean on) { this.loop = on ? 1 : 0; }
-    void setGroup(int g) { this.group = g; }
+    fn setLoop(boolean on)  { this.loop = on ? 1 : 0; }
+    fn setGroup(int g)  { this.group = g; }
 
-    float attenuation(AudioListener l) {
+    fn attenuation(AudioListener l) : float {
         AudioListener li = l;
         return li.gainAt(this.x, this.y, this.z, this.minDist, this.maxDist);
     }
 
-    float effectiveVolume(AudioListener l) { return this.volume * this.attenuation(l); }
+    fn effectiveVolume(AudioListener l) : float { return this.volume * this.attenuation(l); }
 
-    void stop() { this.playing = 0; this.paused = 0; }
-    void pause() { if (this.playing != 0) this.paused = 1; }
-    void resume() { if (this.playing != 0) this.paused = 0; }
-    boolean isPlaying() { return this.playing != 0 && this.paused == 0; }
+    fn stop()  { this.playing = 0; this.paused = 0; }
+    fn pause()  { if (this.playing != 0) this.paused = 1; }
+    fn resume()  { if (this.playing != 0) this.paused = 0; }
+    fn isPlaying() : boolean { return this.playing != 0 && this.paused == 0; }
 }

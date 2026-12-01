@@ -10,12 +10,12 @@
 //
 // Pola: segmen `:nama` menangkap satu segmen; `*` menangkap sisa path.
 
-import Str;
-import MapSS;
+use Str;
+use MapSS;
 
 class Router {
 
-    static int base(int[] r) { return 4 + 5 * r[1]; }
+    fn base(int[] r) : int { return 4 + 5 * r[1]; }
 
     static int[] make(int cap, int poolCap) {
         if (cap < 2) cap = 2;
@@ -26,8 +26,8 @@ class Router {
         return r;
     }
 
-    static int size(int[] r) { return r[0]; }
-    static int cap(int[] r) { return r[1]; }
+    fn size(int[] r) : int { return r[0]; }
+    fn cap(int[] r) : int { return r[1]; }
 
     static int[] growCap(int[] r, int need) {
         int c = r[1];
@@ -86,27 +86,27 @@ class Router {
         return r;
     }
 
-    private static String strAt(int[] r, int off, int len) {
+    fn strAt(int[] r, int off, int len) : String {
         int b = base(r);
         int[] out = new int[len];
         for (int i = 0; i < len; i++) out[i] = r[b + off + i];
         return Net.mkstr(out);
     }
 
-    static String methodAt(int[] r, int i) {
+    fn methodAt(int[] r, int i) : String {
         int c = r[1];
         return strAt(r, r[4 + i], r[4 + c + i]);
     }
 
-    static String patternAt(int[] r, int i) {
+    fn patternAt(int[] r, int i) : String {
         int c = r[1];
         return strAt(r, r[4 + 2 * c + i], r[4 + 3 * c + i]);
     }
 
-    static int idAt(int[] r, int i) { return r[4 + 4 * r[1] + i]; }
+    fn idAt(int[] r, int i) : int { return r[4 + 4 * r[1] + i]; }
 
     /* cocokkan satu pola; isi params bila tidak null */
-    static boolean matchPattern(String pat, String path, int[] params, boolean capture) {
+    fn matchPattern(String pat, String path, int[] params, boolean capture) : boolean {
         int pi = 0;
         int si = 0;
         while (pi < pat.length) {
@@ -132,7 +132,7 @@ class Router {
         return si == path.length;
     }
 
-    static int matchInto(int[] r, String method, String path, int[] params) {
+    fn matchInto(int[] r, String method, String path, int[] params) : int {
         for (int i = 0; i < r[0]; i++) {
             String m = methodAt(r, i);
             if (!Str.eq(m, "*") && !Str.equalsIgnoreCase(m, method)) continue;
@@ -142,12 +142,12 @@ class Router {
         return -1;
     }
 
-    static int match(int[] r, String method, String path) {
+    fn match(int[] r, String method, String path) : int {
         return matchInto(r, method, path, MapSS.make(2, 8));
     }
 
     /* id rute yang metodenya cocok (untuk header Allow), -1 bila kosong */
-    static int allowMask(int[] r, String path) {
+    fn allowMask(int[] r, String path) : int {
         int mask = 0;
         if (match(r, "GET", path) >= 0) mask = mask | 1;
         if (match(r, "POST", path) >= 0) mask = mask | 2;

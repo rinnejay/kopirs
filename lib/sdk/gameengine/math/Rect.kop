@@ -1,5 +1,5 @@
-import F;
-import Vec2;
+use F;
+use Vec2;
 // Rect.kop — 2D rectangle (float).
 
 class Rect {
@@ -38,48 +38,48 @@ class Rect {
 
     // ── properties ───────────────────────────────────────────────
 
-    float left()   { return this.x; }
-    float right()  { return this.x + this.width; }
-    float top()    { return this.y; }
-    float bottom() { return this.y + this.height; }
-    float centerX() { return this.x + this.width * 0.5f; }
-    float centerY() { return this.y + this.height * 0.5f; }
-    float area()    { return this.width * this.height; }
-    float perimeter() { return 2.0f * (this.width + this.height); }
+    fn left()   : float { return this.x; }
+    fn right()  : float { return this.x + this.width; }
+    fn top()    : float { return this.y; }
+    fn bottom() : float { return this.y + this.height; }
+    fn centerX() : float { return this.x + this.width * 0.5f; }
+    fn centerY() : float { return this.y + this.height * 0.5f; }
+    fn area()    : float { return this.width * this.height; }
+    fn perimeter() : float { return 2.0f * (this.width + this.height); }
 
     Vec2 min() { return Vec2.from(this.x, this.y); }
     Vec2 max() { return Vec2.from(this.x + this.width, this.y + this.height); }
     Vec2 center() { return Vec2.from(this.centerX(), this.centerY()); }
     Vec2 size() { return Vec2.from(this.width, this.height); }
 
-    boolean isEmpty() { return this.width <= 0.0f || this.height <= 0.0f; }
+    fn isEmpty() : boolean { return this.width <= 0.0f || this.height <= 0.0f; }
 
     // ── setters ──────────────────────────────────────────────────
 
-    void set(float x, float y, float w, float h) {
+    fn set(float x, float y, float w, float h)  {
         this.x = x; this.y = y; this.width = w; this.height = h;
     }
 
-    void setMinMax(float minX, float minY, float maxX, float maxY) {
+    fn setMinMax(float minX, float minY, float maxX, float maxY)  {
         this.x = minX; this.y = minY;
         this.width = maxX - minX; this.height = maxY - minY;
     }
 
-    void setCenter(float cx, float cy, float w, float h) {
+    fn setCenter(float cx, float cy, float w, float h)  {
         this.x = cx - w * 0.5f; this.y = cy - h * 0.5f;
         this.width = w; this.height = h;
     }
 
     // ── containment ──────────────────────────────────────────────
 
-    boolean contains(float px, float py) {
+    fn contains(float px, float py) : boolean {
         return px >= this.x && px <= this.x + this.width &&
                py >= this.y && py <= this.y + this.height;
     }
 
-    boolean containsVec2(Vec2 p) { return this.contains(p.x, p.y); }
+    fn containsVec2(Vec2 p) : boolean { return this.contains(p.x, p.y); }
 
-    boolean containsRect(Rect r) {
+    fn containsRect(Rect r) : boolean {
         return r.x >= this.x && r.y >= this.y &&
                r.x + r.width <= this.x + this.width &&
                r.y + r.height <= this.y + this.height;
@@ -87,7 +87,7 @@ class Rect {
 
     // ── intersection ─────────────────────────────────────────────
 
-    boolean intersectsRect(Rect r) {
+    fn intersectsRect(Rect r) : boolean {
         return this.x < r.x + r.width && this.x + this.width > r.x &&
                this.y < r.y + r.height && this.y + this.height > r.y;
     }
@@ -144,7 +144,7 @@ class Rect {
         return this;
     }
 
-    boolean equals(Rect other) {
+    fn equals(Rect other) : boolean {
         return F.abs(this.x - other.x) < 1e-7f &&
                F.abs(this.y - other.y) < 1e-7f &&
                F.abs(this.width - other.width) < 1e-7f &&
@@ -182,8 +182,8 @@ class RectOffset {
             this.right + other.right, this.bottom + other.bottom);
     }
 
-    float horizontal() { return this.left + this.right; }
-    float vertical() { return this.top + this.bottom; }
+    fn horizontal() : float { return this.left + this.right; }
+    fn vertical() : float { return this.top + this.bottom; }
 
     Rect apply(Rect r) {
         return Rect.from(

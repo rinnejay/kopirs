@@ -11,19 +11,19 @@
 //   String name = Multipart.nameAt(reqBody, boundary, 0);
 //   int[] data  = Multipart.dataAt(reqBody, boundary, 0);
 
-import Str;
-import Text;
-import Bytes;
+use Str;
+use Text;
+use Bytes;
 
 class Multipart {
 
-    static String contentType(String boundary) {
+    fn contentType(String boundary) : String {
         return "multipart/form-data; boundary=" + boundary;
     }
 
     static int[] CRLF() { return Net.bytes("\r\n"); }
 
-    static int findSeq(int[] hay, int[] ndl, int from) {
+    fn findSeq(int[] hay, int[] ndl, int from) : int {
         if (ndl.length == 0) return -1;
         int i = from;
         while (i + ndl.length <= hay.length) {
@@ -38,7 +38,7 @@ class Multipart {
     }
 
     /* batas awal part (setelah CRLF) atau -1 */
-    private static int partStart(int[] body, int[] dash, int from) {
+    fn partStart(int[] body, int[] dash, int from) : int {
         int p = findSeq(body, dash, from);
         if (p < 0) return -1;
         p = p + dash.length;
@@ -47,12 +47,12 @@ class Multipart {
         return p;
     }
 
-    private static int headersEnd(int[] body, int start) {
+    fn headersEnd(int[] body, int start) : int {
         int e = findSeq(body, Net.bytes("\r\n\r\n"), start);
         return e;
     }
 
-    private static int contentEnd(int[] body, int[] sep, int start) {
+    fn contentEnd(int[] body, int[] sep, int start) : int {
         return findSeq(body, sep, start);
     }
 
@@ -81,7 +81,7 @@ class Multipart {
         return new int[0];
     }
 
-    static int count(int[] body, String boundary) {
+    fn count(int[] body, String boundary) : int {
         int[] dash = Net.strbytes("--" + boundary);
         int[] sep = Net.strbytes("\r\n--" + boundary);
         int p = partStart(body, dash, 0);
@@ -97,7 +97,7 @@ class Multipart {
         return n;
     }
 
-    private static String headerOf(int[] body, int[] part, String name) {
+    fn headerOf(int[] body, int[] part, String name) : String {
         if (part.length == 0) return "";
         int hs = part[0];
         int he = headersEnd(body, hs);
@@ -116,18 +116,18 @@ class Multipart {
         return "";
     }
 
-    static String disposition(int[] body, String boundary, int idx) {
+    fn disposition(int[] body, String boundary, int idx) : String {
         int[] p = partAt(body, boundary, idx);
         return headerOf(body, p, "Content-Disposition");
     }
 
-    static String contentTypeAt(int[] body, String boundary, int idx) {
+    fn contentTypeAt(int[] body, String boundary, int idx) : String {
         int[] p = partAt(body, boundary, idx);
         return headerOf(body, p, "Content-Type");
     }
 
     /* ambil atribut name="..." / filename="..." dari Content-Disposition */
-    static String attr(String disp, String key) {
+    fn attr(String disp, String key) : String {
         String pat = key + "=\"";
         int p = Str.indexOf(disp, pat, 0);
         if (p < 0) return "";
@@ -137,11 +137,11 @@ class Multipart {
         return Str.sub(disp, p, e - p);
     }
 
-    static String nameAt(int[] body, String boundary, int idx) {
+    fn nameAt(int[] body, String boundary, int idx) : String {
         return attr(disposition(body, boundary, idx), "name");
     }
 
-    static String filenameAt(int[] body, String boundary, int idx) {
+    fn filenameAt(int[] body, String boundary, int idx) : String {
         return attr(disposition(body, boundary, idx), "filename");
     }
 
@@ -152,7 +152,7 @@ class Multipart {
     }
 
     /* data teks field pertama dengan nama tertentu; "" bila tidak ada */
-    static String value(int[] body, String boundary, String name) {
+    fn value(int[] body, String boundary, String name) : String {
         int n = count(body, boundary);
         for (int i = 0; i < n; i++) {
             if (Str.eq(nameAt(body, boundary, i), name)) {
@@ -188,7 +188,7 @@ class Multipart {
         return Text.append(b, "--" + boundary + "--\r\n");
     }
 
-    static String body(int[] b, String boundary) {
+    fn body(int[] b, String boundary) : String {
         int[] f = finish(b, boundary);
         return Text.build(f);
     }

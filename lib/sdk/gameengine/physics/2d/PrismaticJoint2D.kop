@@ -3,7 +3,7 @@
 // Mengunci gerak relatif pada arah tegak lurus sumbu (axisX,axisY);
 // batas bawah/atas membatasi translasi sepanjang sumbu.
 
-import Joint2D;
+use Joint2D;
 
 class PrismaticJoint2D {
     static Joint2D make(int a, int b, float axisX, float axisY) {

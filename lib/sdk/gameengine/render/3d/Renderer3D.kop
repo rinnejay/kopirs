@@ -13,12 +13,12 @@
 //
 // Scratch di-alokasi ulang otomatis kalau mesh lebih besar.
 
-import F;
-import Mesh;
-import Camera3D;
-import Mat4;
-import Vec4;
-import GlesSubmit;
+use F;
+use Mesh;
+use Camera3D;
+use Mat4;
+use Vec4;
+use GlesSubmit;
 
 class Renderer3D {
     // scratch transformasi
@@ -186,7 +186,7 @@ class Renderer3D {
     }
 
     // nolkan statistik agregat (dipanggil profiler sekali per frame)
-    void resetStats() {
+    fn resetStats()  {
         this.stCalls = 0;
         this.stFaces = 0;
         this.stDrawn = 0;
@@ -197,7 +197,7 @@ class Renderer3D {
 
     // aktifkan specular (Blinn-Phong half-vector).
     // strength: intensitas tambah putih (0..1+). power: eksponen (1..128).
-    void setSpec(float strength, int power) {
+    fn setSpec(float strength, int power)  {
         this.specStrength = strength;
         this.specPower = power;
         this.specHalf = -1;
@@ -206,11 +206,11 @@ class Renderer3D {
 
     // orientasi normal dua sisi: 1 = normal dibalik menghadap kamera
     // sebelum shading (aset dengan winding tidak konsisten).
-    void setTwoSided(int v) {
+    fn setTwoSided(int v)  {
         this.twoSided = v;
     }
 
-    void setLight(float x, float y, float z) {
+    fn setLight(float x, float y, float z)  {
         float l = F.sqrt(x * x + y * y + z * z);
         if (l < 0.00001f) l = 1.0f;
         this.lightX = x / l;
@@ -219,7 +219,7 @@ class Renderer3D {
     }
 
     // atur fog: mulai memudar di start m, habis di end m, warna horizon
-    void setFog(float start, float end, int col) {
+    fn setFog(float start, float end, int col)  {
         this.fogStart = start;
         this.fogEnd = end;
         this.fogStart2 = start * start;
@@ -235,7 +235,7 @@ class Renderer3D {
     }
 
     // campur warna ke arah fog berdasar jarak kamera (meter)
-    int fogMix(int color, float dx, float dz) {
+    fn fogMix(int color, float dx, float dz) : int {
         float d2 = dx * dx + dz * dz;
         // di dalam fogStart (atau fog tidak aktif) → warna asli, tanpa sqrt
         if (d2 <= this.fogStart2 || this.fogInv <= 0.0f) return color;
@@ -257,7 +257,7 @@ class Renderer3D {
 
     // ── showroom: pantulan lingkungan analitik (tiru sampleEnvironment) ──
     // R = arah pantul (world), L = arah matahari. Hasil di out[0..2] (0..1+).
-    void envSample(float rx, float ry, float rz, float[] out) {
+    fn envSample(float rx, float ry, float rz, float[] out)  {
         // horizon / zenith / ground (nilai shader referensi)
         float skyR = 0.76f; float skyG = 0.85f; float skyB = 0.95f;
         if (ry >= 0.0f) {
@@ -289,7 +289,7 @@ class Renderer3D {
         out[2] = out[2] + 0.85f * sun;
     }
 
-    float aces(float x) {
+    fn aces(float x) : float {
         if (x < 0.0f) x = 0.0f;
         float v = (x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f);
         if (v < 0.0f) v = 0.0f;
@@ -299,8 +299,8 @@ class Renderer3D {
 
     // Warna per-face dengan Fresnel clearcoat + environment + ACES.
     // Sama seperti FS_SRC di OBJ_Readers_All_Engines/2_Web_Viewer.
-    int shadeEnv(int color, float nx, float ny, float nz,
-                 float wx, float wy, float wz) {
+    fn shadeEnv(int color, float nx, float ny, float nz,
+                 float wx, float wy, float wz) : int {
         // Renderer3D menghitung normal Newell menghadap JAUH dari kamera
         // (konvensi cull area<0). Shader referensi memakai normal luar →
         // balik di sini supaya N·L dan Fresnel benar.
@@ -374,7 +374,7 @@ class Renderer3D {
     }
 
     // kali komponen rgb dengan skalar (shading)
-    int shade(int color, float k) {
+    fn shade(int color, float k) : int {
         int a = color >> 24 & 255;
         int r8 = (color >> 16) & 255;
         int g8 = (color >> 8) & 255;
@@ -390,7 +390,7 @@ class Renderer3D {
 
     // shade + specular white highlight: result = shade(color,k) + specW*255
     // specW: kontribusi putih (0..1+). Digunakan saat specStrength > 0.
-    int shadeSpec(int color, float k, float specW) {
+    fn shadeSpec(int color, float k, float specW) : int {
         int a = color >> 24 & 255;
         int r8 = (color >> 16) & 255;
         int g8 = (color >> 8) & 255;
@@ -405,7 +405,7 @@ class Renderer3D {
         return (a << 24) | (r2 << 16) | (g2 << 8) | b2;
     }
 
-    void ensure(int vCap, int fCap) {
+    fn ensure(int vCap, int fCap)  {
         if (this.scratchCap >= vCap && this.scratchFCap >= fCap) return;
         this.scratchCap = vCap;
         this.scratchFCap = fCap;
@@ -435,7 +435,7 @@ class Renderer3D {
     }
 
     // pool clipping: tumbuh bila tidak cukup untuk 1 face lagi
-    void ensurePool() {
+    fn ensurePool()  {
         if (this.poolN + 10 <= this.poolCap) return;
         int nc = this.poolCap * 2;
         float[] nx = new float[nc];
@@ -462,7 +462,7 @@ class Renderer3D {
     // di belakang kamera" (w linear → min/max di sudut AABB), dan tolak
     // layar (pusat + radius konservatif). Face di bucket mati dilewati
     // tanpa transform apa pun.
-    void markBuckets(Mesh m, float[] vm) {
+    fn markBuckets(Mesh m, float[] vm)  {
         this.bucketOn = 0;
         int nz = m.zN;
         if (nz <= 0) return;
@@ -552,7 +552,7 @@ class Renderer3D {
     // ── draw polos: semua pemanggil memakai tekstur putih — UV mesh
     // tak berpengaruh (whiteTex putih di UV mana pun) → satu pipeline
     // yang sama dengan varian bertekstur.
-    void draw(Mesh m, Mat4 model, Camera3D cam, GlesSubmit g,
+    fn draw(Mesh m, Mat4 model, Camera3D cam, GlesSubmit g,
               float sw, float sh, int baseColor) {
         this.drawTex(m, model, cam, g, sw, sh, baseColor);
     }
@@ -560,33 +560,33 @@ class Renderer3D {
     // set pusat cull/fog manual — dipakai billboard partikel yang
     // dirender tanpa melewati draw() mesh (kalau tidak, cull = (0,0)
     // dan partikel di z=2000 tampil sebagai kotak penuh kabut).
-    void cullAt(float x, float y, float z) {
+    fn cullAt(float x, float y, float z)  {
         this.cullX = x;
         this.cullY = y;
         this.cullZ = z;
     }
 
     // batasi render ke pita layar [y0,y1] px (render paralel per band).
-    void setBand(float y0, float y1) {
+    fn setBand(float y0, float y1)  {
         this.bandY0 = y0;
         this.bandY1 = y1;
         this.bandOn = 1;
     }
 
     // pita vertikal (kolom) — sama secara internal: bandY0/1 = x0/x1 px.
-    void setBandX(float x0, float x1) {
+    fn setBandX(float x0, float x1)  {
         this.bandY0 = x0;
         this.bandY1 = x1;
         this.bandOn = 1;
     }
 
-    void clearBand() {
+    fn clearBand()  {
         this.bandOn = 0;
     }
 
     // sprite menghadap kamera (billboard): fondasi partikel/efek.
     // Pusat (px,py,pz) dunia, ukuran meter; tekstur diikat pemanggil.
-    void drawBillboard(float px, float py, float pz, float size,
+    fn drawBillboard(float px, float py, float pz, float size,
                        Camera3D cam, GlesSubmit g, float sw, float sh,
                        int color) {
         float[] pr = this.prS;
@@ -611,7 +611,7 @@ class Renderer3D {
     // ── varian bertekstur: UV mesh dikirim per sudut, warna =
     // tint × shade × fog. Tekstur diikat pemanggil lewat
     // g.bindTexture(id) SEBELUM memanggil method ini.
-    void drawTex(Mesh m, Mat4 model, Camera3D cam, GlesSubmit g,
+    fn drawTex(Mesh m, Mat4 model, Camera3D cam, GlesSubmit g,
                  float sw, float sh, int baseColor) {
         m.autoUVFaces();
         this.ensure(m.vCap, m.fCap);
@@ -864,7 +864,7 @@ class Renderer3D {
     }
 
     // ── tahap B: transform vertex face lolos cull ──
-    void transformFaces(Mesh m, int ns, int idm, float[] mm, float[] vm,
+    fn transformFaces(Mesh m, int ns, int idm, float[] mm, float[] vm,
                         float sw, float sh) {
         int[] fList = this.fList;
         float cullX = this.cullX;
@@ -984,8 +984,8 @@ class Renderer3D {
     }
 
     // ── tahap C: cull belakang, clip near, shade + fog ──
-    int collectFaces(Mesh m, int ns, int idm, float[] mm,
-                     float sw, float sh, int baseColor) {
+    fn collectFaces(Mesh m, int ns, int idm, float[] mm,
+                     float sw, float sh, int baseColor) : int {
         int[] fList = this.fList;
         int[] mIdx = m.fIdx;
         int[] mStart = m.fStart;
@@ -1344,7 +1344,7 @@ class Renderer3D {
     }
 
     // ── counting sort kedalaman (dekat → jauh) ──
-    void sortFaces(int n) {
+    fn sortFaces(int n)  {
         float[] fDepthA = this.fDepth;
         if (n > 1) {
             float mx = 0.0f;
@@ -1399,7 +1399,7 @@ class Renderer3D {
     }
 
     // ── emit quad ke stream GPU ──
-    void emitFaces(Mesh m, GlesSubmit g, int n) {
+    fn emitFaces(Mesh m, GlesSubmit g, int n)  {
         int[] fOrderA = this.fOrder;
         int[] fColA = this.fCol;
         int[] fClipNA = this.fClipN;

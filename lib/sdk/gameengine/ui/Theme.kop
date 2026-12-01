@@ -3,13 +3,13 @@
 // Theme tidak menyimpan widget; `apply` menelusuri pohon dan mengisi
 // warna sesuai jenis widget. Warna disimpan sebagai int RGBA.
 
-import Widget;
-import Color;
+use Widget;
+use Color;
 
 class Theme {
-    static int DARK() { return 0; }
-    static int LIGHT() { return 1; }
-    static int CUSTOM() { return 2; }
+    fn DARK() : int { return 0; }
+    fn LIGHT() : int { return 1; }
+    fn CUSTOM() : int { return 2; }
 
     int mode;
     int bg;
@@ -73,19 +73,19 @@ class Theme {
         return t;
     }
 
-    void setAccent(int c) {
+    fn setAccent(int c)  {
         this.accent = c;
         this.fill = c;
     }
 
-    void setFonts(float normal, float small, float title) {
+    fn setFonts(float normal, float small, float title)  {
         this.fontSize = normal;
         this.smallFont = small;
         this.titleFont = title;
     }
 
     // gaya satu widget menurut jenisnya
-    void style(Widget w) {
+    fn style(Widget w)  {
         int k = w.kind;
         if (k == Widget.PANEL()) {
             if (w.bgColor == 0) w.bgColor = this.panel;
@@ -132,7 +132,7 @@ class Theme {
         }
     }
 
-    void apply(Widget w) {
+    fn apply(Widget w)  {
         this.style(w);
         Widget c = w.firstChild;
         while (c != w) {
@@ -141,7 +141,7 @@ class Theme {
         }
     }
 
-    int colorFor(int kind) {
+    fn colorFor(int kind) : int {
         if (kind == Widget.BUTTON()) return this.buttonBg;
         if (kind == Widget.PANEL()) return this.panel;
         if (kind == Widget.INPUT()) return this.inputBg;

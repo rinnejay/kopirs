@@ -26,10 +26,10 @@
  *   sigAlg(der)                 → OID tanda tangan, mis. "1.2.840.113549.1.1.11"
  */
 
-import Cipher;
-import Der;
-import Hash;
-import Str;
+use Cipher;
+use Der;
+use Hash;
+use Str;
 
 class X509 {
 
@@ -82,7 +82,7 @@ class X509 {
     /* ── OID ─────────────────────────────────────────────────────── */
 
     /* OID (content) → teks dotted, mis. "2.5.4.3" */
-    static String oid(int[] der, int pos, int len) {
+    fn oid(int[] der, int pos, int len) : String {
         if (len < 1) return "";
         int first = der[pos] & 255;
         int a = first / 40;
@@ -110,7 +110,7 @@ class X509 {
     }
 
     /* nama singkat OID yang umum */
-    private static String oidName(String d) {
+    fn oidName(String d) : String {
         if (d == "2.5.4.3") return "CN";
         if (d == "2.5.4.4") return "SN";
         if (d == "2.5.4.5") return "serialNumber";
@@ -130,7 +130,7 @@ class X509 {
 
     /* ── Name (issuer / subject) ─────────────────────────────────── */
 
-    private static String nameOf(int[] der, int pos, int len) {
+    fn nameOf(int[] der, int pos, int len) : String {
         String out = "";
         int end = pos + len;
         int p = pos;
@@ -167,13 +167,13 @@ class X509 {
 
     /* ── API ─────────────────────────────────────────────────────── */
 
-    static String subject(int[] der) {
+    fn subject(int[] der) : String {
         int[] f = fields(der);
         if (f[7] == 0) return "";
         return nameOf(der, f[6], f[7]);
     }
 
-    static String issuer(int[] der) {
+    fn issuer(int[] der) : String {
         int[] f = fields(der);
         if (f[3] == 0) return "";
         return nameOf(der, f[2], f[3]);
@@ -186,7 +186,7 @@ class X509 {
         return Der.sliceOf(der, f[0], f[1]);
     }
 
-    static String serialHex(int[] der) {
+    fn serialHex(int[] der) : String {
         int[] s = serial(der);
         if (s.length == 0) return "";
         return Cipher.hexenc(s);
@@ -222,7 +222,7 @@ class X509 {
     }
 
     /* OID algoritma tanda tangan (dari tbs) */
-    static String sigAlg(int[] der) {
+    fn sigAlg(int[] der) : String {
         int[] o = new int[4];
         Der.tlv(der, 0, o);
         if (o[0] != 48) return "";
@@ -250,12 +250,12 @@ class X509 {
 
     /* ── waktu (UTCTime / GeneralizedTime) ───────────────────────── */
 
-    private static int d2(int[] der, int i) {
+    fn d2(int[] der, int i) : int {
         return (der[i] - 48) * 10 + (der[i + 1] - 48);
     }
 
     /* hari sejak 1970-01-01 (algoritma Howard Hinnant) */
-    private static long daysFromCivil(int y, int m, int d) {
+    fn daysFromCivil(int y, int m, int d) : long {
         long yy = (long)y;
         if (m <= 2) yy = yy - 1;
         long era = yy / 400;
@@ -270,7 +270,7 @@ class X509 {
     }
 
     /* tag 0x17 UTCTime / 0x18 GeneralizedTime → epoch detik */
-    private static long timeOf(int[] der, int pos, int len, int tag) {
+    fn timeOf(int[] der, int pos, int len, int tag) : long {
         if (len < 11) return 0;
         int year = 0;
         int mon = 0;
@@ -303,7 +303,7 @@ class X509 {
     }
 
     /* detik epoch mulai berlaku */
-    static long notBefore(int[] der) {
+    fn notBefore(int[] der) : long {
         int[] f = fields(der);
         if (f[5] == 0) return 0;
         int[] o = new int[4];
@@ -313,7 +313,7 @@ class X509 {
     }
 
     /* detik epoch berakhir */
-    static long notAfter(int[] der) {
+    fn notAfter(int[] der) : long {
         int[] f = fields(der);
         if (f[5] == 0) return 0;
         int[] o = new int[4];

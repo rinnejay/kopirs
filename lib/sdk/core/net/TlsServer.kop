@@ -24,19 +24,19 @@
  * 56..87 kunci app masuk; 88..99 iv masuk.
  */
 
-import Hash;
-import Kdf;
-import ChaCha;
-import Aead;
-import Gcm;
-import Aes;
-import X25519;
-import Tcp;
-import Der;
-import BigInt;
-import Cipher;
-import Tls;
-import Ecdsa;
+use Hash;
+use Kdf;
+use ChaCha;
+use Aead;
+use Gcm;
+use Aes;
+use X25519;
+use Tcp;
+use Der;
+use BigInt;
+use Cipher;
+use Tls;
+use Ecdsa;
 
 class TlsServer {
 
@@ -282,7 +282,7 @@ class TlsServer {
 
     /* isi handshake message CH. mengisi this.cliPub/alg/verOk.
      * balikan 1 bila cukup lengkap (pk x25519 + TLS 1.3 + suite dikenal). */
-    int parseCH(int[] isi) {
+    fn parseCH(int[] isi) : int {
         this.alg = -1;
         this.verOk = 0;
         this.cliPub = new int[0];
@@ -518,7 +518,7 @@ class TlsServer {
 
     /* ── app data ───────────────────────────────────────────────── */
 
-    static int writeApp(int[] ctx, int[] data) {
+    fn writeApp(int[] ctx, int[] data) : int {
         /* ctx menyimpan secret; kunci AEAD = expandLabel(secret, "key") */
         int[] key = keyOf(Tls.sliceOf(ctx, 8, 32), ctx[2]);
         int[] iv = Tls.sliceOf(ctx, 40, 12);

@@ -17,8 +17,8 @@
 // Format keluaran `rgba`: W*H*4 elemen int, 1 byte per elemen
 // (urutan R,G,B,A) — persis konvensi Net.glCreateTexture.
 
-import File;
-import Compress;
+use File;
+use Compress;
 
 class Png {
     int W;
@@ -37,17 +37,17 @@ class Png {
 
     // ── util kecil ───────────────────────────────────────────────
 
-    int be32(int[] d, int o) {
+    fn be32(int[] d, int o) : int {
         return (d[o] << 24) | (d[o + 1] << 16) | (d[o + 2] << 8) | d[o + 3];
     }
 
     // cocokkan 4 huruf tipe chunk
-    boolean tag4(int[] d, int p, int a, int b, int c, int e) {
+    fn tag4(int[] d, int p, int a, int b, int c, int e) : boolean {
         return d[p] == a && d[p + 1] == b && d[p + 2] == c && d[p + 3] == e;
     }
 
     // filter 4 (Paeth)
-    int paeth(int a, int b, int c) {
+    fn paeth(int a, int b, int c) : int {
         int p = a + b - c;
         int pa = p - a; if (pa < 0) pa = 0 - pa;
         int pb = p - b; if (pb < 0) pb = 0 - pb;
@@ -59,7 +59,7 @@ class Png {
 
     // ── dekoder ──────────────────────────────────────────────────
 
-    boolean load(String path) {
+    fn load(String path) : boolean {
         this.ok = false;
         this.err = "";
         uint8[] rb = File.readAllB(path);
@@ -68,7 +68,7 @@ class Png {
 
     // dekode dari byte PNG yang sudah dibaca (mis. dari aset APK via
     // Net.assetOpen/assetRead — builtin aset bekerja di desktop & Android).
-    boolean loadBytes(uint8[] rb) {
+    fn loadBytes(uint8[] rb) : boolean {
         this.ok = false;
         this.err = "";
         int n = rb.length;
@@ -177,7 +177,7 @@ class Png {
     // unggah ke GPU → id tekstur (0 = gagal). Konvensi alpha modul:
     // PNG standar alpha 255 = opaque — glCreateTexture membaca
     // 1 byte per elemen.
-    int upload() {
+    fn upload() : int {
         if (this.ok == false) return 0;
         int id = Net.glCreateTexture(this.W, this.H, 0, this.rgba);
         // tekstur model/dunia: linear + mipmap supaya tidak berkilau
@@ -187,7 +187,7 @@ class Png {
     }
 
     // ambil piksel terpaket 0xAARRGGBB (untuk inspeksi / CPU blit)
-    int pixel(int x, int y) {
+    fn pixel(int x, int y) : int {
         int o = (y * this.W + x) * 4;
         return (this.rgba[o + 3] << 24) | (this.rgba[o] << 16)
              | (this.rgba[o + 1] << 8) | this.rgba[o + 2];

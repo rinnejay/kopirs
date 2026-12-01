@@ -25,11 +25,11 @@ class BroadPhase {
         this.lastSorted = 0;
     }
 
-    void clear() { this.pairCount = 0; this.tests = 0; this.hits = 0; }
+    fn clear()  { this.pairCount = 0; this.tests = 0; this.hits = 0; }
 
     // n body; minX/minY/maxX/maxY = AABB; group/mask = filter
-    int update(int n, float[] minX, float[] minY, float[] maxX, float[] maxY,
-               int[] group, int[] mask) {
+    fn update(int n, float[] minX, float[] minY, float[] maxX, float[] maxY,
+               int[] group, int[] mask) : int {
         this.clear();
         if (n <= 0) return 0;
         int[] idx = new int[n];
@@ -70,7 +70,7 @@ class BroadPhase {
         return this.pairCount;
     }
 
-    void addPair(int a, int b) {
+    fn addPair(int a, int b)  {
         if (this.pairCount >= this.pairCap) {
             this.grow();
         }
@@ -79,7 +79,7 @@ class BroadPhase {
         this.pairCount = this.pairCount + 1;
     }
 
-    void grow() {
+    fn grow()  {
         int nc = this.pairCap * 2;
         int[] aa = new int[nc];
         int[] ab = new int[nc];
@@ -94,9 +94,9 @@ class BroadPhase {
         this.pairCap = nc;
     }
 
-    int getPairCount() { return this.pairCount; }
-    int getTests() { return this.tests; }
-    int getHits() { return this.hits; }
-    int pairFirst(int i) { return this.pairA[i]; }
-    int pairSecond(int i) { return this.pairB[i]; }
+    fn getPairCount() : int { return this.pairCount; }
+    fn getTests() : int { return this.tests; }
+    fn getHits() : int { return this.hits; }
+    fn pairFirst(int i) : int { return this.pairA[i]; }
+    fn pairSecond(int i) : int { return this.pairB[i]; }
 }

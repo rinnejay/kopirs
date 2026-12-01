@@ -1,6 +1,6 @@
 // animation/AnimationState.kop — satu state animasi (Fase 9).
 
-import AnimationClip;
+use AnimationClip;
 
 class AnimationState {
     String name;
@@ -33,15 +33,15 @@ class AnimationState {
         return s;
     }
 
-    float duration() {
+    fn duration() : float {
         if (this.hasClip == 0) return 0.0f;
         AnimationClip c = this.clip;
         return c.duration;
     }
 
-    void reset() { this.time = 0.0f; }
+    fn reset()  { this.time = 0.0f; }
 
-    void advance(float dt) {
+    fn advance(float dt)  {
         float d = this.duration();
         this.time = this.time + dt * this.speed;
         if (d <= 0.0f) {
@@ -57,20 +57,20 @@ class AnimationState {
         }
     }
 
-    float normalized() {
+    fn normalized() : float {
         float d = this.duration();
         if (d <= 0.0f) return 0.0f;
         return this.time / d;
     }
 
-    boolean finished() {
+    fn finished() : boolean {
         if (this.loop) return false;
         float d = this.duration();
         if (d <= 0.0f) return true;
         return this.time >= d;
     }
 
-    float sample(int kind) {
+    fn sample(int kind) : float {
         if (this.hasClip == 0) return 0.0f;
         AnimationClip c = this.clip;
         return c.sample(kind, this.time);

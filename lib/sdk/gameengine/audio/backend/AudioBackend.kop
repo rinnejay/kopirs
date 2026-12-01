@@ -4,14 +4,14 @@
 // 1=OpenSL, 2=OpenAL). Backend nyata membungkus instance ini dan
 // memanggil primitif JNI di host. Semua method mengembalikan int.
 
-import Math2D;
-import Caps;
+use Math2D;
+use Caps;
 
 class AudioBackend {
-    static int NULL_BACKEND() { return 0; }
-    static int OPENSL() { return 1; }
-    static int OPENAL() { return 2; }
-    static int BAD_BACKEND() { return -99; }
+    fn NULL_BACKEND() : int { return 0; }
+    fn OPENSL() : int { return 1; }
+    fn OPENAL() : int { return 2; }
+    fn BAD_BACKEND() : int { return -99; }
 
     int backendId;
     int initialized;
@@ -93,9 +93,9 @@ class AudioBackend {
         return b;
     }
 
-    int id() { return this.backendId; }
+    fn id() : int { return this.backendId; }
 
-    int init() {
+    fn init() : int {
         if (this.backendId == -99) return -1;
         if (this.initialized != 0) return 0;
         this.initialized = 1;
@@ -112,7 +112,7 @@ class AudioBackend {
         return 0;
     }
 
-    int shutdown() {
+    fn shutdown() : int {
         if (this.initialized == 0) return -1;
         if (this.nativeReady != 0) {
             Net.audioShutdown();
@@ -128,9 +128,9 @@ class AudioBackend {
         return 0;
     }
 
-    int isInit() { return this.initialized; }
+    fn isInit() : int { return this.initialized; }
 
-    void growBuffers() {
+    fn growBuffers()  {
         int nc = this.bufferCap * 2;
         int[] na = new int[nc + 1];
         int[] nch = new int[nc + 1];
@@ -154,7 +154,7 @@ class AudioBackend {
         this.bufNative = nn;
     }
 
-    int createBuffer(int ch, int rate, int frames) {
+    fn createBuffer(int ch, int rate, int frames) : int {
         if (this.initialized == 0) return -1;
         int slot = 0;
         int i = 1;
@@ -185,12 +185,12 @@ class AudioBackend {
         return slot;
     }
 
-    int bufferChannels(int b) { return this.bufChannels[b]; }
-    int bufferRate(int b) { return this.bufRate[b]; }
-    int bufferFrames(int b) { return this.bufFrames[b]; }
-    int getBufferCount() { return this.bufferCount; }
+    fn bufferChannels(int b) : int { return this.bufChannels[b]; }
+    fn bufferRate(int b) : int { return this.bufRate[b]; }
+    fn bufferFrames(int b) : int { return this.bufFrames[b]; }
+    fn getBufferCount() : int { return this.bufferCount; }
 
-    int play(int buffer, float volume, float pitch, int loop) {
+    fn play(int buffer, float volume, float pitch, int loop) : int {
         if (this.initialized == 0) return -1;
         if (buffer < 1 || buffer > this.bufferCap) return -1;
         if (this.bufAlive[buffer] == 0) return -1;
@@ -223,7 +223,7 @@ class AudioBackend {
         return slot;
     }
 
-    int stop(int source) {
+    fn stop(int source) : int {
         if (source < 1 || source > this.sourceCap) return -1;
         if (this.srcAlive[source] == 0) return -1;
         if (this.nativeReady != 0 && this.srcNative[source] > 0) {
@@ -236,7 +236,7 @@ class AudioBackend {
         return 0;
     }
 
-    int stopAll() {
+    fn stopAll() : int {
         int i = 1;
         while (i <= this.sourceCap) {
             if (this.srcAlive[i] != 0) {
@@ -253,19 +253,19 @@ class AudioBackend {
         return 0;
     }
 
-    int setVolume(int source, float v) {
+    fn setVolume(int source, float v) : int {
         if (source < 1 || source > this.sourceCap) return -1;
         this.srcVolume[source] = v;
         return 0;
     }
 
-    int setPitch(int source, float p) {
+    fn setPitch(int source, float p) : int {
         if (source < 1 || source > this.sourceCap) return -1;
         this.srcPitch[source] = p;
         return 0;
     }
 
-    int setSourcePos(int source, float x, float y, float z) {
+    fn setSourcePos(int source, float x, float y, float z) : int {
         if (source < 1 || source > this.sourceCap) return -1;
         this.srcX[source] = x;
         this.srcY[source] = y;
@@ -276,7 +276,7 @@ class AudioBackend {
         return 0;
     }
 
-    int setListener(float x, float y, float z, float fx, float fy, float fz) {
+    fn setListener(float x, float y, float z, float fx, float fy, float fz) : int {
         this.listenerX = x;
         this.listenerY = y;
         this.listenerZ = z;
@@ -286,18 +286,18 @@ class AudioBackend {
         return 0;
     }
 
-    int getActiveVoices() { return this.activeVoices; }
-    int getPlayCount() { return this.playCount; }
-    int getStopCount() { return this.stopCount; }
-    int getMaxVoices() { return this.maxVoices; }
-    boolean sourceAlive(int s) {
+    fn getActiveVoices() : int { return this.activeVoices; }
+    fn getPlayCount() : int { return this.playCount; }
+    fn getStopCount() : int { return this.stopCount; }
+    fn getMaxVoices() : int { return this.maxVoices; }
+    fn sourceAlive(int s) : boolean {
         if (s < 1 || s > this.sourceCap) return false;
         return this.srcAlive[s] != 0;
     }
-    float sourceVolume(int s) { return this.srcVolume[s]; }
-    float sourcePitch(int s) { return this.srcPitch[s]; }
+    fn sourceVolume(int s) : float { return this.srcVolume[s]; }
+    fn sourcePitch(int s) : float { return this.srcPitch[s]; }
 
-    float distanceGain(float x, float y, float z, float minD, float maxD) {
+    fn distanceGain(float x, float y, float z, float minD, float maxD) : float {
         float dx = x - this.listenerX;
         float dy = y - this.listenerY;
         float dz = z - this.listenerZ;

@@ -9,19 +9,19 @@
 // Method class tetap menang atas default trait (override aman),
 // dan Smooth::expTo(...) memanggil versi asli bila perlu.
 
-import F;
+use F;
 
 trait Smooth {
     // damping eksponensial bebas frame-rate: geser cur ke tgt
     // dengan laju rate (per detik). rate besar = gerakan cepat.
-    float expTo(float cur, float tgt, float rate, float dt) {
-        float t = 1.0f - F.exp((0.0f - rate) * dt);
+    fn expTo(float cur, float tgt, float rate, float dt) : float {
+        float t = 1.0f - F.exp((float)((0.0f - rate) * dt));
         return cur + (tgt - cur) * t;
     }
 
     // lerp warna ARGB per channel (kanal A ikut naik saat t → 1,
     // dipakai tint tombol: makin ditekan makin pekat)
-    int lerpCol(int a, int b, float t) {
+    fn lerpCol(int a, int b, float t) : int {
         int ar = (a >> 16) & 0xff;
         int ag = (a >> 8) & 0xff;
         int ab = a & 0xff;

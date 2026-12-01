@@ -20,7 +20,7 @@ class MorphTarget {
         }
     }
 
-    int indexOf(String n) {
+    fn indexOf(String n) : int {
         int i = 0;
         while (i < this.count) {
             if (this.names[i] == n) return i;
@@ -29,7 +29,7 @@ class MorphTarget {
         return -1;
     }
 
-    int add(String n) {
+    fn add(String n) : int {
         int e = this.indexOf(n);
         if (e >= 0) return e;
         if (this.count >= this.cap) {
@@ -62,27 +62,27 @@ class MorphTarget {
         return k;
     }
 
-    void setWeight(String n, float w) {
+    fn setWeight(String n, float w)  {
         int i = this.add(n);
         if (w < 0.0f) w = 0.0f;
         if (w > 1.0f) w = 1.0f;
         this.targets[i] = w;
     }
 
-    float weight(String n) {
+    fn weight(String n) : float {
         int i = this.indexOf(n);
         if (i < 0) return 0.0f;
         return this.weights[i];
     }
 
-    float target(String n) {
+    fn target(String n) : float {
         int i = this.indexOf(n);
         if (i < 0) return 0.0f;
         return this.targets[i];
     }
 
     // lerp bobot menuju target
-    void update(float dt, float speed) {
+    fn update(float dt, float speed)  {
         int i = 0;
         while (i < this.count) {
             float d = this.targets[i] - this.weights[i];
@@ -99,7 +99,7 @@ class MorphTarget {
         }
     }
 
-    boolean settled() {
+    fn settled() : boolean {
         int i = 0;
         while (i < this.count) {
             if (this.weights[i] != this.targets[i]) return false;
@@ -108,13 +108,13 @@ class MorphTarget {
         return true;
     }
 
-    int getCount() { return this.count; }
-    String nameAt(int i) {
+    fn getCount() : int { return this.count; }
+    fn nameAt(int i) : String {
         if (i < 0 || i >= this.count) return "";
         return this.names[i];
     }
 
-    float blend(String n, float base, float morphed) {
+    fn blend(String n, float base, float morphed) : float {
         float w = this.weight(n);
         return base * (1.0f - w) + morphed * w;
     }

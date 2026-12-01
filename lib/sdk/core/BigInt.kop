@@ -13,13 +13,13 @@
  * Bergantung Str.kop (teks).
  */
 
-import Str;
+use Str;
 
 class BigInt {
 
     /* ── utilitas ────────────────────────────────────────────────── */
 
-    private static int MASK() { return 65535; }
+    fn MASK() : int { return 65535; }
 
     /* buang nol di depan; array kosong = nilai 0 */
     private static int[] norm(int[] x) {
@@ -37,7 +37,7 @@ class BigInt {
         return out;
     }
 
-    static boolean isZero(int[] x) {
+    fn isZero(int[] x) : boolean {
         for (int i = 0; i < x.length; i++) if (x[i] != 0) return false;
         return true;
     }
@@ -55,7 +55,7 @@ class BigInt {
     }
 
     /* big → int (nilai kecil; meluap modulo 2^32) */
-    static int toInt(int[] x) {
+    fn toInt(int[] x) : int {
         long v = 0;
         int n = x.length;
         if (n > 2) n = 2;
@@ -98,7 +98,7 @@ class BigInt {
     }
 
     /* jumlah bit significant */
-    static int bitLength(int[] x) {
+    fn bitLength(int[] x) : int {
         int n = x.length;
         if (n == 0) return 0;
         int top = x[n - 1] & 65535;
@@ -165,7 +165,7 @@ class BigInt {
     }
 
     /* perbandingan: -1, 0, 1 */
-    static int cmp(int[] a, int[] b) {
+    fn cmp(int[] a, int[] b) : int {
         int n = a.length > b.length ? a.length : b.length;
         for (int i = n - 1; i >= 0; i--) {
             int av = i < a.length ? (a[i] & 65535) : 0;
@@ -211,7 +211,7 @@ class BigInt {
     }
 
     /* bit ke-n (0 = paling rendah) */
-    static boolean testBit(int[] a, int n) {
+    fn testBit(int[] a, int n) : boolean {
         int limb = n / 16;
         if (limb >= a.length) return false;
         int bit = n % 16;
@@ -350,7 +350,7 @@ class BigInt {
     /* ── teks desimal ───────────────────────────────────────────── */
 
     /* big → teks desimal */
-    static String toDecimal(int[] x) {
+    fn toDecimal(int[] x) : String {
         if (isZero(x)) return "0";
         int[] work = x;
         String out = "";

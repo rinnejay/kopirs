@@ -1,6 +1,6 @@
 // ui/Container.kop — pembungkus widget panel (Fase 8).
 
-import Widget;
+use Widget;
 
 class Container {
     Widget widget;
@@ -20,34 +20,34 @@ class Container {
 
     Widget node() { return this.widget; }
 
-    void add(Widget c) {
+    fn add(Widget c)  {
         Widget w = this.widget;
         w.addChild(c);
     }
 
-    void remove(Widget c) {
+    fn remove(Widget c)  {
         Widget w = this.widget;
         w.removeChild(c);
     }
 
-    int count() { return this.widget.childCount; }
+    fn count() : int { return this.widget.childCount; }
 
     Widget at(int i) {
         Widget w = this.widget;
         return w.childAt(i);
     }
 
-    void clear() {
+    fn clear()  {
         Widget w = this.widget;
         w.clearChildren();
     }
 
-    void setDirection(int d) {
+    fn setDirection(int d)  {
         Widget w = this.widget;
         w.setFlexDirection(d);
     }
 
-    void setGap(float g) {
+    fn setGap(float g)  {
         Widget w = this.widget;
         w.setGap(g);
     }

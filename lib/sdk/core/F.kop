@@ -5,55 +5,55 @@
 class F {
 
     /* ═══════════════ konstanta ═══════════════ */
-    static float PI()      { return 3.14159265358979f; }
-    static float PI2()     { return 6.28318530717958f; }
-    static float PI_2()    { return 1.57079632679489f; }
-    static float PI_4()    { return 0.78539816339744f; }
-    static float E()       { return 2.71828182845904f; }
-    static float EPS()     { return 0.000001f; }
+    fn PI()      : float { return 3.14159265358979f; }
+    fn PI2()     : float { return 6.28318530717958f; }
+    fn PI_2()    : float { return 1.57079632679489f; }
+    fn PI_4()    : float { return 0.78539816339744f; }
+    fn E()       : float { return 2.71828182845904f; }
+    fn EPS()     : float { return 0.000001f; }
 
     /* ═══════════════ dasar ═══════════════ */
 
-    static float abs(float x) {
+    fn abs(float x) : float {
         if (x < 0.0f) { return -x; }
         return x;
     }
 
     /* tanda: -1.0, 0.0, +1.0 */
-    static float sign(float x) {
+    fn sign(float x) : float {
         if (x < 0.0f) { return -1.0f; }
         if (x > 0.0f) { return 1.0f; }
         return 0.0f;
     }
 
-    static float min(float a, float b) {
+    fn min(float a, float b) : float {
         if (a < b) { return a; }
         return b;
     }
 
-    static float max(float a, float b) {
+    fn max(float a, float b) : float {
         if (a > b) { return a; }
         return b;
     }
 
-    static float clamp(float x, float lo, float hi) {
+    fn clamp(float x, float lo, float hi) : float {
         if (x < lo) { return lo; }
         if (x > hi) { return hi; }
         return x;
     }
 
     /* batasi ke [0,1] */
-    static float clamp01(float x) {
+    fn clamp01(float x) : float {
         return clamp(x, 0.0f, 1.0f);
     }
 
     /* lerp linear a → b pada t ∈ [0,1] */
-    static float lerp(float a, float b, float t) {
+    fn lerp(float a, float b, float t) : float {
         return a + (b - a) * t;
     }
 
     /* smoothstep: 0 di edge0, 1 di edge1, smooth di antara */
-    static float smoothstep(float edge0, float edge1, float x) {
+    fn smoothstep(float edge0, float edge1, float x) : float {
         float t = clamp01((x - edge0) / (edge1 - edge0));
         return t * t * (3.0f - 2.0f * t);
     }
@@ -61,7 +61,7 @@ class F {
     /* ═══════════════ pembulatan ═══════════════ */
 
     /* floor: bulat ke bawah (bilangan bulat kecil terdekat) */
-    static float floor(float x) {
+    fn floor(float x) : float {
         int xi = (int)x;
         float r = (float)xi;
         if (x < 0.0f && r != x) { return r - 1.0f; }
@@ -69,7 +69,7 @@ class F {
     }
 
     /* ceil: bulat ke atas (bilangan bulat besar terdekat) */
-    static float ceil(float x) {
+    fn ceil(float x) : float {
         int xi = (int)x;
         float r = (float)xi;
         if (x > 0.0f && r != x) { return r + 1.0f; }
@@ -77,32 +77,32 @@ class F {
     }
 
     /* round: bulatkan ke bilangan bulat terdekat (0.5 naik) */
-    static float round(float x) {
+    fn round(float x) : float {
         if (x >= 0.0f) { return (float)((int)(x + 0.5f)); }
         return (float)((int)(x - 0.5f));
     }
 
     /* bagian pecahan: x - floor(x) → [0,1) */
-    static float fract(float x) {
+    fn fract(float x) : float {
         return x - floor(x);
     }
 
     /* modulo non-negatif: hasil selalu 0..m-1 (m > 0) */
-    static float mod(float x, float m) {
+    fn mod(float x, float m) : float {
         float r = x - m * floor(x / m);
         if (r < 0.0f) { r = r + m; }
         return r;
     }
 
     /* sisa pembagian (bisa negatif, sesuai tanda pembilang) */
-    static float rem(float x, float m) {
+    fn rem(float x, float m) : float {
         return x - m * ((float)((int)(x / m)));
     }
 
     /* ═══════════════ pangkat & akar ═══════════════ */
 
     /* x^e untuk e >= 0 (eksponensiasi cepat) */
-    static float pow(float x, int e) {
+    fn pow(float x, int e) : float {
         if (e < 0) { return 0.0f; }
         if (e == 0) { return 1.0f; }
         float r = 1.0f;
@@ -118,14 +118,14 @@ class F {
 
     /* x^y untuk y float; x > 0; y bilangan bulat atau tidak */
     /* pakai exp(y * ln(x)) */
-    static float powf(float x, float y) {
+    fn powf(float x, float y) : float {
         if (x <= 0.0f) { return 0.0f; }
         if (y == 0.0f) { return 1.0f; }
         return exp(y * ln(x));
     }
 
     /* akar kuadrat float (Newton-Raphson, 12 iterasi cukup presisi) */
-    static float sqrt(float x) {
+    fn sqrt(float x) : float {
         if (x <= 0.0f) { return 0.0f; }
         float g = x;
         if (x < 1.0f) { g = 1.0f; }
@@ -140,7 +140,7 @@ class F {
     }
 
     /* akar pangkat tiga (Newton-Raphson) */
-    static float cbrt(float x) {
+    fn cbrt(float x) : float {
         if (x == 0.0f) { return 0.0f; }
         float g = x;
         if (x < 1.0f) { g = 1.0f; }
@@ -155,7 +155,7 @@ class F {
     }
 
     /* invers akar kuadrat (1/sqrt), versi cepat Newton */
-    static float rsqrt(float x) {
+    fn rsqrt(float x) : float {
         if (x <= 0.0f) { return 0.0f; }
         return 1.0f / sqrt(x);
     }
@@ -163,7 +163,7 @@ class F {
     /* ═══════════════ trigonometri ═══════════════ */
 
     /* kurangi sudut ke [-π, π] untuk akurasi deret */
-    static float wrapAngle(float x) {
+    fn wrapAngle(float x) : float {
         float t = x - PI2() * floor(x / PI2() + 0.5f);
         if (t > PI()) { t = t - PI2(); }
         if (t < -PI()) { t = t + PI2(); }
@@ -172,7 +172,7 @@ class F {
 
     /* sin(x) — deret Taylor pada x ∈ [-π, π], 10 suku */
     /* suku_k = -suku_{k-1} * x² / ((2k)(2k+1)) */
-    static float sin(float x) {
+    fn sin(float x) : float {
         float a = wrapAngle(x);
         float a2 = a * a;
         float t = a;
@@ -189,19 +189,19 @@ class F {
     }
 
     /* cos(x) = sin(x + π/2) — hemat kode */
-    static float cos(float x) {
+    fn cos(float x) : float {
         return sin(x + PI_2());
     }
 
     /* tan(x) = sin(x)/cos(x) */
-    static float tan(float x) {
+    fn tan(float x) : float {
         float c = cos(x);
         if (abs(c) < 1e-10f) { return 0.0f; }
         return sin(x) / c;
     }
 
     /* arc sin: x ∈ [-1, 1] → [-π/2, π/2] */
-    static float asin(float x) {
+    fn asin(float x) : float {
         if (x > 1.0f)  { return  PI_2(); }
         if (x < -1.0f) { return -PI_2(); }
         boolean neg = x < 0.0f;
@@ -231,13 +231,13 @@ class F {
     }
 
     /* arc cos: x ∈ [-1, 1] → [0, π] */
-    static float acos(float x) {
+    fn acos(float x) : float {
         return PI_2() - asin(x);
     }
 
     /* arc tan: x → [-π/2, π/2] */
     /* identitas: atan(x) = 2*atan(x/(1+sqrt(1+x²))) untuk |x| < 1 */
-    static float atan(float x) {
+    fn atan(float x) : float {
         boolean neg = x < 0.0f;
         if (neg) { x = -x; }
         float r = 0.0f;
@@ -263,7 +263,7 @@ class F {
     }
 
     /* atan2(y, x) → sudut (x, y) terhadap sumbu x positif ∈ [-π, π] */
-    static float atan2(float y, float x) {
+    fn atan2(float y, float x) : float {
         if (x == 0.0f) {
             if (y > 0.0f)  { return  PI_2(); }
             if (y < 0.0f)  { return -PI_2(); }
@@ -283,7 +283,7 @@ class F {
     /* ═══════════════ eksponensial & log ═══════════════ */
 
     /* e^x — deret Taylor 1 + x + x²/2! + ... */
-    static float exp(float x) {
+    fn exp(float x) : float {
         if (x > 87.0f) { return 3.4e38f; }  /* dekat float max */
         if (x < -87.0f) { return 0.0f; }
         /* pisahkan bagian bulat: e^x = e^k * e^f */
@@ -319,7 +319,7 @@ class F {
     }
 
     /* ln(x) — x > 0; reduksi: x = m * 2^k, ln(x) = ln(m) + k*ln2 */
-    static float ln(float x) {
+    fn ln(float x) : float {
         if (x <= 0.0f) { return -1.0e38f; }
         if (x == 1.0f) { return 0.0f; }
         int k = 0;
@@ -345,35 +345,35 @@ class F {
     }
 
     /* log10(x) = ln(x) / ln(10) */
-    static float log10(float x) {
+    fn log10(float x) : float {
         return ln(x) / 2.30258509299404f;
     }
 
     /* log2(x) = ln(x) / ln(2) */
-    static float log2(float x) {
+    fn log2(float x) : float {
         return ln(x) / 0.69314718055995f;
     }
 
     /* log basis bebas: log_b(x) = ln(x) / ln(b) */
-    static float logb(float b, float x) {
+    fn logb(float b, float x) : float {
         return ln(x) / ln(b);
     }
 
     /* ═══════════════ hyperbolik ═══════════════ */
 
-    static float sinh(float x) {
+    fn sinh(float x) : float {
         float ex = exp(x);
         float inv = 1.0f / ex;
         return (ex - inv) * 0.5f;
     }
 
-    static float cosh(float x) {
+    fn cosh(float x) : float {
         float ex = exp(x);
         float inv = 1.0f / ex;
         return (ex + inv) * 0.5f;
     }
 
-    static float tanh(float x) {
+    fn tanh(float x) : float {
         float ex = exp(2.0f * x);
         return (ex - 1.0f) / (ex + 1.0f);
     }
@@ -381,49 +381,49 @@ class F {
     /* ═══════════════ klasifikasi ═══════════════ */
 
     /* NaN dibandingkan dengan dirinya sendiri menghasilkan false (IEEE) */
-    static boolean isNaN(float x) {
+    fn isNaN(float x) : boolean {
         return !(x == x);
     }
 
     /* apakah x bukan NaN dan bukan infinity */
-    static boolean isFinite(float x) {
+    fn isFinite(float x) : boolean {
         return x == x && x < 3.4028235e38f && x > -3.4028235e38f;
     }
 
     /* apakah x mendekati 0 */
-    static boolean isNearZero(float x) {
+    fn isNearZero(float x) : boolean {
         return abs(x) < EPS();
     }
 
     /* ═══════════════ konversi & sudut ═══════════════ */
 
-    static float deg2rad(float d) { return d * 0.01745329251994f; }
-    static float rad2deg(float r) { return r * 57.29577951308f; }
+    fn deg2rad(float d) : float { return d * 0.01745329251994f; }
+    fn rad2deg(float r) : float { return r * 57.29577951308f; }
 
     /* ═══════════════ utilitas gerak ═══════════════ */
 
     /* pindahkan `cur` menuju `target` maksimal `maxDelta` */
-    static float moveTowards(float cur, float target, float maxDelta) {
+    fn moveTowards(float cur, float target, float maxDelta) : float {
         float d = target - cur;
         if (abs(d) <= maxDelta) { return target; }
         return cur + sign(d) * maxDelta;
     }
 
     /* damp eksponensial: cur → target dengan lafu konstanta `smoothing` */
-    static float damp(float cur, float target, float smoothing, float dt) {
+    fn damp(float cur, float target, float smoothing, float dt) : float {
         float w = exp(ln(smoothing) * dt);
         return lerp(target, cur, w);
     }
 
     /* ping-pong nilai antara 0 dan len */
-    static float pingPong(float t, float len) {
+    fn pingPong(float t, float len) : float {
         float m = mod(t, 2.0f * len);
         if (m < len) { return m; }
         return 2.0f * len - m;
     }
 
     /* repeat: t mod len (wrap) */
-    static float repeat(float t, float len) {
+    fn repeat(float t, float len) : float {
         return mod(t, len);
     }
 }

@@ -2,29 +2,29 @@
 // (lib/core/Math.kop hanya menyediakan versi int.)
 
 class FMath {
-    static float absf(float x) {
+    fn absf(float x) : float {
         if (x < 0.0f) { return 0.0f - x; }
         return x;
     }
 
-    static float minf(float a, float b) {
+    fn minf(float a, float b) : float {
         if (a < b) { return a; }
         return b;
     }
 
-    static float maxf(float a, float b) {
+    fn maxf(float a, float b) : float {
         if (a > b) { return a; }
         return b;
     }
 
-    static float clampf(float x, float lo, float hi) {
+    fn clampf(float x, float lo, float hi) : float {
         if (x < lo) { return lo; }
         if (x > hi) { return hi; }
         return x;
     }
 
     // akar kuadrat via Newton, cukup untuk nilai positif
-    static float sqrtf(float x) {
+    fn sqrtf(float x) : float {
         if (x <= 0.0f) { return 0.0f; }
         float g = x;
         if (g > 1.0f) { g = g * 0.5f; }
@@ -36,27 +36,27 @@ class FMath {
         return g;
     }
 
-    static float floorf(float x) {
+    fn floorf(float x) : float {
         int i = (int)x;
         float f = (float)i;
         if (f > x) { f = f - 1.0f; }
         return f;
     }
 
-    static float ceilf(float x) {
+    fn ceilf(float x) : float {
         int i = (int)x;
         float f = (float)i;
         if (f < x) { f = f + 1.0f; }
         return f;
     }
 
-    static float fmodf(float x, float y) {
+    fn fmodf(float x, float y) : float {
         if (y == 0.0f) { return 0.0f; }
         float q = FMath.floorf(x / y);
         return x - q * y;
     }
 
-    static float powf(float b, float e) {
+    fn powf(float b, float e) : float {
         int n = (int)e;
         float frac = e - (float)n;
         float r = 1.0f;
@@ -75,7 +75,7 @@ class FMath {
     }
 
     // ln via atanh series
-    static float lnf(float x) {
+    fn lnf(float x) : float {
         if (x <= 0.0f) { return 0.0f; }
         int k = 0;
         while (x >= 2.0f) { x = x * 0.5f; k = k + 1; }
@@ -96,7 +96,7 @@ class FMath {
     }
 
     // sin/cos via Taylor setelah reduksi ke [-pi, pi]
-    static float sinf(float x) {
+    fn sinf(float x) : float {
         float twopi = 6.2831855f;
         while (x > 3.1415927f) { x = x - twopi; }
         while (x < -3.1415927f) { x = x + twopi; }
@@ -114,11 +114,11 @@ class FMath {
         return sum;
     }
 
-    static float cosf(float x) {
+    fn cosf(float x) : float {
         return FMath.sinf(x + 1.5707964f);
     }
 
-    static float atanf(float x) {
+    fn atanf(float x) : float {
         // series untuk |x| <= 1, identitas untuk di luar
         if (x > 1.0f) { return 1.5707964f - FMath.atanf(1.0f / x); }
         if (x < -1.0f) { return -1.5707964f - FMath.atanf(1.0f / x); }
@@ -136,7 +136,7 @@ class FMath {
         return sum;
     }
 
-    static float atan2f(float y, float x) {
+    fn atan2f(float y, float x) : float {
         if (x > 0.0f) { return FMath.atanf(y / x); }
         if (x < 0.0f) {
             if (y >= 0.0f) { return FMath.atanf(y / x) + 3.1415927f; }

@@ -35,7 +35,7 @@ class Base64 {
         return t;
     }
 
-    private static String encWith(int[] data, int[] t, int pad) {
+    fn encWith(int[] data, int[] t, int pad) : String {
         int n = data.length;
         int ol = (n + 2) / 3 * 4;
         int[] out = new int[ol];
@@ -64,24 +64,24 @@ class Base64 {
         return Net.mkstr(out);
     }
 
-    static String enc(int[] data) {
+    fn enc(int[] data) : String {
         return encWith(data, tabStd(), 1);
     }
 
-    static String encRaw(int[] data) {
+    fn encRaw(int[] data) : String {
         return encWith(data, tabStd(), 0);
     }
 
-    static String encUrl(int[] data) {
+    fn encUrl(int[] data) : String {
         return encWith(data, tabUrl(), 1);
     }
 
-    static String encUrlRaw(int[] data) {
+    fn encUrlRaw(int[] data) : String {
         return encWith(data, tabUrl(), 0);
     }
 
     /* nilai digit: 0..63, -1 bila bukan karakter base64 valid */
-    private static int val(int c) {
+    fn val(int c) : int {
         if (c >= 65 && c <= 90)  return c - 65;       /* 'A'..'Z' */
         if (c >= 97 && c <= 122) return c - 71;       /* 'a'..'z' */
         if (c >= 48 && c <= 57)  return c + 4;        /* '0'..'9' */

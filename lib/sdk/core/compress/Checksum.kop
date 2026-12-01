@@ -17,11 +17,11 @@ class Checksum {
 
     /* ══ CRC-32 (polinom 0xEDB88320, refleksi) ═════════════════════ */
 
-    static int crc32Init() {
+    fn crc32Init() : int {
         return -1;
     }
 
-    static int crc32Update(int crc, int[] a, int off, int len) {
+    fn crc32Update(int crc, int[] a, int off, int len) : int {
         for (int i = 0; i < len; i++) {
             crc = crc ^ (a[off + i] & 255);
             for (int k = 0; k < 8; k++) {
@@ -32,21 +32,21 @@ class Checksum {
         return crc;
     }
 
-    static int crc32Final(int crc) {
+    fn crc32Final(int crc) : int {
         return crc ^ (-1);
     }
 
-    static int crc32(int[] a) {
+    fn crc32(int[] a) : int {
         return crc32Final(crc32Update(crc32Init(), a, 0, a.length));
     }
 
     /* ══ CRC-64/XZ (ECMA-182, polinom refleksi 0xC96C5795D7870F42) ═ */
 
-    static long crc64Init() {
+    fn crc64Init() : long {
         return -1L;
     }
 
-    static long crc64Update(long crc, int[] a, int off, int len) {
+    fn crc64Update(long crc, int[] a, int off, int len) : long {
         for (int i = 0; i < len; i++) {
             crc = crc ^ (long) (a[off + i] & 255);
             for (int k = 0; k < 8; k++) {
@@ -57,11 +57,11 @@ class Checksum {
         return crc;
     }
 
-    static long crc64Final(long crc) {
+    fn crc64Final(long crc) : long {
         return crc ^ (-1L);
     }
 
-    static long crc64(int[] a) {
+    fn crc64(int[] a) : long {
         return crc64Final(crc64Update(crc64Init(), a, 0, a.length));
     }
 
@@ -70,7 +70,7 @@ class Checksum {
      * masih ada byte lanjutan.
      */
 
-    static int vliSize(int[] a, int off) {
+    fn vliSize(int[] a, int off) : int {
         int n = 0;
         while (off + n < a.length) {
             int b = a[off + n] & 255;
@@ -80,7 +80,7 @@ class Checksum {
         return n;
     }
 
-    static long vliDecode(int[] a, int off) {
+    fn vliDecode(int[] a, int off) : long {
         long v = 0L;
         int shift = 0;
         int i = off;

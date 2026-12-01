@@ -24,12 +24,12 @@ class Tcp {
     /* ── alamat IPv4 ────────────────────────────────────────────── */
 
     /* susun alamat dari 4 oktet a.b.c.d */
-    static int ip(int a, int b, int c, int d) {
+    fn ip(int a, int b, int c, int d) : int {
         return a * 16777216 + b * 65536 + c * 256 + d;
     }
 
     /* alamat khas untuk uji: 127.0.0.1 */
-    static int loopback() {
+    fn loopback() : int {
         return ip(127, 0, 0, 1);
     }
 
@@ -37,7 +37,7 @@ class Tcp {
 
     /* buka TCP klien. sukses → fd ≥ 0; gagal → kode negatif
      * (sumber galat dibedakan: socket → 0, connect → -errno). */
-    static int open(int addr, int port) {
+    fn open(int addr, int port) : int {
         int fd = Net.socket(2, 1);            /* AF_INET, SOCK_STREAM */
         if (fd < 0) return fd;
         int r = Net.connect(fd, addr, port);
@@ -49,12 +49,12 @@ class Tcp {
     }
 
     /* tutup koneksi (alias builtin close agar satu API yang diingat) */
-    static int drop(int fd) {
+    fn drop(int fd) : int {
         return Net.close(fd);
     }
 
     /* half-close: SHUT_RD=0, SHUT_WR=1, SHUT_RDWR=2 */
-    static int shutdown(int fd, int how) {
+    fn shutdown(int fd, int how) : int {
         return Net.shutdown(fd, how);
     }
 
@@ -62,7 +62,7 @@ class Tcp {
 
     /* kirim len byte pertama buf. sukses → 0; gagal → kode negatif
      * dan sisa byte tidak jadi terkirim (penelepon yang memutus). */
-    static int send(int fd, int[] buf, int len) {
+    fn send(int fd, int[] buf, int len) : int {
         if (len > buf.length) len = buf.length;
         for (int i = 0; i < len; i++) {
             int r = Net.wrb(fd, buf[i]);
@@ -72,16 +72,16 @@ class Tcp {
     }
 
     /* kirim seluruh buf. sukses → 0; gagal → kode negatif */
-    static int sendBuf(int fd, int[] buf) {
+    fn sendBuf(int fd, int[] buf) : int {
         return send(fd, buf, buf.length);
     }
 
     /* v1.44: varian buffer packed 1 byte/elemen. */
-    static int sendB(int fd, uint8[] buf) { return Net.sendb(fd, buf); }
+    fn sendB(int fd, uint8[] buf) : int { return Net.sendb(fd, buf); }
 
-    static int recvAllB(int fd, uint8[] buf) { return Net.recvb(fd, buf); }
+    fn recvAllB(int fd, uint8[] buf) : int { return Net.recvb(fd, buf); }
 
-    static int recvNB(int fd, uint8[] buf, int n) {
+    fn recvNB(int fd, uint8[] buf, int n) : int {
         if (n > buf.length) n = buf.length;
         int got = 0;
         while (got < n) {
@@ -96,7 +96,7 @@ class Tcp {
     /* baca hingga EOF atau buf penuh. sukses → jumlah byte ≥ 0.
      * satu syscall = satu byte, jadi galat baca builtin hanya muncul
      * sekali lalu identik EOF: keduanya mengerucut ke akhir baca. */
-    static int recvAll(int fd, int[] buf) {
+    fn recvAll(int fd, int[] buf) : int {
         int n = 0;
         while (n < buf.length) {
             int b = Net.rdb(fd);
@@ -128,7 +128,7 @@ class Tcp {
     }
 
     /* indeks pertama needle dalam hay mulai dari indeks from; -1 bila tak ada */
-    static int indexOf(int[] hay, int[] needle, int from) {
+    fn indexOf(int[] hay, int[] needle, int from) : int {
         if (needle.length == 0) return from;
         int lim = hay.length - needle.length;
         for (int i = from; i <= lim; i++) {
@@ -142,7 +142,7 @@ class Tcp {
     /* baca tepat n byte (atau berhenti di EOF/buf penuh);
      * kembalikan jumlah byte yang benar-benar terbaca — untuk protokol
      * berbatas panjang eksplisit (DNS-over-TCP misalnya) */
-    static int recvN(int fd, int[] buf, int n) {
+    fn recvN(int fd, int[] buf, int n) : int {
         if (n > buf.length) n = buf.length;
         int got = 0;
         while (got < n) {
@@ -162,7 +162,7 @@ class Tcp {
         return out;
     }
 
-    static int indexOfB(uint8[] hay, uint8[] needle, int from) {
+    fn indexOfB(uint8[] hay, uint8[] needle, int from) : int {
         if (needle.length == 0) return from;
         int lim = hay.length - needle.length;
         for (int i = from; i <= lim; i++) {

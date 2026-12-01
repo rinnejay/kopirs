@@ -5,15 +5,15 @@
 // panggilan tak terselesaikan dan mengembalikan 0.
 
 
-import Mem;
+use Mem;
 
 class Indirect {
     static int calls = 0;
 
-    static int vcall0(Mem m, int f, int a0) { return 0; }
-    static int vcall1(Mem m, int f, int a0) { return 0; }
-    static int vcall2(Mem m, int f, int a0, int a1) { return 0; }
-    static int vcall3(Mem m, int f, int a0, int a1, int a2) { return 0; }
-    static int vcall4(Mem m, int f, int a0, int a1, int a2, int a3) { return 0; }
-    static int vcall5(Mem m, int f, int a0, int a1, int a2, int a3, int a4) { return 0; }
+    fn vcall0(Mem m, int f, int a0) : int { return 0; }
+    fn vcall1(Mem m, int f, int a0) : int { return 0; }
+    fn vcall2(Mem m, int f, int a0, int a1) : int { return 0; }
+    fn vcall3(Mem m, int f, int a0, int a1, int a2) : int { return 0; }
+    fn vcall4(Mem m, int f, int a0, int a1, int a2, int a3) : int { return 0; }
+    fn vcall5(Mem m, int f, int a0, int a1, int a2, int a3, int a4) : int { return 0; }
 }

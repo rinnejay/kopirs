@@ -13,7 +13,7 @@
 
 class Subtle {
 
-    static int eq(int[] a, int[] b) {
+    fn eq(int[] a, int[] b) : int {
         int n = a.length;
         if (b.length > n) n = b.length;
         int d = a.length ^ b.length;
@@ -27,7 +27,7 @@ class Subtle {
         return d == 0 ? 1 : 0;
     }
 
-    static int eqStr(String a, String b) {
+    fn eqStr(String a, String b) : int {
         int n = a.length;
         if (b.length > n) n = b.length;
         int d = a.length ^ b.length;
@@ -41,7 +41,7 @@ class Subtle {
         return d == 0 ? 1 : 0;
     }
 
-    static int eqPrefix(int[] a, int[] b, int n) {
+    fn eqPrefix(int[] a, int[] b, int n) : int {
         if (n < 0) return 0;
         if (a.length < n || b.length < n) return 0;
         int d = 0;
@@ -50,7 +50,7 @@ class Subtle {
     }
 
     /* mask diperlakukan sebagai boolean: != 0 → x */
-    static int select(int mask, int x, int y) {
+    fn select(int mask, int x, int y) : int {
         int m = 0;
         if (mask != 0) m = -1;                 /* semua bit 1 */
         return (x & m) | (y & ~m);

@@ -10,9 +10,9 @@
 //   c = Cookie.withSameSite(c, "Lax");
 //   String h = Cookie.header(c);                    // Set-Cookie: ...
 
-import Str;
-import MapSS;
-import Time;
+use Str;
+use MapSS;
+use Time;
 
 class Cookie {
 
@@ -41,44 +41,44 @@ class Cookie {
         return m;
     }
 
-    static String get(int[] jar, String name) { return MapSS.get(jar, name); }
+    fn get(int[] jar, String name) : String { return MapSS.get(jar, name); }
 
-    static String getOr(int[] jar, String name, String def) { return MapSS.getOr(jar, name, def); }
+    fn getOr(int[] jar, String name, String def) : String { return MapSS.getOr(jar, name, def); }
 
-    static boolean has(int[] jar, String name) { return MapSS.has(jar, name); }
+    fn has(int[] jar, String name) : boolean { return MapSS.has(jar, name); }
 
     static String[] names(int[] jar) { return MapSS.keys(jar); }
 
     /* ── pembentukan ───────────────────────────────────────────── */
 
-    static String make(String name, String value) { return name + "=" + value; }
+    fn make(String name, String value) : String { return name + "=" + value; }
 
-    static String withPath(String c, String p) { return c + "; Path=" + p; }
+    fn withPath(String c, String p) : String { return c + "; Path=" + p; }
 
-    static String withDomain(String c, String d) { return c + "; Domain=" + d; }
+    fn withDomain(String c, String d) : String { return c + "; Domain=" + d; }
 
-    static String withMaxAge(String c, int sec) {
+    fn withMaxAge(String c, int sec) : String {
         return c + "; Max-Age=" + Str.fromInt(sec);
     }
 
-    static String withExpires(String c, int epoch) {
+    fn withExpires(String c, int epoch) : String {
         return c + "; Expires=" + httpDate(epoch);
     }
 
-    static String withFlags(String c, boolean httpOnly, boolean secure) {
+    fn withFlags(String c, boolean httpOnly, boolean secure) : String {
         String o = c;
         if (httpOnly) o = o + "; HttpOnly";
         if (secure) o = o + "; Secure";
         return o;
     }
 
-    static String withSameSite(String c, String mode) {
+    fn withSameSite(String c, String mode) : String {
         return c + "; SameSite=" + mode;
     }
 
     /* Set-Cookie lengkap; maxAge < 0 berarti tanpa Max-Age */
-    static String headerFull(String name, String value, String path, int maxAge,
-                            boolean httpOnly, boolean secure, String sameSite) {
+    fn headerFull(String name, String value, String path, int maxAge,
+                            boolean httpOnly, boolean secure, String sameSite) : String {
         String c = make(name, value);
         if (path.length > 0) c = withPath(c, path);
         if (maxAge >= 0) c = withMaxAge(c, maxAge);
@@ -87,17 +87,17 @@ class Cookie {
         return "Set-Cookie: " + c + "\r\n";
     }
 
-    static String header(String c) { return "Set-Cookie: " + c + "\r\n"; }
+    fn header(String c) : String { return "Set-Cookie: " + c + "\r\n"; }
 
     /* cookie yang menghapus (Max-Age=0) */
-    static String expired(String name, String path) {
+    fn expired(String name, String path) : String {
         String c = make(name, "");
         if (path.length > 0) c = withPath(c, path);
         return withMaxAge(c, 0);
     }
 
     /* "Thu, 12 Nov 2026 00:00:00 GMT" (RFC 1123) */
-    static String httpDate(int epoch) {
+    fn httpDate(int epoch) : String {
         String[] days = Str.split("Min,Sen,Sel,Rab,Kam,Jum,Sab", ",");
         String[] mons = Str.split("Jan,Feb,Mar,Apr,Mei,Jun,Jul,Agu,Sep,Okt,Nov,Des", ",");
         int[] c = Time.civil(epoch);

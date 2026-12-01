@@ -16,14 +16,14 @@
  *       extensions [3] ...
  */
 
-import Hash;
+use Hash;
 
 class Der {
 
     /* baca satu TLV dari pos. tulis hasil ke out (4 slot):
      * out[0] = tag (atau -1 jika rusak), out[1] = panjang isi,
      * out[2] = posisi isi, out[3] = posisi berikutnya. */
-    static void tlv(int[] x, int pos, int[] out) {
+    fn tlv(int[] x, int pos, int[] out)  {
         out[0] = -1;
         out[1] = 0;
         out[2] = 0;

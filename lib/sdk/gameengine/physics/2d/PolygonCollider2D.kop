@@ -3,8 +3,8 @@
 // SAT untuk dua poligon: sumbu = normal tiap sisi kedua poligon.
 // Vertex sudah dalam koordinat lokal body.
 
-import Collider2D;
-import Math2D;
+use Collider2D;
+use Math2D;
 
 class PolygonCollider2D {
     static Collider2D make(float[] xs, float[] ys, int n) {
@@ -25,7 +25,7 @@ class PolygonCollider2D {
     }
 
     // normal sisi i (keluar) untuk poligon CCW
-    static void edgeNormal(Collider2D c, int i, float[] out) {
+    fn edgeNormal(Collider2D c, int i, float[] out)  {
         int j = (i + 1) % c.vertexCount;
         float ex = c.vx[j] - c.vx[i];
         float ey = c.vy[j] - c.vy[i];

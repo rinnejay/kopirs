@@ -24,36 +24,36 @@
 // FXAA/MSAA menyatu di backend GLES (Net.gl*), jadi tidak ada pass
 // tambahan di kode aplikasi. Panggil configure() paling awal.
 
-import Str;
+use Str;
 
 class AntiAlias {
-    static int OFF()  { return 0; }
-    static int MSAA() { return 1; }
-    static int FXAA() { return 2; }
-    static int AUTO() { return 3; }
+    fn OFF()  : int { return 0; }
+    fn MSAA() : int { return 1; }
+    fn FXAA() : int { return 2; }
+    fn AUTO() : int { return 3; }
 
     // Pilih mode AA. Harus dipanggil sebelum glInit; setelah context
     // dibuat nilai ini tidak bisa diubah (MSAA terikat EGLConfig).
-    static void configure(int mode) {
+    fn configure(int mode)  {
         Net.glSetAA(mode);
     }
 
     // Sampel MSAA nyata (0 = tidak ada MSAA).
-    static int samples() {
+    fn samples() : int {
         return Net.glSamples();
     }
 
     // 1 bila frame melewati pass FXAA.
-    static boolean fxaaOn() {
+    fn fxaaOn() : boolean {
         return Net.glFXAA() != 0;
     }
 
-    static boolean active() {
+    fn active() : boolean {
         return Net.glSamples() >= 2 || Net.glFXAA() != 0;
     }
 
     // Label ringkas untuk UI/debug, mis. "AA 4X", "AA FXAA", "AA OFF".
-    static String status() {
+    fn status() : String {
         int s = Net.glSamples();
         if (s >= 2) return "AA " + Str.fromInt(s) + "X";
         if (Net.glFXAA() != 0) return "AA FXAA";
@@ -61,22 +61,22 @@ class AntiAlias {
     }
 
     // Tekstur diperkecil/diperbesar mulus + mipmap (texture/mesh/2D).
-    static void smooth(int tex) {
+    fn smooth(int tex)  {
         if (tex > 0) Net.glTexParams(tex, 2, 1);
     }
 
     // Linear tanpa mipmap — aman untuk atlas font/UI (tidak bleed).
-    static void linear(int tex) {
+    fn linear(int tex)  {
         if (tex > 0) Net.glTexParams(tex, 1, 1);
     }
 
     // Nearest — untuk pixel art yang harus tajam.
-    static void pixel(int tex) {
+    fn pixel(int tex)  {
         if (tex > 0) Net.glTexParams(tex, 0, 0);
     }
 
     // Terapkan mode dari string ("off", "msaa", "fxaa", "auto").
-    static int fromString(String s) {
+    fn fromString(String s) : int {
         if (s == "off") return 0;
         if (s == "msaa") return 1;
         if (s == "fxaa") return 2;

@@ -24,16 +24,16 @@ class Mouse {
         this.scrollPrevX = 0; this.scrollPrevY = 0;
     }
 
-    void setButton(int btn, int down) {
+    fn setButton(int btn, int down)  {
         if (btn < 0 || btn >= 5) return;
         this.buttons[btn] = down != 0 ? 1 : 0;
     }
 
-    void setPosition(int nx, int ny) { this.x = nx; this.y = ny; }
+    fn setPosition(int nx, int ny)  { this.x = nx; this.y = ny; }
 
-    void setScroll(int sx, int sy) { this.scrollX = sx; this.scrollY = sy; }
+    fn setScroll(int sx, int sy)  { this.scrollX = sx; this.scrollY = sy; }
 
-    void poll() {
+    fn poll()  {
         int i = 0;
         while (i < 5) { this.prev[i] = this.buttons[i]; i = i + 1; }
         this.px = this.x;
@@ -44,27 +44,27 @@ class Mouse {
         this.scrollY = 0;
     }
 
-    boolean isDown(int btn) {
+    fn isDown(int btn) : boolean {
         if (btn < 0 || btn >= 5) return false;
         return this.buttons[btn] != 0;
     }
 
-    boolean isPressed(int btn) {
+    fn isPressed(int btn) : boolean {
         if (btn < 0 || btn >= 5) return false;
         return this.buttons[btn] != 0 && this.prev[btn] == 0;
     }
 
-    boolean isReleased(int btn) {
+    fn isReleased(int btn) : boolean {
         if (btn < 0 || btn >= 5) return false;
         return this.buttons[btn] == 0 && this.prev[btn] != 0;
     }
 
-    int getX() { return this.x; }
-    int getY() { return this.y; }
-    int dx() { return this.x - this.px; }
-    int dy() { return this.y - this.py; }
-    int getScrollX() { return this.scrollX; }
-    int getScrollY() { return this.scrollY; }
-    int scrollDX() { return this.scrollX - this.scrollPrevX; }
-    int scrollDY() { return this.scrollY - this.scrollPrevY; }
+    fn getX() : int { return this.x; }
+    fn getY() : int { return this.y; }
+    fn dx() : int { return this.x - this.px; }
+    fn dy() : int { return this.y - this.py; }
+    fn getScrollX() : int { return this.scrollX; }
+    fn getScrollY() : int { return this.scrollY; }
+    fn scrollDX() : int { return this.scrollX - this.scrollPrevX; }
+    fn scrollDY() : int { return this.scrollY - this.scrollPrevY; }
 }

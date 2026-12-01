@@ -23,11 +23,11 @@ class Matrix {
         return a;
     }
 
-    static int get(int[] a, int n, int r, int c) {
+    fn get(int[] a, int n, int r, int c) : int {
         return a[r * n + c];
     }
 
-    static void set(int[] a, int n, int r, int c, int v) {
+    fn set(int[] a, int n, int r, int c, int v)  {
         a[r * n + c] = v;
     }
 
@@ -85,7 +85,7 @@ class Matrix {
     }
 
     /* jumlah elemen diagonal utama */
-    static int trace(int n, int[] a) {
+    fn trace(int n, int[] a) : int {
         int s = 0;
         for (int i = 0; i < n; i++) {
             s = s + a[i * n + i];
@@ -94,17 +94,17 @@ class Matrix {
     }
 
     /* determinan 1×1 */
-    static int det1(int[] a) {
+    fn det1(int[] a) : int {
         return a[0];
     }
 
     /* determinan 2×2 */
-    static int det2(int[] a) {
+    fn det2(int[] a) : int {
         return a[0] * a[3] - a[1] * a[2];
     }
 
     /* determinan 3×3 (aturan Sarrus) */
-    static int det3(int[] a) {
+    fn det3(int[] a) : int {
         return a[0] * (a[4] * a[8] - a[5] * a[7])
              - a[1] * (a[3] * a[8] - a[5] * a[6])
              + a[2] * (a[3] * a[7] - a[4] * a[6]);
@@ -112,7 +112,7 @@ class Matrix {
 
     /* determinan umum n<=3; di luar itu 0 (jujur: belum ada rekursi kofaktor
      * umum tanpa alokasi dinamis bersarang) */
-    static int det(int n, int[] a) {
+    fn det(int n, int[] a) : int {
         if (n == 1) { return det1(a); }
         if (n == 2) { return det2(a); }
         if (n == 3) { return det3(a); }
@@ -120,7 +120,7 @@ class Matrix {
     }
 
     /* apakah matriks identitas */
-    static boolean isIdentity(int n, int[] a) {
+    fn isIdentity(int n, int[] a) : boolean {
         for (int r = 0; r < n; r++) {
             for (int c = 0; c < n; c++) {
                 int want = 0;

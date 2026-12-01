@@ -13,33 +13,33 @@ class Keyboard {
         this.prev = new int[256];
     }
 
-    void setKey(int code, int down) {
+    fn setKey(int code, int down)  {
         if (code < 0 || code >= 256) return;
         this.keys[code] = down != 0 ? 1 : 0;
     }
 
     // snapshot state frame lalu (panggil sekali di awal frame)
-    void poll() {
+    fn poll()  {
         int i = 0;
         while (i < 256) { this.prev[i] = this.keys[i]; i = i + 1; }
     }
 
-    boolean isDown(int code) {
+    fn isDown(int code) : boolean {
         if (code < 0 || code >= 256) return false;
         return this.keys[code] != 0;
     }
 
-    boolean isPressed(int code) {
+    fn isPressed(int code) : boolean {
         if (code < 0 || code >= 256) return false;
         return this.keys[code] != 0 && this.prev[code] == 0;
     }
 
-    boolean isReleased(int code) {
+    fn isReleased(int code) : boolean {
         if (code < 0 || code >= 256) return false;
         return this.keys[code] == 0 && this.prev[code] != 0;
     }
 
-    void clear() {
+    fn clear()  {
         int i = 0;
         while (i < 256) { this.keys[i] = 0; this.prev[i] = 0; i = i + 1; }
     }

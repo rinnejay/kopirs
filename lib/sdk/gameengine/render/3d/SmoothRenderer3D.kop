@@ -1,10 +1,10 @@
 // src/SmoothRenderer3D.kop — Smooth Normal + Fall Guys Vinyl/Rim/Fog GPU 3D Renderer
-import F;
-import Net;
-import Vec3;
-import Mat4;
-import Mesh;
-import Camera3D;
+use F;
+use Net;
+use Vec3;
+use Mat4;
+use Mesh;
+use Camera3D;
 
 class SmoothRenderer3D {
     int prog;
@@ -31,7 +31,7 @@ class SmoothRenderer3D {
         this.rimStrength = 0.28f;
     }
 
-    static String vertexShader() {
+    fn vertexShader() : String {
         return "precision mediump float;\n"
              + "attribute vec3 aPos;\n"
              + "attribute vec3 aNormal;\n"
@@ -54,7 +54,7 @@ class SmoothRenderer3D {
              + "}\n";
     }
 
-    static String fragmentShader() {
+    fn fragmentShader() : String {
         return "precision mediump float;\n"
              + "varying vec3 vWorldPos;\n"
              + "varying vec3 vNormal;\n"
@@ -85,7 +85,7 @@ class SmoothRenderer3D {
              + "}\n";
     }
 
-    boolean initProgram() {
+    fn initProgram() : boolean {
         if (this.prog > 0) return true;
         String vs = SmoothRenderer3D.vertexShader();
         String fs = SmoothRenderer3D.fragmentShader();
@@ -93,7 +93,7 @@ class SmoothRenderer3D {
         return this.prog > 0;
     }
 
-    void setLight(float lx, float ly, float lz) {
+    fn setLight(float lx, float ly, float lz)  {
         float len = F.sqrt(lx * lx + ly * ly + lz * lz);
         if (len < 0.0001f) len = 1.0f;
         this.lightX = lx / len;
@@ -101,19 +101,19 @@ class SmoothRenderer3D {
         this.lightZ = lz / len;
     }
 
-    void setFog(float startDist, float endDist, int col) {
+    fn setFog(float startDist, float endDist, int col)  {
         this.fogStart = startDist;
         this.fogEnd = endDist;
         this.fogColor = col;
     }
 
-    void setMaterial(float shininess, float specStr, float rimStr) {
+    fn setMaterial(float shininess, float specStr, float rimStr)  {
         this.specPower = shininess;
         this.specStrength = specStr;
         this.rimStrength = rimStr;
     }
 
-    int uploadMesh12(Mesh m, int baseColor, int[] outIdxCount) {
+    fn uploadMesh12(Mesh m, int baseColor, int[] outIdxCount) : int {
         if (!this.initProgram() || m == null || m.vCount <= 0 || m.fCount <= 0) {
             outIdxCount[0] = 0;
             return -1;
@@ -206,7 +206,7 @@ class SmoothRenderer3D {
         return (vb << 16) | (ib & 65535);
     }
 
-    void drawPacked(int packedBuf, int idxCount, Mat4 model, Camera3D cam, int texId) {
+    fn drawPacked(int packedBuf, int idxCount, Mat4 model, Camera3D cam, int texId)  {
         if (this.prog <= 0 || packedBuf <= 0 || idxCount <= 0) return;
         int vb = (packedBuf >> 16) & 65535;
         int ib = packedBuf & 65535;

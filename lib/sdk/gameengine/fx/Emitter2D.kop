@@ -4,11 +4,11 @@
 // Rantai: panggil preset tiap kejadian; update+draw Particle2D seperti
 // biasa. Deterministik (seed Particle2D) — aman untuk replay/test.
 
-import Particle2D;
+use Particle2D;
 
 class Emitter2D {
     // ledakan kuning-oranye memantik ke atas
-    static void explosion(Particle2D p, float x, float y) {
+    fn explosion(Particle2D p, float x, float y)  {
         p.setColorCurve(0xffd060, 0xff5010);
         p.setSizeCurve(9.0f, 0.0f);
         p.setGravity(0.0f, 260.0f);
@@ -18,7 +18,7 @@ class Emitter2D {
     }
 
     // asap abu-abu naik perlahan, membesar
-    static void smoke(Particle2D p, float x, float y) {
+    fn smoke(Particle2D p, float x, float y)  {
         p.setColorCurve(0x909090, 0x303030);
         p.setSizeCurve(6.0f, 26.0f);
         p.setGravity(0.0f, -60.0f);
@@ -26,7 +26,7 @@ class Emitter2D {
     }
 
     // percikan kuning pendek ke segala arah (gemerlap)
-    static void spark(Particle2D p, float x, float y) {
+    fn spark(Particle2D p, float x, float y)  {
         p.setColorCurve(0xffff80, 0xffa020);
         p.setSizeCurve(4.0f, 0.0f);
         p.setGravity(0.0f, 420.0f);
@@ -34,7 +34,7 @@ class Emitter2D {
     }
 
     // jejak mesin — arah bebas (pemain drill ke atas → angle -90°)
-    static void trail(Particle2D p, float x, float y) {
+    fn trail(Particle2D p, float x, float y)  {
         p.setColorCurve(0x60c8ff, 0x183060);
         p.setSizeCurve(7.0f, 0.0f);
         p.setGravity(0.0f, 120.0f);
@@ -42,7 +42,7 @@ class Emitter2D {
     }
 
     // ledakan perayaan warna-warni tanpa gravitasi berlebih
-    static void confetti(Particle2D p, float x, float y) {
+    fn confetti(Particle2D p, float x, float y)  {
         p.setColorCurve(0xff4060, 0x4060ff);
         p.setSizeCurve(8.0f, 2.0f);
         p.setGravity(0.0f, 140.0f);
@@ -50,7 +50,7 @@ class Emitter2D {
     }
 
     // gerim dari tepi atas layar selebar w
-    static void rain(Particle2D p, float w, int n) {
+    fn rain(Particle2D p, float w, int n)  {
         p.setColorCurve(0x8090c0, 0x405080);
         p.setSizeCurve(3.0f, 1.0f);
         p.setGravity(0.0f, 900.0f);

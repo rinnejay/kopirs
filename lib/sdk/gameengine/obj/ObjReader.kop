@@ -3,11 +3,11 @@
 // vt (V-flip ke top-left UV), vn, f (v, v/vt, v//vn, v/vt/vn, indeks negatif,
 // quad native, dan fan triangulasi N-gon).
 
-import Str;
-import File;
-import Mesh;
-import MtlMaterial;
-import ObjModel;
+use Str;
+use File;
+use Mesh;
+use MtlMaterial;
+use ObjModel;
 
 class ObjReader {
     ObjModel model;
@@ -68,7 +68,7 @@ class ObjReader {
         return r.model;
     }
 
-    void ensureV(int need) {
+    fn ensureV(int need)  {
         if (need <= this.vx.length) return;
         int nc = this.vx.length * 2;
         if (nc < need) nc = need;
@@ -87,7 +87,7 @@ class ObjReader {
         this.vHasCol = ac;
     }
 
-    void ensureT(int need) {
+    fn ensureT(int need)  {
         if (need <= this.tu.length) return;
         int nc = this.tu.length * 2;
         if (nc < need) nc = need;
@@ -100,7 +100,7 @@ class ObjReader {
         this.tu = au; this.tv = av;
     }
 
-    void ensureN(int need) {
+    fn ensureN(int need)  {
         if (need <= this.nx.length) return;
         int nc = this.nx.length * 2;
         if (nc < need) nc = need;
@@ -113,20 +113,20 @@ class ObjReader {
         this.nx = ax; this.ny = ay; this.nz = az;
     }
 
-    int resolveIndex(int raw, int total) {
+    fn resolveIndex(int raw, int total) : int {
         if (raw > 0) return raw - 1;
         if (raw < 0) return total + raw;
         return -1;
     }
 
-    int clamp255(float v) {
+    fn clamp255(float v) : int {
         int iv = (int)(v * 255.0f + 0.5f);
         if (iv < 0) return 0;
         if (iv > 255) return 255;
         return iv;
     }
 
-    int emitCorner(Mesh m, int vi, int ti) {
+    fn emitCorner(Mesh m, int vi, int ti) : int {
         if (vi < 0 || vi >= this.vCount) return -1;
         float u = 0.0f;
         float v = 0.0f;
@@ -137,14 +137,14 @@ class ObjReader {
         return m.addVertUV(this.vx[vi], this.vy[vi], this.vz[vi], u, v);
     }
 
-    int faceVertexColor(int v0, int v1, int v2) {
+    fn faceVertexColor(int v0, int v1, int v2) : int {
         float r = (this.vr[v0] + this.vr[v1] + this.vr[v2]) / 3.0f;
         float g = (this.vg[v0] + this.vg[v1] + this.vg[v2]) / 3.0f;
         float b = (this.vb[v0] + this.vb[v1] + this.vb[v2]) / 3.0f;
         return -16777216 | (this.clamp255(r) << 16) | (this.clamp255(g) << 8) | this.clamp255(b);
     }
 
-    void parseFaceLine(String rest) {
+    fn parseFaceLine(String rest)  {
         String[] toks = Str.words(rest);
         int n = toks.length;
         if (n < 3) return;
@@ -222,7 +222,7 @@ class ObjReader {
         }
     }
 
-    void parseObj(String src) {
+    fn parseObj(String src)  {
         if (src.length == 0) return;
         String[] lines = Str.splitChar(src, 10);
         int i = 0;

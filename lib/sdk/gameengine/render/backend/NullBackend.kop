@@ -4,7 +4,7 @@
 // test bisa memverifikasi urutan draw tanpa device. Dipakai juga di
 // desktop VM sebagai pengganti Vulkan.
 
-import RenderBackend;
+use RenderBackend;
 
 class NullBackend {
     RenderBackend core;
@@ -32,94 +32,94 @@ class NullBackend {
         this.dropped = 0;
     }
 
-    static String name() { return "null"; }
+    fn name() : String { return "null"; }
 
-    int init() {
+    fn init() : int {
         RenderBackend c = this.core;
         int r = c.init();
         this.cmdCount = 0;
         return r;
     }
 
-    int shutdown() {
+    fn shutdown() : int {
         RenderBackend c = this.core;
         return c.shutdown();
     }
 
-    int width() { return this.core.width; }
-    int height() { return this.core.height; }
-    int isInit() { return this.core.initialized; }
+    fn width() : int { return this.core.width; }
+    fn height() : int { return this.core.height; }
+    fn isInit() : int { return this.core.initialized; }
 
-    int clear(int rgba) {
+    fn clear(int rgba) : int {
         RenderBackend c = this.core;
         int r = c.clear(rgba);
         if (r == 0) this.record(1, rgba, 0, 0, 0);
         return r;
     }
 
-    int drawRect(int x, int y, int w, int h, int rgba) {
+    fn drawRect(int x, int y, int w, int h, int rgba) : int {
         RenderBackend c = this.core;
         int r = c.drawRect(x, y, w, h, rgba);
         if (r == 0) this.record(2, x, y, w, rgba);
         return r;
     }
 
-    int drawCircle(int cx, int cy, int radius, int rgba) {
+    fn drawCircle(int cx, int cy, int radius, int rgba) : int {
         RenderBackend c = this.core;
         int r = c.drawCircle(cx, cy, radius, rgba);
         if (r == 0) this.record(3, cx, cy, radius, rgba);
         return r;
     }
 
-    int drawLine(int x1, int y1, int x2, int y2, int rgba) {
+    fn drawLine(int x1, int y1, int x2, int y2, int rgba) : int {
         RenderBackend c = this.core;
         int r = c.drawLine(x1, y1, x2, y2, rgba);
         if (r == 0) this.record(4, x1, y1, x2, rgba);
         return r;
     }
 
-    int drawText(int x, int y, String text, int rgba) {
+    fn drawText(int x, int y, String text, int rgba) : int {
         RenderBackend c = this.core;
         int r = c.drawText(x, y, text, rgba);
         if (r == 0) this.record(5, x, y, text.length, rgba);
         return r;
     }
 
-    int present() {
+    fn present() : int {
         RenderBackend c = this.core;
         return c.present();
     }
 
-    int createPipeline(String vert, String frag) {
+    fn createPipeline(String vert, String frag) : int {
         RenderBackend c = this.core;
         return c.createPipeline(vert, frag, 0);
     }
 
-    int draw(int pipeline, int vcount, int instances) {
+    fn draw(int pipeline, int vcount, int instances) : int {
         RenderBackend c = this.core;
         int r = c.draw(pipeline, vcount, instances, 0, 0);
         if (r == 0) this.record(6, pipeline, vcount, instances, 0);
         return r;
     }
 
-    int drawIndexed(int pipeline, int vb, int ib, int count) {
+    fn drawIndexed(int pipeline, int vb, int ib, int count) : int {
         RenderBackend c = this.core;
         int r = c.drawIndexed(pipeline, vb, ib, count, 1);
         if (r == 0) this.record(7, pipeline, count, 0, 0);
         return r;
     }
 
-    int createTexture(int w, int h) {
+    fn createTexture(int w, int h) : int {
         RenderBackend c = this.core;
         return c.createTexture(w, h, RenderBackend.FMT_RGBA8());
     }
 
-    int createBuffer(int usage, int size) {
+    fn createBuffer(int usage, int size) : int {
         RenderBackend c = this.core;
         return c.createBuffer(usage, size);
     }
 
-    void record(int code, int a, int b, int c, int d) {
+    fn record(int code, int a, int b, int c, int d)  {
         if (this.cmdCount >= this.cmdCap) { this.dropped = this.dropped + 1; return; }
         int i = this.cmdCount;
         this.cmds[i] = code;
@@ -130,9 +130,9 @@ class NullBackend {
         this.cmdCount = this.cmdCount + 1;
     }
 
-    int commandCount() { return this.cmdCount; }
-    int commandAt(int i) { if (i < 0 || i >= this.cmdCount) return -1; return this.cmds[i]; }
-    int argAt(int i, int k) {
+    fn commandCount() : int { return this.cmdCount; }
+    fn commandAt(int i) : int { if (i < 0 || i >= this.cmdCount) return -1; return this.cmds[i]; }
+    fn argAt(int i, int k) : int {
         if (i < 0 || i >= this.cmdCount) return 0;
         if (k == 0) return this.arg0[i];
         if (k == 1) return this.arg1[i];
@@ -141,7 +141,7 @@ class NullBackend {
     }
 
     // salin perintah ke out[0..4]: kode, a, b, c, d
-    int capture(int idx, int[] out) {
+    fn capture(int idx, int[] out) : int {
         if (idx < 0 || idx >= this.cmdCount) return 0;
         out[0] = this.cmds[idx];
         out[1] = this.arg0[idx];
@@ -151,5 +151,5 @@ class NullBackend {
         return out[0];
     }
 
-    int getDropped() { return this.dropped; }
+    fn getDropped() : int { return this.dropped; }
 }

@@ -1,10 +1,10 @@
 // ui/ProgressBar.kop — batang progres read-only (Fase 8).
 
-import Widget;
-import Color;
+use Widget;
+use Color;
 
 class ProgressBar {
-    static float clampf(float v, float lo, float hi) {
+    fn clampf(float v, float lo, float hi) : float {
         if (v < lo) return lo;
         if (v > hi) return hi;
         return v;
@@ -25,21 +25,21 @@ class ProgressBar {
         return w;
     }
 
-    static void setRange(Widget w, float lo, float hi) {
+    fn setRange(Widget w, float lo, float hi)  {
         if (hi <= lo) hi = lo + 0.0001f;
         w.minValue = lo;
         w.maxValue = hi;
         w.value = ProgressBar.clampf(w.value, lo, hi);
     }
 
-    static void setValue(Widget w, float v) {
+    fn setValue(Widget w, float v)  {
         w.value = ProgressBar.clampf(v, w.minValue, w.maxValue);
     }
 
-    static float value(Widget w) { return w.value; }
+    fn value(Widget w) : float { return w.value; }
 
     // 0..1 untuk lebar isi
-    static float progress(Widget w) {
+    fn progress(Widget w) : float {
         float span = w.maxValue - w.minValue;
         if (span <= 0.0f) return 0.0f;
         return (w.value - w.minValue) / span;

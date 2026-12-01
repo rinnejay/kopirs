@@ -9,19 +9,19 @@
  *   version(s)  → versi UUID (1..5; 0 bila tidak valid)
  */
 
-import Rand;
-import Str;
+use Rand;
+use Str;
 
 class Uuid {
 
     /* byte ASCII satu digit heksadesimal */
-    private static int hexChar(int c) {
+    fn hexChar(int c) : int {
         if (c < 10) return 48 + c;
         return 87 + c;
     }
 
     /* heksadesimal lowercase 2 digit */
-    private static String hex2(int v) {
+    fn hex2(int v) : String {
         int[] b = new int[2];
         b[0] = hexChar((v >>> 4) & 15);
         b[1] = hexChar(v & 15);
@@ -29,19 +29,19 @@ class Uuid {
     }
 
     /* UUID acak versi 4 */
-    static String v4() {
+    fn v4() : String {
         int[] b = Rand.bytes(16);
         if (b.length < 16) return nil();
         return format(b);
     }
 
     /* UUID kosong */
-    static String nil() {
+    fn nil() : String {
         return "00000000-0000-0000-0000-000000000000";
     }
 
     /* 16 byte → teks UUID (versi & varian dipasang) */
-    static String format(int[] b) {
+    fn format(int[] b) : String {
         if (b.length < 16) return nil();
         int[] x = new int[16];
         for (int i = 0; i < 16; i++) x[i] = b[i] & 255;
@@ -75,7 +75,7 @@ class Uuid {
         return out;
     }
 
-    private static int hexVal(int c) {
+    fn hexVal(int c) : int {
         /* literal 'x' di Kopi adalah String → pakai kode byte langsung */
         if (c >= 48 && c <= 57) return c - 48;         /* '0'..'9' */
         if (c >= 97 && c <= 102) return c - 97 + 10;   /* 'a'..'f' */
@@ -84,12 +84,12 @@ class Uuid {
     }
 
     /* true bila teks UUID valid (36 karakter, 4 tanda hubung) */
-    static boolean valid(String s) {
+    fn valid(String s) : boolean {
         return parse(s).length == 16;
     }
 
     /* versi UUID; 0 bila tidak valid */
-    static int version(String s) {
+    fn version(String s) : int {
         int[] b = parse(s);
         if (b.length < 16) return 0;
         return (b[6] >>> 4) & 15;

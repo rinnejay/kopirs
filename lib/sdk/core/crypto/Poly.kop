@@ -32,7 +32,7 @@ class Poly {
     }
 
     /* tambah byte val pada posisi bit 8·pos (pos = indeks byte blok) */
-    static void addByte(int[] v, int pos, int val) {
+    fn addByte(int[] v, int pos, int val)  {
         int sh = pos * 8;
         int slot = sh / 15;
         int off = sh % 15;
@@ -40,7 +40,7 @@ class Poly {
     }
 
     /* cari-angkut 9 slot; sisa ke slot 9 (kecil, tetap dipantau) */
-    static void carPass(int[] v) {
+    fn carPass(int[] v)  {
         int c = 0;
         for (int i = 0; i < 9; i++) {
             int s = v[i] + c;
@@ -53,7 +53,7 @@ class Poly {
     /* kuras slot 9 (koefisien 2^135): 2^135 ≡ 160 (mod p), jadi lipat
      * v[9]·160 ke slot 0/1 lalu angkut ulang. Sisa carry bisa balik ke
      * slot 9, ulangi sampai benar-benar nol (pasti cepat, ≤ beberapa). */
-    static void fold9(int[] v) {
+    fn fold9(int[] v)  {
         int g = 0;
         while (v[9] != 0 && g < 16) {
             int f = 160 * v[9];
@@ -67,7 +67,7 @@ class Poly {
 
     /* lipat slot 9..len-1: 2^(15k) → 160·2^(15(k-9)); k dari besar ke kecil
      * agar k contributions hi dari slot besar ikut terserap di pass ini */
-    static void foldAll(int[] v) {
+    fn foldAll(int[] v)  {
         for (int k = v.length - 1; k >= 9; k--) {
             int f = 160 * v[k];
             v[k] = 0;
@@ -78,7 +78,7 @@ class Poly {
 
     /* (acc + blok)·r: schoolbook 9×9 → 18 slot, lalu fold + carPass 3 kali.
      * acc[0..8] masuk ternormalisasi (< 2^15); keluar < 2^135, slot 9 ~0 */
-    static void mulFold(int[] acc, int[] rsl) {
+    fn mulFold(int[] acc, int[] rsl)  {
         int[] pr = new int[18];
         for (int i = 0; i < 9; i++) {
             int xi = acc[i];
@@ -106,7 +106,7 @@ class Poly {
     }
 
     /* v ternormalisasi (slot < 2^15, slot 9 ≈ 0): bandingkan dengan p */
-    static int cmpP(int[] v) {
+    fn cmpP(int[] v) : int {
         int[] pl = plimbs();
         for (int i = 8; i >= 0; i--) {
             if (v[i] > pl[i]) return 1;
@@ -115,7 +115,7 @@ class Poly {
         return 0;
     }
 
-    static void subP(int[] v) {
+    fn subP(int[] v)  {
         int[] pl = plimbs();
         int b = 0;
         for (int i = 0; i < 9; i++) {

@@ -1,8 +1,8 @@
 // ui/Navigation.kop — navigasi fokus lintas keyboard/gamepad (Fase 8).
 
-import Widget;
-import Gamepad;
-import FocusManager;
+use Widget;
+use Gamepad;
+use FocusManager;
 
 class Navigation {
     FocusManager manager;
@@ -11,7 +11,7 @@ class Navigation {
         this.manager = new FocusManager();
     }
 
-    void setRoot(Widget r) {
+    fn setRoot(Widget r)  {
         FocusManager f = this.manager;
         f.setRoot(r);
     }
@@ -21,12 +21,12 @@ class Navigation {
         return f.focused();
     }
 
-    boolean hasFocus() {
+    fn hasFocus() : boolean {
         FocusManager f = this.manager;
         return f.hasFocus();
     }
 
-    void clear() {
+    fn clear()  {
         FocusManager f = this.manager;
         f.clearFocus();
     }
@@ -40,7 +40,7 @@ class Navigation {
         return n;
     }
 
-    boolean focus(Widget w) {
+    fn focus(Widget w) : boolean {
         FocusManager f = this.manager;
         return f.focus(w);
     }
@@ -54,7 +54,7 @@ class Navigation {
         return n;
     }
 
-    boolean activate() {
+    fn activate() : boolean {
         FocusManager f = this.manager;
         Widget w = f.focused();
         if (w == f.sentinel()) return false;
@@ -63,12 +63,12 @@ class Navigation {
         return true;
     }
 
-    boolean handleKey(int key) {
+    fn handleKey(int key) : boolean {
         FocusManager f = this.manager;
         return f.handleKey(key);
     }
 
-    boolean handleGamepad(Gamepad gp) {
+    fn handleGamepad(Gamepad gp) : boolean {
         FocusManager f = this.manager;
         return f.handleGamepad(gp);
     }

@@ -10,24 +10,24 @@
 //   normalize(path)      buang segmen "." dan ".."
 //   ip4(dotted)          "a.b.c.d" → alamat IPv4 (0 bila bukan IPv4)
 
-import Bytes;
-import Str;
+use Bytes;
+use Str;
 
 class Url {
 
-    static int hexv(int c) {
+    fn hexv(int c) : int {
         if (c >= 48 && c <= 57) return c - 48;
         if (c >= 65 && c <= 70) return c - 55;
         if (c >= 97 && c <= 102) return c - 87;
         return -1;
     }
 
-    static int hexc(int v) {
+    fn hexc(int v) : int {
         if (v < 10) return 48 + v;
         return 65 + (v - 10);
     }
 
-    static boolean unreserved(int c) {
+    fn unreserved(int c) : boolean {
         if (c >= 65 && c <= 90) return true;
         if (c >= 97 && c <= 122) return true;
         if (c >= 48 && c <= 57) return true;
@@ -35,13 +35,13 @@ class Url {
         return false;
     }
 
-    static int find(String s, int b, int from) {
+    fn find(String s, int b, int from) : int {
         for (int i = from; i < s.length; i++) if (s[i] == b) return i;
         return -1;
     }
 
     /* percent-encode semua kecuali unreserved */
-    static String encode(String s) {
+    fn encode(String s) : String {
         int[] out = new int[s.length * 3];
         int o = 0;
         for (int i = 0; i < s.length; i++) {
@@ -58,7 +58,7 @@ class Url {
     }
 
     /* percent-decode; '+' diperlakukan sebagai spasi */
-    static String decode(String s) {
+    fn decode(String s) : String {
         int[] out = new int[s.length];
         int o = 0;
         int i = 0;
@@ -77,7 +77,7 @@ class Url {
     }
 
     /* form-urlencoded: spasi → '+', lalu encode sisanya */
-    static String formEncode(String s) {
+    fn formEncode(String s) : String {
         String e = encode(s);
         int[] r = new int[e.length];
         int o = 0;
@@ -90,15 +90,15 @@ class Url {
         return Net.mkstr(Bytes.slice(r, 0, o));
     }
 
-    static String formDecode(String s) { return decode(s); }
+    fn formDecode(String s) : String { return decode(s); }
 
     /* nama=nilai (keduanya di-encode sebagai form) */
-    static String pair(String name, String val) {
+    fn pair(String name, String val) : String {
         return formEncode(name) + "=" + formEncode(val);
     }
 
     /* gabungkan query: q kosong → p; selain itu q + "&" + p */
-    static String appendQuery(String q, String p) {
+    fn appendQuery(String q, String p) : String {
         if (q.length == 0) return p;
         if (p.length == 0) return q;
         return q + "&" + p;
@@ -107,7 +107,7 @@ class Url {
     /* ── penguraian ───────────────────────────────────────────── */
 
     /* indeks ':' skema (ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ':') */
-    static int schemeEnd(String u) {
+    fn schemeEnd(String u) : int {
         int c = find(u, 58, 0);                     /* ':' */
         if (c <= 0) return -1;
         int a = u[0];
@@ -122,16 +122,16 @@ class Url {
         return c;
     }
 
-    static boolean hasScheme(String u) { return schemeEnd(u) >= 0; }
+    fn hasScheme(String u) : boolean { return schemeEnd(u) >= 0; }
 
-    static String scheme(String u) {
+    fn scheme(String u) : String {
         int c = schemeEnd(u);
         if (c < 0) return "";
         return Str.sub(u, 0, c);
     }
 
     /* awal otoritas "//" setelah skema; -1 bila tidak ada */
-    static int authStart(String u) {
+    fn authStart(String u) : int {
         int c = schemeEnd(u);
         if (c < 0) return -1;
         if (c + 2 >= u.length) return -1;
@@ -139,7 +139,7 @@ class Url {
         return c + 3;
     }
 
-    static int authEnd(String u) {
+    fn authEnd(String u) : int {
         int st = authStart(u);
         if (st < 0) return -1;
         int i = st;
@@ -151,13 +151,13 @@ class Url {
         return u.length;
     }
 
-    static String authority(String u) {
+    fn authority(String u) : String {
         int st = authStart(u);
         if (st < 0) return "";
         return Str.sub(u, st, authEnd(u) - st);
     }
 
-    static String host(String u) {
+    fn host(String u) : String {
         String a = authority(u);
         int at = find(a, 64, 0);                    /* '@' userinfo */
         if (at >= 0) a = Str.sub(a, at + 1, a.length - at - 1);
@@ -166,7 +166,7 @@ class Url {
         return Str.sub(a, 0, c);
     }
 
-    static int portOf(String u, int def) {
+    fn portOf(String u, int def) : int {
         String a = authority(u);
         int at = find(a, 64, 0);
         if (at >= 0) a = Str.sub(a, at + 1, a.length - at - 1);
@@ -177,7 +177,7 @@ class Url {
         return Str.toInt(p);
     }
 
-    static int pathStart(String u) {
+    fn pathStart(String u) : int {
         int e = authEnd(u);
         if (e < 0) {
             int c = schemeEnd(u);
@@ -192,7 +192,7 @@ class Url {
         return -1;
     }
 
-    static String path(String u) {
+    fn path(String u) : String {
         int st = pathStart(u);
         if (st < 0) return "";
         int e = st;
@@ -200,7 +200,7 @@ class Url {
         return Str.sub(u, st, e - st);
     }
 
-    static String query(String u) {
+    fn query(String u) : String {
         int q = find(u, 63, 0);
         if (q < 0) return "";
         int e = find(u, 35, q + 1);
@@ -208,14 +208,14 @@ class Url {
         return Str.sub(u, q + 1, e - q - 1);
     }
 
-    static String fragment(String u) {
+    fn fragment(String u) : String {
         int f = find(u, 35, 0);
         if (f < 0) return "";
         return Str.sub(u, f + 1, u.length - f - 1);
     }
 
     /* empat oktet "a.b.c.d" → ip; 0 bila tidak valid */
-    static int ip4(String s) {
+    fn ip4(String s) : int {
         int[] v = new int[4];
         int part = 0;
         int x = 0;
@@ -240,7 +240,7 @@ class Url {
 
     /* ── normalisasi jalur (RFC 3986 §5.2.4, versi sederhana) ──── */
 
-    static String normalize(String p) {
+    fn normalize(String p) : String {
         int[] out = new int[p.length + 2];
         int o = 0;
         int[] st = new int[p.length / 2 + 4];
@@ -276,14 +276,14 @@ class Url {
         return Net.mkstr(r);
     }
 
-    static String dropFragment(String u) {
+    fn dropFragment(String u) : String {
         int f = find(u, 35, 0);
         if (f < 0) return u;
         return Str.sub(u, 0, f);
     }
 
     /* resolusi referensi relatif terhadap base absolut */
-    static String resolve(String base, String rel) {
+    fn resolve(String base, String rel) : String {
         if (rel.length == 0) return dropFragment(base);
         if (hasScheme(rel)) return rel;
         if (rel.length >= 2 && rel[0] == 47 && rel[1] == 47) {

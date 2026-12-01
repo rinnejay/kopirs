@@ -4,7 +4,7 @@
 // menyediakan rumus impuls, massa efektif, dan koreksi posisi supaya
 // bisa diuji terpisah + dipakai ulang oleh joint.
 
-import Math2D;
+use Math2D;
 
 class Solver2D {
     int velocityIterations;
@@ -25,19 +25,19 @@ class Solver2D {
         this.impulsesApplied = 0;
     }
 
-    void setIterations(int vel, int pos) {
+    fn setIterations(int vel, int pos)  {
         if (vel > 0) this.velocityIterations = vel;
         if (pos > 0) this.positionIterations = pos;
     }
 
     // massa efektif untuk impuls normal pada titik kontak
-    static float effectiveMass(float invMassSum, float raCn, float rbCn,
-                               float invIa, float invIb) {
+    fn effectiveMass(float invMassSum, float raCn, float rbCn,
+                               float invIa, float invIb) : float {
         return invMassSum + raCn * raCn * invIa + rbCn * rbCn * invIb;
     }
 
     // impuls normal dengan restitusi; relV = kecepatan relatif sepanjang normal
-    static float normalImpulse(float relV, float invMassSum, float restitution) {
+    fn normalImpulse(float relV, float invMassSum, float restitution) : float {
         if (invMassSum <= 0.0f) return 0.0f;
         float bias = 0.0f;
         if (relV < 0.0f - 0.5f) bias = 0.0f - relV * restitution;
@@ -45,7 +45,7 @@ class Solver2D {
     }
 
     // impuls gesek dibatasi hukum Coulomb
-    static float frictionImpulse(float relV, float invMassSum, float normalImpulse, float friction) {
+    fn frictionImpulse(float relV, float invMassSum, float normalImpulse, float friction) : float {
         if (invMassSum <= 0.0f) return 0.0f;
         float j = 0.0f - relV / invMassSum;
         float maxF = friction * Math2D.abs(normalImpulse);
@@ -55,7 +55,7 @@ class Solver2D {
     }
 
     // koreksi posisi (Baumgarte) untuk penetrasi
-    float positionCorrection(float penetration, float invMassSum) {
+    fn positionCorrection(float penetration, float invMassSum) : float {
         if (invMassSum <= 0.0f) return 0.0f;
         float p = penetration - this.slop;
         if (p <= 0.0f) return 0.0f;
@@ -63,7 +63,7 @@ class Solver2D {
     }
 
     // dorongan untuk body tidur (di bawah ambang)
-    boolean shouldSleep(float vx, float vy, float w, float threshold) {
+    fn shouldSleep(float vx, float vy, float w, float threshold) : boolean {
         return vx * vx + vy * vy < threshold * threshold &&
                Math2D.abs(w) < threshold;
     }

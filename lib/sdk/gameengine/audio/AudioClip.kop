@@ -1,6 +1,6 @@
 // audio/AudioClip.kop — buffer PCM float (Fase 10).
 
-import Math2D;
+use Math2D;
 //
 // Sampel disimpan interleaved: frames * channels. Semua operasi murni
 // CPU supaya bisa diuji tanpa perangkat audio.
@@ -35,26 +35,26 @@ class AudioClip {
         return c;
     }
 
-    float duration() {
+    fn duration() : float {
         if (this.sampleRate <= 0) return 0.0f;
         return (float)this.frames / (float)this.sampleRate;
     }
 
-    int sampleCount() { return this.frames * this.channels; }
+    fn sampleCount() : int { return this.frames * this.channels; }
 
-    void setSample(int frame, int ch, float v) {
+    fn setSample(int frame, int ch, float v)  {
         if (frame < 0 || frame >= this.frames) return;
         if (ch < 0 || ch >= this.channels) return;
         this.samples[frame * this.channels + ch] = v;
     }
 
-    float sample(int frame, int ch) {
+    fn sample(int frame, int ch) : float {
         if (frame < 0 || frame >= this.frames) return 0.0f;
         if (ch < 0 || ch >= this.channels) return 0.0f;
         return this.samples[frame * this.channels + ch];
     }
 
-    float peak() {
+    fn peak() : float {
         float m = 0.0f;
         int i = 0;
         int n = this.frames * this.channels;
@@ -67,7 +67,7 @@ class AudioClip {
         return m;
     }
 
-    float rms() {
+    fn rms() : float {
         int n = this.frames * this.channels;
         if (n <= 0) return 0.0f;
         float sum = 0.0f;
@@ -80,7 +80,7 @@ class AudioClip {
         return Math2D.sqrt(sum / (float)n);
     }
 
-    void normalize() {
+    fn normalize()  {
         float p = this.peak();
         if (p <= 0.000001f) return;
         int n = this.frames * this.channels;
@@ -91,7 +91,7 @@ class AudioClip {
         }
     }
 
-    void gain(float g) {
+    fn gain(float g)  {
         int n = this.frames * this.channels;
         int i = 0;
         while (i < n) {
@@ -100,7 +100,7 @@ class AudioClip {
         }
     }
 
-    void fadeIn(float seconds) {
+    fn fadeIn(float seconds)  {
         if (seconds <= 0.0f) return;
         int n = (int)(seconds * (float)this.sampleRate);
         if (n > this.frames) n = this.frames;
@@ -116,7 +116,7 @@ class AudioClip {
         }
     }
 
-    void fadeOut(float seconds) {
+    fn fadeOut(float seconds)  {
         if (seconds <= 0.0f) return;
         int n = (int)(seconds * (float)this.sampleRate);
         if (n > this.frames) n = this.frames;
@@ -133,7 +133,7 @@ class AudioClip {
         }
     }
 
-    void clear() {
+    fn clear()  {
         int n = this.frames * this.channels;
         int i = 0;
         while (i < n) {

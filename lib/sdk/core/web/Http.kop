@@ -13,12 +13,12 @@
  * Konstanta byte demi kejelasan: 13 = '\r', 32 = ' ', 48..57 = digit.
  */
 
-import Str;
-import Tcp;
-import Url;
-import Cipher;
-import Tls;
-import Compress;
+use Str;
+use Tcp;
+use Url;
+use Cipher;
+use Tls;
+use Compress;
 
 class Http {
 
@@ -26,7 +26,7 @@ class Http {
 
     /* susun baris permintaan GET lengkap:
      *   "GET <path> HTTP/1.0\r\nHost: <host>\r\n\r\n" */
-    static String req(String host, String path) {
+    fn req(String host, String path) : String {
         return "GET " + path + " HTTP/1.0\r\nHost: " + host + "\r\n\r\n";
     }
 
@@ -34,7 +34,7 @@ class Http {
 
     /* kode status HTTP dari baris pertama ("HTTP/1.0 200 OK"),
      * -1 bila tidak cocol dengan format baris status */
-    static int statusOf(int[] resp) {
+    fn statusOf(int[] resp) : int {
         if (resp.length < 12) return -1;      /* "HTTP/1.0 " sudah 10 byte */
         int n = Tcp.indexOf(resp, Net.bytes(" "), 0);
         if (n < 0) return -1;
@@ -64,7 +64,7 @@ class Http {
     /* kirim GET dan muat SELURUH respons (header + body) ke buf.
      * sukses → total byte respons (≥ 0); gagal → kode negatif.
      * buf terlalu kecil → respons terpotong (batas v1 tercatat). */
-    static int getInto(int addr, int port, String host, String path, int[] buf) {
+    fn getInto(int addr, int port, String host, String path, int[] buf) : int {
         int fd = Tcp.open(addr, port);
         if (fd < 0) return fd;
         int r = Tcp.sendBuf(fd, req(host, path));
@@ -81,8 +81,8 @@ class Http {
 
     /* kirim POST dengan body (Content-Length dari Tcp.num), muat
      * SELURUH respons ke buf — semantik sama dengan getInto. */
-    static int postInto(int addr, int port, String host, String path,
-                        int[] body, int[] buf) {
+    fn postInto(int addr, int port, String host, String path,
+                        int[] body, int[] buf) : int {
         int fd = Tcp.open(addr, port);
         if (fd < 0) return fd;
         String head = "POST " + path + " HTTP/1.0\r\nHost: " + host
@@ -120,8 +120,8 @@ class Http {
      * `headers` berisi baris mentah "Nama: nilai\r\n" (boleh kosong).
      * body kosong (length 0) → tanpa Content-Length (GET/HEAD).
      * HTTP/1.0: server menutup koneksi setelah respons. */
-    static String reqEx(String method, String host, String path,
-                        String headers, int[] body) {
+    fn reqEx(String method, String host, String path,
+                        String headers, int[] body) : String {
         String out = method + " " + path + " HTTP/1.0\r\nHost: " + host + "\r\n";
         if (headers.length > 0) out = out + headers;
         if (body.length > 0) out = out + "Content-Length: " + Str.fromInt(body.length) + "\r\n";
@@ -129,8 +129,8 @@ class Http {
     }
 
     /* satu putaran penuh dengan method/header/body bebas. */
-    static int requestInto(int addr, int port, String method, String host,
-                           String path, String headers, int[] body, int[] buf) {
+    fn requestInto(int addr, int port, String method, String host,
+                           String path, String headers, int[] body, int[] buf) : int {
         int fd = Tcp.open(addr, port);
         if (fd < 0) return fd;
         int[] head = reqEx(method, host, path, headers, body);
@@ -146,15 +146,15 @@ class Http {
     }
 
     /* GET dengan header tambahan */
-    static int getWith(int addr, int port, String host, String path,
-                       String headers, int[] buf) {
+    fn getWith(int addr, int port, String host, String path,
+                       String headers, int[] buf) : int {
         return requestInto(addr, port, "GET", host, path,
                            headers, new int[0], buf);
     }
 
     /* POST dengan header tambahan + body */
-    static int postWith(int addr, int port, String host, String path,
-                        String headers, int[] body, int[] buf) {
+    fn postWith(int addr, int port, String host, String path,
+                        String headers, int[] body, int[] buf) : int {
         return requestInto(addr, port, "POST", host, path,
                            headers, body, buf);
     }
@@ -162,7 +162,7 @@ class Http {
     /* ── pembacaan header respons ──────────────────────────────── */
 
     /* indeks awal body (setelah CRLF CRLF), -1 bila tidak ada */
-    static int bodyStart(int[] resp) {
+    fn bodyStart(int[] resp) : int {
         int p = Tcp.indexOf(resp, Net.bytes("\r\n\r\n"), 0);
         if (p < 0) return -1;
         return p + 4;
@@ -180,12 +180,12 @@ class Http {
         return out;
     }
 
-    static int lowerc(int c) {
+    fn lowerc(int c) : int {
         if (c >= 65 && c <= 90) return c + 32;
         return c;
     }
 
-    static boolean nameEq(String line, int at, String name) {
+    fn nameEq(String line, int at, String name) : boolean {
         if (at + name.length > line.length) return false;
         for (int i = 0; i < name.length; i++) {
             if (lowerc(line[at + i]) != lowerc(name[i])) return false;
@@ -195,7 +195,7 @@ class Http {
 
     /* nilai header (tanpa spasi tepi), array kosong bila tidak ada.
      * perbandingan nama case-insensitive; baris pertama yang cocok dipakai. */
-    static String headerValue(int[] resp, String name) {
+    fn headerValue(int[] resp, String name) : String {
         String block = Net.mkstr(headerBlock(resp));
         int i = 0;
         while (i < block.length) {
@@ -214,13 +214,13 @@ class Http {
         return "";
     }
 
-    static boolean hasHeader(int[] resp, String name) {
+    fn hasHeader(int[] resp, String name) : boolean {
         return headerValue(resp, name).length > 0;
     }
 
     /* ═══ v1.9.2: HTTP/1.1 — chunked, redirect, form, auth ═══════ */
 
-    static int hexVal(int c) {
+    fn hexVal(int c) : int {
         if (c >= 48 && c <= 57) return c - 48;
         if (c >= 65 && c <= 70) return c - 55;
         if (c >= 97 && c <= 102) return c - 87;
@@ -228,7 +228,7 @@ class Http {
     }
 
     /* cari token (case-insensitive) di nilai header */
-    static boolean hasToken(int[] resp, String name, String tok) {
+    fn hasToken(int[] resp, String name, String tok) : boolean {
         String v = headerValue(resp, name);
         if (v.length == 0) return false;
         int n = tok.length;
@@ -309,8 +309,8 @@ class Http {
     }
 
     /* susun permintaan HTTP/1.1 (keep=1 → keep-alive, else close) */
-    static String req11(String method, String hostHdr, String path,
-                        String headers, int[] body, int keep) {
+    fn req11(String method, String hostHdr, String path,
+                        String headers, int[] body, int keep) : String {
         String out = method + " " + path + " HTTP/1.1\r\nHost: " + hostHdr + "\r\n";
         if (headers.length > 0) out = out + headers;
         if (body.length > 0 || method.length == 4)
@@ -407,7 +407,7 @@ class Http {
     }
 
     /* header "Authorization: Basic ..." dari user:pass */
-    static String basic(String user, String pass) {
+    fn basic(String user, String pass) : String {
         return "Authorization: Basic " + Cipher.b64enc(user + ":" + pass) + "\r\n";
     }
 
@@ -469,10 +469,10 @@ class Http {
         return out;
     }
 
-    static int headerCount(int[] resp) { return headerLines(resp).length; }
+    fn headerCount(int[] resp) : int { return headerLines(resp).length; }
 
     /* nama header pada baris ke-i (sebelum ':'), "" bila bukan header */
-    static String headerNameAt(int[] resp, int idx) {
+    fn headerNameAt(int[] resp, int idx) : String {
         String[] ls = headerLines(resp);
         if (idx < 0 || idx >= ls.length) return "";
         int c = Str.indexOf(ls[idx], ":", 0);
@@ -480,7 +480,7 @@ class Http {
         return Str.trim(Str.sub(ls[idx], 0, c));
     }
 
-    static String headerValueAt(int[] resp, int idx) {
+    fn headerValueAt(int[] resp, int idx) : String {
         String[] ls = headerLines(resp);
         if (idx < 0 || idx >= ls.length) return "";
         int c = Str.indexOf(ls[idx], ":", 0);
@@ -488,14 +488,14 @@ class Http {
         return Str.trim(Str.sub(ls[idx], c + 1, ls[idx].length - c - 1));
     }
 
-    static String headerLineAt(int[] resp, int idx) {
+    fn headerLineAt(int[] resp, int idx) : String {
         String[] ls = headerLines(resp);
         if (idx < 0 || idx >= ls.length) return "";
         return ls[idx];
     }
 
     /* semua nilai header bernama sama, digabung dengan `sep` */
-    static String headerAll(int[] resp, String name, String sep) {
+    fn headerAll(int[] resp, String name, String sep) : String {
         String[] ls = headerLines(resp);
         String out = "";
         for (int i = 0; i < ls.length; i++) {
@@ -512,11 +512,11 @@ class Http {
 
     /* ── multipart/form-data (v1.24) ───────────────────────────── */
 
-    static String multipartType(String boundary) {
+    fn multipartType(String boundary) : String {
         return "Content-Type: multipart/form-data; boundary=" + boundary + "\r\n";
     }
 
-    static String multipartBody(String boundary, String[] names, String[] values) {
+    fn multipartBody(String boundary, String[] names, String[] values) : String {
         String out = "";
         int n = names.length;
         if (values.length < n) n = values.length;

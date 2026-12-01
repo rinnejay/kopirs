@@ -1,4 +1,4 @@
-import MtlMaterial;
+use MtlMaterial;
 
 class MtlEntry {
     MtlMaterial mat;

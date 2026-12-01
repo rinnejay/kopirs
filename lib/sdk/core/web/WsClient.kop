@@ -9,13 +9,13 @@
 //
 // Frame klien selalu di-mask; frame server tanpa mask. Payload < 64 KiB.
 
-import Str;
-import Bytes;
-import Hash;
-import Cipher;
-import Rand;
-import Tcp;
-import WebSocket;
+use Str;
+use Bytes;
+use Hash;
+use Cipher;
+use Rand;
+use Tcp;
+use WebSocket;
 
 class WsClient {
 
@@ -33,7 +33,7 @@ class WsClient {
     }
 
     /* baca sampai penanda (mis. CRLF CRLF) atau max byte */
-    static String recvUntil(int fd, String marker, int max) {
+    fn recvUntil(int fd, String marker, int max) : String {
         int[] out = new int[max];
         int got = 0;
         int found = -1;
@@ -54,7 +54,7 @@ class WsClient {
         return Net.mkstr(Bytes.slice(out, 0, found));
     }
 
-    static String randomKey() {
+    fn randomKey() : String {
         int[] k = Rand.bytes(16);
         return Cipher.b64enc(k);
     }
@@ -83,7 +83,7 @@ class WsClient {
 
     /* ── kirim frame (selalu masked) ───────────────────────────── */
 
-    static int sendFrame(int[] ctx, int op, int[] payload) {
+    fn sendFrame(int[] ctx, int op, int[] payload) : int {
         if (ctx[1] != 1 || ctx[0] < 0) return -1;
         int n = payload.length;
         if (n > 65535) return -1;
@@ -107,12 +107,12 @@ class WsClient {
         return n;
     }
 
-    static int sendText(int[] ctx, String s) { return sendFrame(ctx, 1, Net.strbytes(s)); }
-    static int sendBinary(int[] ctx, int[] b) { return sendFrame(ctx, 2, b); }
-    static int sendPing(int[] ctx, String s) { return sendFrame(ctx, 9, Net.strbytes(s)); }
-    static int sendPong(int[] ctx, String s) { return sendFrame(ctx, 10, Net.strbytes(s)); }
+    fn sendText(int[] ctx, String s) : int { return sendFrame(ctx, 1, Net.strbytes(s)); }
+    fn sendBinary(int[] ctx, int[] b) : int { return sendFrame(ctx, 2, b); }
+    fn sendPing(int[] ctx, String s) : int { return sendFrame(ctx, 9, Net.strbytes(s)); }
+    fn sendPong(int[] ctx, String s) : int { return sendFrame(ctx, 10, Net.strbytes(s)); }
 
-    static int closeClient(int[] ctx, int code) {
+    fn closeClient(int[] ctx, int code) : int {
         int[] p = new int[2];
         p[0] = (code >> 8) & 255;
         p[1] = code & 255;
@@ -160,7 +160,7 @@ class WsClient {
         return out;
     }
 
-    static int opcode(int[] f) {
+    fn opcode(int[] f) : int {
         if (f.length < 2) return -1;
         return f[0];
     }
@@ -170,12 +170,12 @@ class WsClient {
         return Bytes.slice(f, 2, f[1]);
     }
 
-    static String recvText(int[] ctx) {
+    fn recvText(int[] ctx) : String {
         int[] f = recv(ctx);
         if (f.length < 2) return "";
         if (f[0] != 1) return "";
         return Net.mkstr(Bytes.slice(f, 2, f[1]));
     }
 
-    static boolean isClosed(int[] ctx) { return ctx[2] != 0; }
+    fn isClosed(int[] ctx) : boolean { return ctx[2] != 0; }
 }

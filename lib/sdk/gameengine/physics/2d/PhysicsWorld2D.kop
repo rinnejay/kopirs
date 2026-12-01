@@ -13,17 +13,17 @@
 // Semua state body disimpan SOA (Kopi tanpa array-of-class) sehingga
 // deterministik dan tanpa alokasi per step.
 
-import Vec2;
-import Rect;
-import Math2D;
-import Body2D;
-import Contact2D;
-import BroadPhase;
-import NarrowPhase;
-import Shape2D;
-import Solver2D;
-import Joint2D;
-import JointType;
+use Vec2;
+use Rect;
+use Math2D;
+use Body2D;
+use Contact2D;
+use BroadPhase;
+use NarrowPhase;
+use Shape2D;
+use Solver2D;
+use Joint2D;
+use JointType;
 
 class PhysicsWorld2D {
     Vec2 gravity;
@@ -234,20 +234,20 @@ class PhysicsWorld2D {
 
     // ── konfigurasi ──────────────────────────────────────────────
 
-    void setGravity(float gx, float gy) { this.gravity = Vec2.from(gx, gy); }
-    void setIterations(int vel, int pos) {
+    fn setGravity(float gx, float gy)  { this.gravity = Vec2.from(gx, gy); }
+    fn setIterations(int vel, int pos)  {
         if (vel > 0) this.velocityIterations = vel;
         if (pos > 0) this.positionIterations = pos;
         Solver2D s = this.solver;
         s.setIterations(vel, pos);
     }
-    void setSeed(int s) { this.seed = s; }
-    int getSeed() { return this.seed; }
-    void setSubStepping(int on) { this.subStepping = on != 0 ? 1 : 0; }
+    fn setSeed(int s)  { this.seed = s; }
+    fn getSeed() : int { return this.seed; }
+    fn setSubStepping(int on)  { this.subStepping = on != 0 ? 1 : 0; }
 
     // ── kelola body ──────────────────────────────────────────────
 
-    void grow() {
+    fn grow()  {
         int nc = this.cap * 2;
         this.alive = this.growI(this.alive, nc);
         this.freeList = this.growI(this.freeList, nc);
@@ -314,7 +314,7 @@ class PhysicsWorld2D {
         return n;
     }
 
-    int allocSlot() {
+    fn allocSlot() : int {
         if (this.freeCount > 0) {
             this.freeCount = this.freeCount - 1;
             return this.freeList[this.freeCount];
@@ -325,7 +325,7 @@ class PhysicsWorld2D {
     }
 
     // tambah body dari deskriptor; return id (>=1)
-    int addBody(Body2D b) {
+    fn addBody(Body2D b) : int {
         int id = this.allocSlot();
         this.alive[id] = 1;
         this.liveCount = this.liveCount + 1;
@@ -368,31 +368,31 @@ class PhysicsWorld2D {
         return id;
     }
 
-    int addCircle(float x, float y, float r, float mass) {
+    fn addCircle(float x, float y, float r, float mass) : int {
         Body2D b = Body2D.circle(x, y, r, mass);
         if (mass <= 0.0f) b.setStatic();
         return this.addBody(b);
     }
 
-    int addBox(float x, float y, float hw, float hh, float mass) {
+    fn addBox(float x, float y, float hw, float hh, float mass) : int {
         Body2D b = Body2D.box(x, y, hw, hh, mass);
         if (mass <= 0.0f) b.setStatic();
         return this.addBody(b);
     }
 
-    int addStaticBox(float x, float y, float hw, float hh) {
+    fn addStaticBox(float x, float y, float hw, float hh) : int {
         Body2D b = Body2D.box(x, y, hw, hh, 0.0f);
         b.setStatic();
         return this.addBody(b);
     }
 
-    int addPolygon(float x, float y, float[] vx, float[] vy, int n, float mass) {
+    fn addPolygon(float x, float y, float[] vx, float[] vy, int n, float mass) : int {
         Body2D b = Body2D.polygon(x, y, vx, vy, n, mass);
         return this.addBody(b);
     }
 
     // hapus body (slot ditandai mati, id tidak dipakai ulang sampai ada add)
-    int removeBody(int id) {
+    fn removeBody(int id) : int {
         if (id < 1 || id > this.slotCount || this.alive[id] == 0) return -1;
         this.alive[id] = 0;
         this.liveCount = this.liveCount - 1;
@@ -401,13 +401,13 @@ class PhysicsWorld2D {
         return 0;
     }
 
-    boolean aliveAt(int id) { return id >= 1 && id <= this.slotCount && this.alive[id] != 0; }
-    int bodyCount() { return this.liveCount; }
-    int slotCapacity() { return this.cap; }
-    int slotCountNow() { return this.slotCount; }
+    fn aliveAt(int id) : boolean { return id >= 1 && id <= this.slotCount && this.alive[id] != 0; }
+    fn bodyCount() : int { return this.liveCount; }
+    fn slotCapacity() : int { return this.cap; }
+    fn slotCountNow() : int { return this.slotCount; }
 
     // sinkronkan hasil fisika ke deskriptor (untuk dibaca pemanggil)
-    void syncBody(Body2D b, int id) {
+    fn syncBody(Body2D b, int id)  {
         if (!this.aliveAt(id)) return;
         b.type = this.btype[id];
         b.position = Vec2.from(this.bpx[id], this.bpy[id]);
@@ -423,68 +423,68 @@ class PhysicsWorld2D {
 
     // ── akses cepat ──────────────────────────────────────────────
 
-    float x(int id) { return this.bpx[id]; }
-    float y(int id) { return this.bpy[id]; }
-    float angle(int id) { return this.brota[id]; }
-    float vx(int id) { return this.bvx[id]; }
-    float vy(int id) { return this.bvy[id]; }
-    float angularVelocity(int id) { return this.bav[id]; }
-    float mass(int id) { return this.bmass[id]; }
-    float radius(int id) { return this.brad[id]; }
-    int shapeOf(int id) { return this.bshape[id]; }
-    int typeOf(int id) { return this.btype[id]; }
-    boolean isSleeping(int id) { return this.bsleep[id] != 0; }
+    fn x(int id) : float { return this.bpx[id]; }
+    fn y(int id) : float { return this.bpy[id]; }
+    fn angle(int id) : float { return this.brota[id]; }
+    fn vx(int id) : float { return this.bvx[id]; }
+    fn vy(int id) : float { return this.bvy[id]; }
+    fn angularVelocity(int id) : float { return this.bav[id]; }
+    fn mass(int id) : float { return this.bmass[id]; }
+    fn radius(int id) : float { return this.brad[id]; }
+    fn shapeOf(int id) : int { return this.bshape[id]; }
+    fn typeOf(int id) : int { return this.btype[id]; }
+    fn isSleeping(int id) : boolean { return this.bsleep[id] != 0; }
 
-    void setPosition(int id, float px, float py) {
+    fn setPosition(int id, float px, float py)  {
         if (!this.aliveAt(id)) return;
         this.bpx[id] = px;
         this.bpy[id] = py;
         this.wake(id);
     }
-    void setVelocity(int id, float vx, float vy) {
+    fn setVelocity(int id, float vx, float vy)  {
         if (!this.aliveAt(id)) return;
         this.bvx[id] = vx;
         this.bvy[id] = vy;
         this.wake(id);
     }
-    void setAngularVelocity(int id, float w) {
+    fn setAngularVelocity(int id, float w)  {
         if (!this.aliveAt(id)) return;
         this.bav[id] = w;
         this.wake(id);
     }
-    void setRotation(int id, float rad) {
+    fn setRotation(int id, float rad)  {
         if (!this.aliveAt(id)) return;
         this.brota[id] = rad;
         this.wake(id);
     }
-    void setRestitution(int id, float e) { if (this.aliveAt(id)) this.brest[id] = e; }
-    void setFriction(int id, float f) { if (this.aliveAt(id)) this.bfric[id] = f; }
-    void setGravityScale(int id, float g) { if (this.aliveAt(id)) this.bgs[id] = g; }
-    void setBullet(int id, int on) { if (this.aliveAt(id)) this.bbullet[id] = on != 0 ? 1 : 0; }
-    void setGroup(int id, int g) { if (this.aliveAt(id)) this.bgroup[id] = g; }
-    void setMask(int id, int m) { if (this.aliveAt(id)) this.bmask[id] = m; }
+    fn setRestitution(int id, float e)  { if (this.aliveAt(id)) this.brest[id] = e; }
+    fn setFriction(int id, float f)  { if (this.aliveAt(id)) this.bfric[id] = f; }
+    fn setGravityScale(int id, float g)  { if (this.aliveAt(id)) this.bgs[id] = g; }
+    fn setBullet(int id, int on)  { if (this.aliveAt(id)) this.bbullet[id] = on != 0 ? 1 : 0; }
+    fn setGroup(int id, int g)  { if (this.aliveAt(id)) this.bgroup[id] = g; }
+    fn setMask(int id, int m)  { if (this.aliveAt(id)) this.bmask[id] = m; }
 
-    void applyForceTo(int id, float fx, float fy) {
+    fn applyForceTo(int id, float fx, float fy)  {
         if (!this.aliveAt(id) || this.btype[id] != 2) return;
         this.bfx[id] = this.bfx[id] + fx;
         this.bfy[id] = this.bfy[id] + fy;
         this.wake(id);
     }
 
-    void applyTorqueTo(int id, float t) {
+    fn applyTorqueTo(int id, float t)  {
         if (!this.aliveAt(id) || this.btype[id] != 2) return;
         this.btorque[id] = this.btorque[id] + t;
         this.wake(id);
     }
 
-    void applyImpulseTo(int id, float ix, float iy) {
+    fn applyImpulseTo(int id, float ix, float iy)  {
         if (!this.aliveAt(id) || this.binvmass[id] == 0.0f) return;
         this.bvx[id] = this.bvx[id] + ix * this.binvmass[id];
         this.bvy[id] = this.bvy[id] + iy * this.binvmass[id];
         this.wake(id);
     }
 
-    void wake(int id) {
+    fn wake(int id)  {
         if (!this.aliveAt(id)) return;
         this.bsleep[id] = 0;
         this.bsleepT[id] = 0.0f;
@@ -492,7 +492,7 @@ class PhysicsWorld2D {
 
     // ── joint ────────────────────────────────────────────────────
 
-    int addJoint(Joint2D j) {
+    fn addJoint(Joint2D j) : int {
         if (this.jointCount >= this.jointCap) this.growJoints();
         int i = this.jointCount;
         this.jType[i] = j.type;
@@ -514,7 +514,7 @@ class PhysicsWorld2D {
         return i;
     }
 
-    void growJoints() {
+    fn growJoints()  {
         int nc = this.jointCap * 2;
         this.jType = this.growI(this.jType, nc);
         this.jA = this.growI(this.jA, nc);
@@ -534,7 +534,7 @@ class PhysicsWorld2D {
         this.jointCap = nc;
     }
 
-    int removeJoint(int idx) {
+    fn removeJoint(int idx) : int {
         if (idx < 0 || idx >= this.jointCount) return -1;
         int last = this.jointCount - 1;
         this.jType[idx] = this.jType[last];
@@ -554,11 +554,11 @@ class PhysicsWorld2D {
         return 0;
     }
 
-    int jointCountNow() { return this.jointCount; }
+    fn jointCountNow() : int { return this.jointCount; }
 
     // ── shape helper ─────────────────────────────────────────────
 
-    void fillShape(Shape2D s, int id) {
+    fn fillShape(Shape2D s, int id)  {
         int shape = this.bshape[id];
         if (shape == 0) {
             s.setCircle(this.bpx[id], this.bpy[id], this.brad[id]);
@@ -580,7 +580,7 @@ class PhysicsWorld2D {
         }
     }
 
-    void computeAabb(int id) {
+    fn computeAabb(int id)  {
         int shape = this.bshape[id];
         float px = this.bpx[id];
         float py = this.bpy[id];
@@ -620,7 +620,7 @@ class PhysicsWorld2D {
 
     // ── step ─────────────────────────────────────────────────────
 
-    void step(float dt) {
+    fn step(float dt)  {
         if (dt <= 0.0f) return;
         if (this.subStepping != 0 && dt > 0.02f) {
             float half = dt * 0.5f;
@@ -639,7 +639,7 @@ class PhysicsWorld2D {
         this.contactsFound = this.contactCount;
     }
 
-    void integrateForces(float dt) {
+    fn integrateForces(float dt)  {
         int i = 1;
         while (i <= this.slotCount) {
             if (this.alive[i] != 0) {
@@ -663,7 +663,7 @@ class PhysicsWorld2D {
         }
     }
 
-    void buildContacts() {
+    fn buildContacts()  {
         this.contactCount = 0;
         this.compactN = 0;
         int i = 1;
@@ -708,12 +708,12 @@ class PhysicsWorld2D {
         }
     }
 
-    void wakePair(int a, int b) {
+    fn wakePair(int a, int b)  {
         if (this.bsleep[a] != 0 && this.bsleep[b] == 0 && this.btype[b] == 2) this.wake(a);
         if (this.bsleep[b] != 0 && this.bsleep[a] == 0 && this.btype[a] == 2) this.wake(b);
     }
 
-    void addContact(Contact2D c) {
+    fn addContact(Contact2D c)  {
         if (this.contactCount >= this.contactCap) this.growContacts();
         int i = this.contactCount;
         this.cA[i] = c.a;
@@ -747,7 +747,7 @@ class PhysicsWorld2D {
         this.contactCount = i + 1;
     }
 
-    void growContacts() {
+    fn growContacts()  {
         int nc = this.contactCap * 2;
         this.cA = this.growI(this.cA, nc);
         this.cB = this.growI(this.cB, nc);
@@ -764,7 +764,7 @@ class PhysicsWorld2D {
         this.contactCap = nc;
     }
 
-    void solveContacts(float dt) {
+    fn solveContacts(float dt)  {
         int it = 0;
         while (it < this.velocityIterations) {
             int i = 0;
@@ -778,7 +778,7 @@ class PhysicsWorld2D {
         s.contactsSolved = s.contactsSolved + this.contactCount;
     }
 
-    void solveOneContact(int i, float dt) {
+    fn solveOneContact(int i, float dt)  {
         int a = this.cA[i];
         int b = this.cB[i];
         float nx = this.cnx[i];
@@ -832,14 +832,14 @@ class PhysicsWorld2D {
         }
     }
 
-    void applyImpulsePair(int a, int b, float ix, float iy) {
+    fn applyImpulsePair(int a, int b, float ix, float iy)  {
         this.bvx[a] = this.bvx[a] - ix * this.binvmass[a];
         this.bvy[a] = this.bvy[a] - iy * this.binvmass[a];
         this.bvx[b] = this.bvx[b] + ix * this.binvmass[b];
         this.bvy[b] = this.bvy[b] + iy * this.binvmass[b];
     }
 
-    void integratePositions(float dt) {
+    fn integratePositions(float dt)  {
         int i = 1;
         while (i <= this.slotCount) {
             if (this.alive[i] != 0 && this.btype[i] != 0 && this.bsleep[i] == 0) {
@@ -851,7 +851,7 @@ class PhysicsWorld2D {
         }
     }
 
-    void correctPositions() {
+    fn correctPositions()  {
         int it = 0;
         while (it < this.positionIterations) {
             int i = 0;
@@ -877,7 +877,7 @@ class PhysicsWorld2D {
         }
     }
 
-    void solveJoints(float dt) {
+    fn solveJoints(float dt)  {
         int it = 0;
         while (it < this.velocityIterations) {
             int i = 0;
@@ -889,7 +889,7 @@ class PhysicsWorld2D {
         }
     }
 
-    void solveOneJoint(int i, float dt) {
+    fn solveOneJoint(int i, float dt)  {
         int a = this.jA[i];
         int b = this.jB[i];
         if (!this.aliveAt(a) || !this.aliveAt(b)) return;
@@ -966,7 +966,7 @@ class PhysicsWorld2D {
         this.jointSolved = this.jointSolved + 1;
     }
 
-    void updateSleep(float dt) {
+    fn updateSleep(float dt)  {
         int n = 0;
         int i = 1;
         while (i <= this.slotCount) {
@@ -998,7 +998,7 @@ class PhysicsWorld2D {
     // ── query ────────────────────────────────────────────────────
 
     // isi out[] dengan id body yang AABB-nya beririsan; return jumlah
-    int queryAABB(Rect r, int[] out) {
+    fn queryAABB(Rect r, int[] out) : int {
         int n = 0;
         int i = 1;
         while (i <= this.slotCount) {
@@ -1017,7 +1017,7 @@ class PhysicsWorld2D {
     }
 
     // ray vs body; out[0]=jarak, out[1]=x, out[2]=y; return id atau -1
-    int rayCast(float ox, float oy, float dx, float dy, float maxDist, float[] out) {
+    fn rayCast(float ox, float oy, float dx, float dy, float maxDist, float[] out) : int {
         float len = Math2D.sqrt(dx * dx + dy * dy);
         if (len < 0.00001f) return -1;
         float ux = dx / len;
@@ -1042,7 +1042,7 @@ class PhysicsWorld2D {
         return hitId;
     }
 
-    float rayOne(int id, float ox, float oy, float ux, float uy, float maxT) {
+    fn rayOne(int id, float ox, float oy, float ux, float uy, float maxT) : float {
         int shape = this.bshape[id];
         if (shape == 0) {
             float cx = this.bpx[id];
@@ -1099,19 +1099,19 @@ class PhysicsWorld2D {
 
     // ── statistik ────────────────────────────────────────────────
 
-    int getContactCount() { return this.contactCount; }
-    int getPairsTested() { return this.pairsTested; }
-    int getContactsFound() { return this.contactsFound; }
-    int getSteps() { return this.steps; }
-    int getSleepingCount() { return this.sleepingCount; }
-    int getJointSolved() { return this.jointSolved; }
-    int getBroadPairCount() {
+    fn getContactCount() : int { return this.contactCount; }
+    fn getPairsTested() : int { return this.pairsTested; }
+    fn getContactsFound() : int { return this.contactsFound; }
+    fn getSteps() : int { return this.steps; }
+    fn getSleepingCount() : int { return this.sleepingCount; }
+    fn getJointSolved() : int { return this.jointSolved; }
+    fn getBroadPairCount() : int {
         BroadPhase bp = this.broad;
         return bp.getPairCount();
     }
-    float contactNormalX(int i) { return this.cnx[i]; }
-    float contactNormalY(int i) { return this.cny[i]; }
-    float contactPenetration(int i) { return this.cpen[i]; }
-    int contactBodyA(int i) { return this.cA[i]; }
-    int contactBodyB(int i) { return this.cB[i]; }
+    fn contactNormalX(int i) : float { return this.cnx[i]; }
+    fn contactNormalY(int i) : float { return this.cny[i]; }
+    fn contactPenetration(int i) : float { return this.cpen[i]; }
+    fn contactBodyA(int i) : int { return this.cA[i]; }
+    fn contactBodyB(int i) : int { return this.cB[i]; }
 }

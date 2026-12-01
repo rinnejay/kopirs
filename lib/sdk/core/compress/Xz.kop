@@ -15,31 +15,31 @@
 //
 // Batas: filter kompresor selain LZMA2 (0x21) belum didukung.
 
-import Checksum;
-import Filter;
-import Hash;
-import Lzma;
-import Lzma2;
+use Checksum;
+use Filter;
+use Hash;
+use Lzma;
+use Lzma2;
 
 class Xz {
 
-    static boolean isXz(int[] data) {
+    fn isXz(int[] data) : boolean {
         return isXzAt(data, 0);
     }
 
-    static boolean isXzAt(int[] data, int p) {
+    fn isXzAt(int[] data, int p) : boolean {
         if (p + 12 > data.length) return false;
         return (data[p] & 255) == 0xFD && (data[p + 1] & 255) == 0x37
             && (data[p + 2] & 255) == 0x7A && (data[p + 3] & 255) == 0x58
             && (data[p + 4] & 255) == 0x5A && (data[p + 5] & 255) == 0x00;
     }
 
-    static int get32le(int[] a, int p) {
+    fn get32le(int[] a, int p) : int {
         return (a[p] & 255) | ((a[p + 1] & 255) << 8)
              | ((a[p + 2] & 255) << 16) | ((a[p + 3] & 255) << 24);
     }
 
-    static long get64le(int[] a, int p) {
+    fn get64le(int[] a, int p) : long {
         long v = 0L;
         for (int i = 7; i >= 0; i--) v = (v << 8) | (long) (a[p + i] & 255);
         return v;
@@ -52,7 +52,7 @@ class Xz {
         return r;
     }
 
-    static int checkLen(int type) {
+    fn checkLen(int type) : int {
         if (type == 0) return 0;
         if (type == 1) return 4;
         if (type == 4) return 8;
@@ -61,7 +61,7 @@ class Xz {
     }
 
     /* verifikasi check; return 0 cocok, -3 tidak, -1 tipe tak didukung */
-    static int verifyCheck(int type, int[] a, int off, int[] data) {
+    fn verifyCheck(int type, int[] a, int off, int[] data) : int {
         if (type == 0) return 0;
         if (type == 1) {
             int want = get32le(a, off);
@@ -85,16 +85,16 @@ class Xz {
 
     /* ══ encoder .xz (satu block, filter LZMA2) ════════════════════ */
 
-    static void put(int[] out, int[] p, int v) {
+    fn put(int[] out, int[] p, int v)  {
         out[p[0]] = v & 255;
         p[0] = p[0] + 1;
     }
 
-    static void put32le(int[] out, int[] p, int v) {
+    fn put32le(int[] out, int[] p, int v)  {
         for (int i = 0; i < 4; i++) Xz.put(out, p, (v >>> (8 * i)) & 255);
     }
 
-    static void putVli(int[] out, int[] p, long v) {
+    fn putVli(int[] out, int[] p, long v)  {
         int[] e = Checksum.vliEncode(v);
         for (int i = 0; i < e.length; i++) Xz.put(out, p, e[i]);
     }
@@ -104,7 +104,7 @@ class Xz {
     }
 
     /* Nilai properti filter LZMA2 untuk ukuran kamus (XZ spec). */
-    static int dictProp(int dict) {
+    fn dictProp(int dict) : int {
         int p = 0;
         while (dict > ((2 | (p & 1)) << (p / 2 + 11))) p = p + 1;
         return p;

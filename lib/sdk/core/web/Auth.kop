@@ -3,23 +3,23 @@
 //   String v = HttpServer.headerValue(req, "Authorization");
 //   if (Auth.checkBasic(v, "budi", "rahasia")) { ... }
 
-import Str;
-import Cipher;
+use Str;
+use Cipher;
 
 class Auth {
 
-    static int spaceAt(String v) {
+    fn spaceAt(String v) : int {
         for (int i = 0; i < v.length; i++) if (v[i] == 32) return i;
         return -1;
     }
 
-    static String scheme(String v) {
+    fn scheme(String v) : String {
         int s = spaceAt(v);
         if (s < 0) return v;
         return Str.sub(v, 0, s);
     }
 
-    static String token(String v) {
+    fn token(String v) : String {
         int s = spaceAt(v);
         if (s < 0) return "";
         int b = s;
@@ -27,7 +27,7 @@ class Auth {
         return Str.sub(v, b, v.length - b);
     }
 
-    static boolean same(String a, String b) {
+    fn same(String a, String b) : boolean {
         if (a.length != b.length) return false;
         int d = 0;
         for (int i = 0; i < a.length; i++) d = d | (a[i] ^ b[i]);
@@ -35,12 +35,12 @@ class Auth {
     }
 
     /* hasil "user:pass" dari Basic, kosong bila bukan Basic */
-    static String basicRaw(String v) {
+    fn basicRaw(String v) : String {
         if (!Str.equalsIgnoreCase(scheme(v), "Basic")) return "";
         return Cipher.b64dec(token(v));
     }
 
-    static boolean checkBasic(String v, String user, String pass) {
+    fn checkBasic(String v, String user, String pass) : boolean {
         String raw = basicRaw(v);
         if (raw.length == 0) return false;
         int c = -1;
@@ -50,13 +50,13 @@ class Auth {
             && same(Str.sub(raw, c + 1, raw.length - c - 1), pass);
     }
 
-    static String bearer(String v) {
+    fn bearer(String v) : String {
         if (!Str.equalsIgnoreCase(scheme(v), "Bearer")) return "";
         return token(v);
     }
 
     /* baris header tantangan untuk 401 */
-    static String challenge(String realm) {
+    fn challenge(String realm) : String {
         return "WWW-Authenticate: Basic realm=\"" + realm + "\"\r\n";
     }
 }

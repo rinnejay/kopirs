@@ -9,7 +9,7 @@
 
 class Base85 {
 
-    static String enc(int[] data) {
+    fn enc(int[] data) : String {
         int n = data.length;
         int[] out = new int[n / 4 * 5 + 5];
         int o = 0;

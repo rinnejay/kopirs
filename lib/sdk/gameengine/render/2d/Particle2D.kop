@@ -4,7 +4,7 @@
 // LCG deterministik supaya hasil sama di VM/a64 (penting untuk test).
 // Partikel mati saat life <= 0; slot dipakai ulang (swap-remove).
 
-import SpriteBatch;
+use SpriteBatch;
 
 class Particle2D {
     int capacity;
@@ -52,12 +52,12 @@ class Particle2D {
         this.killed = 0;
     }
 
-    void setGravity(float gx, float gy) { this.gravityX = gx; this.gravityY = gy; }
-    void setSizeCurve(float s0, float s1) { this.startSize = s0; this.endSize = s1; }
-    void setColorCurve(int c0, int c1) { this.startColor = c0; this.endColor = c1; }
-    void setSeed(int s) { this.seed = s; }
+    fn setGravity(float gx, float gy)  { this.gravityX = gx; this.gravityY = gy; }
+    fn setSizeCurve(float s0, float s1)  { this.startSize = s0; this.endSize = s1; }
+    fn setColorCurve(int c0, int c1)  { this.startColor = c0; this.endColor = c1; }
+    fn setSeed(int s)  { this.seed = s; }
 
-    int nextRand() {
+    fn nextRand() : int {
         this.seed = this.seed * 1103515245 + 12345;
         int v = this.seed;
         if (v < 0) v = 0 - v;
@@ -65,7 +65,7 @@ class Particle2D {
     }
 
     // emisi radial: count partikel, kecepatan dasar speed, sudut 0..2pi
-    int emit(float x, float y, int n, float speed, float lifeSec) {
+    fn emit(float x, float y, int n, float speed, float lifeSec) : int {
         int made = 0;
         int i = 0;
         while (i < n) {
@@ -91,8 +91,8 @@ class Particle2D {
     }
 
     // emisi terarah: sudut + sebaran
-    int emitDirectional(float x, float y, int n, float speed, float lifeSec,
-                        float angle, float spread) {
+    fn emitDirectional(float x, float y, int n, float speed, float lifeSec,
+                        float angle, float spread) : int {
         int made = 0;
         int i = 0;
         while (i < n) {
@@ -118,7 +118,7 @@ class Particle2D {
         return made;
     }
 
-    void update(float dt) {
+    fn update(float dt)  {
         int i = 0;
         while (i < this.count) {
             this.vx[i] = this.vx[i] + this.gravityX * dt;
@@ -137,7 +137,7 @@ class Particle2D {
         }
     }
 
-    void kill(int i) {
+    fn kill(int i)  {
         int last = this.count - 1;
         if (i != last) {
             this.px[i] = this.px[last];
@@ -153,7 +153,7 @@ class Particle2D {
         this.killed = this.killed + 1;
     }
 
-    int render(SpriteBatch b) {
+    fn render(SpriteBatch b) : int {
         int i = 0;
         while (i < this.count) {
             float s = this.size[i];
@@ -163,7 +163,7 @@ class Particle2D {
         return this.count;
     }
 
-    int lerpColor(int a, int b, float t) {
+    fn lerpColor(int a, int b, float t) : int {
         int ar = (a >> 24) & 255; int ag = (a >> 16) & 255;
         int ab = (a >> 8) & 255; int aa = a & 255;
         int br = (b >> 24) & 255; int bg = (b >> 16) & 255;
@@ -176,22 +176,22 @@ class Particle2D {
     }
 
     // sin/cos deret Taylor (cukup untuk partikel; tanpa libm)
-    float sinf(float x) {
+    fn sinf(float x) : float {
         while (x > 3.14159265f) x = x - 6.2831853f;
         while (x < -3.14159265f) x = x + 6.2831853f;
         float x2 = x * x;
         return x * (1.0f - x2 / 6.0f + x2 * x2 / 120.0f - x2 * x2 * x2 / 5040.0f);
     }
 
-    float cosf(float x) {
+    fn cosf(float x) : float {
         return this.sinf(x + 1.57079633f);
     }
 
-    int activeCount() { return this.count; }
-    int getEmitted() { return this.emitted; }
-    int getKilled() { return this.killed; }
-    float particleX(int i) { return this.px[i]; }
-    float particleY(int i) { return this.py[i]; }
-    float particleLife(int i) { return this.life[i]; }
-    float particleSize(int i) { return this.size[i]; }
+    fn activeCount() : int { return this.count; }
+    fn getEmitted() : int { return this.emitted; }
+    fn getKilled() : int { return this.killed; }
+    fn particleX(int i) : float { return this.px[i]; }
+    fn particleY(int i) : float { return this.py[i]; }
+    fn particleLife(int i) : float { return this.life[i]; }
+    fn particleSize(int i) : float { return this.size[i]; }
 }

@@ -3,7 +3,7 @@
 // Lingkaran atau poligon konveks dalam koordinat dunia. Kotak/kapsul
 // dikonversi ke poligon agar SAT cukup satu implementasi.
 
-import Math2D;
+use Math2D;
 
 class Shape2D {
     int kind;           // 0 = lingkaran, 1 = poligon
@@ -24,7 +24,7 @@ class Shape2D {
         this.n = 0;
     }
 
-    void setCircle(float cx, float cy, float r) {
+    fn setCircle(float cx, float cy, float r)  {
         this.kind = 0;
         this.x = cx;
         this.y = cy;
@@ -33,7 +33,7 @@ class Shape2D {
     }
 
     // vx/vy lokal, angle rotasi body
-    void setPoly(float cx, float cy, float angle, float[] vx, float[] vy, int count) {
+    fn setPoly(float cx, float cy, float angle, float[] vx, float[] vy, int count)  {
         this.kind = 1;
         this.x = cx;
         this.y = cy;
@@ -49,7 +49,7 @@ class Shape2D {
         }
     }
 
-    void setBox(float cx, float cy, float angle, float hw, float hh) {
+    fn setBox(float cx, float cy, float angle, float hw, float hh)  {
         float[] vx = new float[4];
         float[] vy = new float[4];
         vx[0] = 0.0f - hw; vy[0] = 0.0f - hh;

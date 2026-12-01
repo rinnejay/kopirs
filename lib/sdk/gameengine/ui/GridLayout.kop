@@ -1,7 +1,7 @@
 // ui/GridLayout.kop — layout kisi (Fase 8).
 
-import Widget;
-import Layout;
+use Widget;
+use Layout;
 
 class GridLayout {
     int columns;
@@ -14,14 +14,14 @@ class GridLayout {
         this.rowHeight = -1.0f;
     }
 
-    void applyTo(Widget c) {
+    fn applyTo(Widget c)  {
         c.layoutKind = 1;
         c.gridColumns = this.columns;
         c.gap = this.gap;
         GridLayout.arrange(c);
     }
 
-    static void arrange(Widget c) {
+    fn arrange(Widget c)  {
         if (c.childCount == 0) return;
         int cols = c.gridColumns;
         if (cols < 1) cols = 1;

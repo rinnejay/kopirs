@@ -1,23 +1,23 @@
 // ui/Layout.kop — dispatch layout + rekursi (Fase 8).
 
-import Widget;
-import FlexLayout;
-import GridLayout;
-import AbsoluteLayout;
+use Widget;
+use FlexLayout;
+use GridLayout;
+use AbsoluteLayout;
 
 class Layout {
-    static int FLEX() { return 0; }
-    static int GRID() { return 1; }
-    static int ABSOLUTE() { return 2; }
+    fn FLEX() : int { return 0; }
+    fn GRID() : int { return 1; }
+    fn ABSOLUTE() : int { return 2; }
 
-    static float clampf(float v, float lo, float hi) {
+    fn clampf(float v, float lo, float hi) : float {
         if (v < lo) return lo;
         if (v > hi) return hi;
         return v;
     }
 
     // layout satu node lalu seluruh keturunannya
-    static void arrange(Widget w) {
+    fn arrange(Widget w)  {
         int mode = w.layoutKind;
         if (mode == 1) {
             GridLayout.arrange(w);
@@ -33,12 +33,12 @@ class Layout {
         }
     }
 
-    static void apply(Widget root) {
+    fn apply(Widget root)  {
         Layout.arrange(root);
     }
 
     // lebar/tinggi maksimum konten anak (untuk measure container)
-    static float maxChildW(Widget w) {
+    fn maxChildW(Widget w) : float {
         float m = 0.0f;
         Widget c = w.firstChild;
         while (c != w) {
@@ -49,7 +49,7 @@ class Layout {
         return m;
     }
 
-    static float maxChildH(Widget w) {
+    fn maxChildH(Widget w) : float {
         float m = 0.0f;
         Widget c = w.firstChild;
         while (c != w) {

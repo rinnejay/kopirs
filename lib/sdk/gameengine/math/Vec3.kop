@@ -1,5 +1,5 @@
-import F;
-import Vec2;
+use F;
+use Vec2;
 // Vec3.kop — 3D Vector (float) untuk Kopi Game Engine.
 
 class Vec3 {
@@ -82,11 +82,11 @@ class Vec3 {
 
     // ── properties ─────────────────────────────────────────────────
 
-    float length() {
+    fn length() : float {
         return F.sqrt(this.x * this.x + this.y * this.y + this.z * this.z);
     }
 
-    float lengthSq() {
+    fn lengthSq() : float {
         return this.x * this.x + this.y * this.y + this.z * this.z;
     }
 
@@ -98,7 +98,7 @@ class Vec3 {
 
     Vec3 normalized() { return this.normalize(); }
 
-    float dot(Vec3 b) {
+    fn dot(Vec3 b) : float {
         return this.x * b.x + this.y * b.y + this.z * b.z;
     }
 
@@ -110,17 +110,17 @@ class Vec3 {
         return v;
     }
 
-    float distance(Vec3 b) {
+    fn distance(Vec3 b) : float {
         Vec3 d = this.sub(b);
         return d.length();
     }
 
-    float distanceSq(Vec3 b) {
+    fn distanceSq(Vec3 b) : float {
         Vec3 d = this.sub(b);
         return d.lengthSq();
     }
 
-    float angle(Vec3 b) {
+    fn angle(Vec3 b) : float {
         float la = this.length();
         float lb = b.length();
         if (la < 1e-7f || lb < 1e-7f) return 0.0f;
@@ -160,19 +160,19 @@ class Vec3 {
         return v;
     }
 
-    float dotSelf() { return this.dot(this); }
+    fn dotSelf() : float { return this.dot(this); }
 
     // ── comparison ─────────────────────────────────────────────────
 
-    boolean equals(Vec3 b) {
+    fn equals(Vec3 b) : boolean {
         return F.abs(this.x - b.x) < 1e-7f &&
                F.abs(this.y - b.y) < 1e-7f &&
                F.abs(this.z - b.z) < 1e-7f;
     }
 
-    boolean notEquals(Vec3 b) { return !this.equals(b); }
-    boolean isZero() { return this.x == 0.0f && this.y == 0.0f && this.z == 0.0f; }
-    boolean isNaN()  { return F.isNaN(this.x) || F.isNaN(this.y) || F.isNaN(this.z); }
+    fn notEquals(Vec3 b) : boolean { return !this.equals(b); }
+    fn isZero() : boolean { return this.x == 0.0f && this.y == 0.0f && this.z == 0.0f; }
+    fn isNaN()  : boolean { return F.isNaN(this.x) || F.isNaN(this.y) || F.isNaN(this.z); }
 
     // ── projection / reflection ───────────────────────────────────
 

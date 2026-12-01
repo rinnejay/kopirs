@@ -1,9 +1,9 @@
 // ui/AbsoluteLayout.kop — posisi bebas x/y (Fase 8).
 
-import Widget;
+use Widget;
 
 class AbsoluteLayout {
-    static void arrange(Widget c) {
+    fn arrange(Widget c)  {
         Widget ch = c.firstChild;
         while (ch != c) {
             if (ch.visible) {
@@ -20,7 +20,7 @@ class AbsoluteLayout {
         }
     }
 
-    static void applyTo(Widget c) {
+    fn applyTo(Widget c)  {
         c.layoutKind = 2;
         AbsoluteLayout.arrange(c);
     }

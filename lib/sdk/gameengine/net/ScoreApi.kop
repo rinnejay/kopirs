@@ -11,10 +11,10 @@
 // Semua metode aman offline: galat → array [0] = kode negatif
 // (kode TCP), atau String kosong. Tidak melempar pengecualian.
 
-import Str;
-import Tcp;
-import Resolv;
-import Http;
+use Str;
+use Tcp;
+use Resolv;
+use Http;
 
 class ScoreApi {
     int lastStatus;    // kode HTTP respons terakhir (0 = belum / gagal)
@@ -24,7 +24,7 @@ class ScoreApi {
     }
 
     // DNS → alamat IPv4 int (0xRRGGBB ala network order hasil Resolv)
-    int resolve(String host) {
+    fn resolve(String host) : int {
         int[] hasil = new int[4];
         int n = Resolv.lookup(host, 3000, hasil, 4);
         if (n <= 0) return 0 - 1;
@@ -76,7 +76,7 @@ class ScoreApi {
     }
 
     // int[] byte → String ASCII
-    String toString8(int[] b) {
+    fn toString8(int[] b) : String {
         String out = "";
         int i = 0;
         while (i < b.length) {
@@ -88,7 +88,7 @@ class ScoreApi {
 
     // baca angka "s" pertama dari JSON mini {"s":123} / list [{"s":..},.]
     // (parser JSON lengkap ada di data/Json — ini pintasan leaderboard)
-    int firstScore(int[] body) {
+    fn firstScore(int[] body) : int {
         String s = this.toString8(body);
         int p = Str.indexOf(s, "\"s\"", 0);
         if (p < 0) return 0;

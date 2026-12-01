@@ -68,6 +68,64 @@ Gaya lama (`class`, `static int`, `public static void main`, `import "file.kop"`
 | `.kapp` | paket GUI | dijalankan | `kopi run file.kapp` (hanya via `.kop --gui` atau `-o x.kapp`) |
 
 `.kit` bukan sumber eksekusi: hanya boleh berisi `trait` / `enum` (abstract API).
+Konten lain (`class`, `struct`, `impl`) ditolak saat kompilasi `.kit` langsung.
+`.kit` **tidak** otomatis menjadi `.kapp` — `.kapp` hanya dihasilkan dari `.kop`
+dengan `--gui` atau `-o file.kapp`. Contoh `.kit`:
+
+```kotlin
+// Math.kit — header/abstract API
+trait Numeric {
+    static int abs(int x);
+    static int min(int a, int b);
+}
+enum Status {
+    OK = 0, ERR = 1
+}
+```
+
+Dipakai di `.kop`:
+
+```kotlin
+use Math;           // mencari Math.kit terlebih dahulu, baru Math.kop
+class Main {
+    fn main() {
+        Console.println("siap");
+    }
+}
+```
+
+## Class extends Trait
+
+Kelas dapat meng-implementasikan trait:
+
+```kotlin
+trait Greet {
+    fn sayHi() : void;
+}
+
+class Person : Greet {
+    fn sayHi() : void {
+        Console.println("Hello");
+    }
+}
+```
+
+Lambda dapat digunakan sebagai implementasi trait (memerlukan `new` yang sedang dalam tahap pengembangan):
+
+```kotlin
+scope((int x, int y) => Console.println(x + y));
+```
+
+## Ekstensi file dan output
+
+| Ekstensi | Artisan | Output | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `.kop` | sumber global (enum, class, trait, struct, impl) | `.kbc` | headless console (VM portabel) |
+| `.kit` | **file header/abstract**: hanya `trait` dan `enum` | — | dimuat lewat `use Nama`; tidak dijalankan sendirian |
+| `.kbc` | bytecode VM | dijalankan | `kopi run file.kbc` |
+| `.kapp` | paket GUI | dijalankan | `kopi run file.kapp` (hanya via `.kop --gui` atau `-o x.kapp`) |
+
+`.kit` bukan sumber eksekusi: hanya boleh berisi `trait` / `enum` (abstract API).
 Konten lain (`class`, `struct`, `impl`) ditolak saat kompilasi `.ikon` langsung.
 `.kit` **tidak** otomatis menjadi `.kapp` — `.kapp` hanya dihasilkan dari `.kop`
 dengan `--gui` atau `-o file.kapp`. Contoh `.kit`:

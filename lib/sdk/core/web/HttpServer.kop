@@ -15,9 +15,9 @@
 //     Net.memReset(mark);
 //   }
 
-import Bytes;
-import Str;
-import Multipart;
+use Bytes;
+use Str;
+use Multipart;
 
 class HttpServer {
 
@@ -65,14 +65,14 @@ class HttpServer {
         return Bytes.slice(req, 0, e);
     }
 
-    static String method(int[] req) {
+    fn method(int[] req) : String {
         int[] l = requestLine(req);
         int sp = Bytes.indexOf(l, SP(), 0);
         if (sp < 0) return Net.mkstr(l);
         return Net.mkstr(Bytes.slice(l, 0, sp));
     }
 
-    static String target(int[] req) {
+    fn target(int[] req) : String {
         int[] l = requestLine(req);
         int sp = Bytes.indexOf(l, SP(), 0);
         if (sp < 0) return "";
@@ -81,15 +81,15 @@ class HttpServer {
         return Net.mkstr(Bytes.slice(l, sp + 1, sp2 - sp - 1));
     }
 
-    static String path(int[] req) { return pathOnly(target(req)); }
+    fn path(int[] req) : String { return pathOnly(target(req)); }
 
-    static String pathOnly(String target) {
+    fn pathOnly(String target) : String {
         int q = findChar(target, 63, 0, target.length);   /* '?' */
         if (q < 0) return target;
         return Str.sub(target, 0, q);
     }
 
-    static String version(int[] req) {
+    fn version(int[] req) : String {
         int[] l = requestLine(req);
         int sp = Bytes.indexOf(l, SP(), 0);
         if (sp < 0) return "";
@@ -99,7 +99,7 @@ class HttpServer {
     }
 
     /* cari byte pada String dalam rentang [from,to) */
-    static int findChar(String s, int b, int from, int to) {
+    fn findChar(String s, int b, int from, int to) : int {
         int i = from;
         while (i < to && i < s.length) {
             if (s[i] == b) return i;
@@ -108,7 +108,7 @@ class HttpServer {
         return -1;
     }
 
-    static String headerValue(int[] req, String name) {
+    fn headerValue(int[] req, String name) : String {
         int he = Bytes.indexOf(req, CRLF2(), 0);
         if (he < 0) he = req.length;
         int p = Bytes.indexOf(req, CRLF(), 0);
@@ -127,13 +127,13 @@ class HttpServer {
         return "";
     }
 
-    static int lowerc(int c) {
+    fn lowerc(int c) : int {
         if (c >= 65 && c <= 90) return c + 32;
         return c;
     }
 
     /* true bila baris diawali `name` lalu ':' (case-insensitive) */
-    static boolean nameAt(String line, int ls, int le, String name) {
+    fn nameAt(String line, int ls, int le, String name) : boolean {
         if (ls + name.length >= le) return false;
         if (line[ls + name.length] != 58) return false;
         for (int i = 0; i < name.length; i++)
@@ -141,7 +141,7 @@ class HttpServer {
         return true;
     }
 
-    static int contentLength(int[] req) {
+    fn contentLength(int[] req) : int {
         String v = headerValue(req, "Content-Length");
         if (v.length == 0) return 0;
         return Str.toInt(v);
@@ -159,14 +159,14 @@ class HttpServer {
         return Bytes.slice(req, start, cl);
     }
 
-    static int hexv(int c) {
+    fn hexv(int c) : int {
         if (c >= 48 && c <= 57) return c - 48;
         if (c >= 65 && c <= 70) return c - 55;
         if (c >= 97 && c <= 102) return c - 87;
         return -1;
     }
 
-    static String urlDecode(String s) {
+    fn urlDecode(String s) : String {
         int[] out = new int[s.length];
         int k = 0;
         int i = 0;
@@ -192,7 +192,7 @@ class HttpServer {
         return Net.mkstr(Bytes.slice(out, 0, k));
     }
 
-    static String queryValue(int[] req, String key) {
+    fn queryValue(int[] req, String key) : String {
         String t = target(req);
         int q = findChar(t, 63, 0, t.length);
         if (q < 0) return "";
@@ -214,7 +214,7 @@ class HttpServer {
         return "";
     }
 
-    static String statusText(int code) {
+    fn statusText(int code) : String {
         if (code == 200) return "OK";
         if (code == 202) return "Accepted";
         if (code == 206) return "Partial Content";
@@ -274,7 +274,7 @@ class HttpServer {
         return r;
     }
 
-    static boolean methodIs(int[] req, String m) {
+    fn methodIs(int[] req, String m) : boolean {
         return method(req) == m;
     }
 
@@ -300,7 +300,7 @@ class HttpServer {
 
     /* ── keep-alive, cookie, body chunked (v1.9.2) ─────────────── */
 
-    static boolean keepAlive(int[] req) {
+    fn keepAlive(int[] req) : boolean {
         String v = headerValue(req, "Connection");
         String ver = version(req);
         if (Str.contains(ver, "1.1")) return !Str.equalsIgnoreCase(v, "close");
@@ -308,7 +308,7 @@ class HttpServer {
     }
 
     /* nilai cookie dari header "Cookie: a=1; b=2" */
-    static String cookie(int[] req, String name) {
+    fn cookie(int[] req, String name) : String {
         String h = headerValue(req, "Cookie");
         int i = 0;
         while (i < h.length) {
@@ -327,14 +327,14 @@ class HttpServer {
     }
 
     /* baris Set-Cookie; maxAge < 0 → tanpa Max-Age */
-    static String setCookie(String name, String value, String path, int maxAge) {
+    fn setCookie(String name, String value, String path, int maxAge) : String {
         String s = "Set-Cookie: " + name + "=" + value + "; Path=" + path;
         if (maxAge >= 0) s = s + "; Max-Age=" + Str.fromInt(maxAge);
         return s + "\r\n";
     }
 
     /* decode body chunked (permintaan upload) */
-    static int hexv2(int c) {
+    fn hexv2(int c) : int {
         if (c >= 48 && c <= 57) return c - 48;
         if (c >= 65 && c <= 70) return c - 55;
         if (c >= 97 && c <= 102) return c - 87;
@@ -389,14 +389,14 @@ class HttpServer {
         return readRequest(fd, max);
     }
 
-    static boolean bodyOver(int[] req, int limit) {
+    fn bodyOver(int[] req, int limit) : boolean {
         return contentLength(req) > limit;
     }
 
     static int[] tooLarge() { return text(413, "payload too large\n"); }
 
     /* boundary dari header Content-Type multipart */
-    static String boundaryOf(int[] req) {
+    fn boundaryOf(int[] req) : String {
         String ct = headerValue(req, "Content-Type");
         int p = Str.indexOf(ct, "boundary=", 0);
         if (p < 0) return "";
@@ -411,19 +411,19 @@ class HttpServer {
         return b;
     }
 
-    static int multipartCount(int[] req) {
+    fn multipartCount(int[] req) : int {
         String b = boundaryOf(req);
         if (b.length == 0) return 0;
         return Multipart.count(bodyAny(req), b);
     }
 
-    static String multipartName(int[] req, int idx) {
+    fn multipartName(int[] req, int idx) : String {
         String b = boundaryOf(req);
         if (b.length == 0) return "";
         return Multipart.nameAt(bodyAny(req), b, idx);
     }
 
-    static String multipartFilename(int[] req, int idx) {
+    fn multipartFilename(int[] req, int idx) : String {
         String b = boundaryOf(req);
         if (b.length == 0) return "";
         return Multipart.filenameAt(bodyAny(req), b, idx);
@@ -435,7 +435,7 @@ class HttpServer {
         return Multipart.dataAt(bodyAny(req), b, idx);
     }
 
-    static String multipartValue(int[] req, String name) {
+    fn multipartValue(int[] req, String name) : String {
         String b = boundaryOf(req);
         if (b.length == 0) return "";
         return Multipart.value(bodyAny(req), b, name);
@@ -496,7 +496,7 @@ class HttpServer {
         return out;
     }
 
-    static int send(int fd, int[] resp) {
+    fn send(int fd, int[] resp) : int {
         return Net.sendb(fd, resp);
     }
 }

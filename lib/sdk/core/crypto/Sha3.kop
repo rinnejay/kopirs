@@ -12,7 +12,7 @@
 
 class Sha3 {
 
-    private static long rotl(long x, int n) {
+    fn rotl(long x, int n) : long {
         if (n == 0) return x;
         return (x << n) | (x >>> (64 - n));
     }
@@ -76,7 +76,7 @@ class Sha3 {
         return r;
     }
 
-    private static void keccakF(long[] s) {
+    fn keccakF(long[] s)  {
         long[] c = new long[5];
         long[] b = new long[25];
         long[] rcv = rc();

@@ -1,7 +1,7 @@
 // audio/Sound.kop — instance suara pendek (Fase 10).
 
-import AudioClip;
-import AudioListener;
+use AudioClip;
+use AudioListener;
 
 class Sound {
     String name;
@@ -46,51 +46,51 @@ class Sound {
         return s;
     }
 
-    void setSource(int id) {
+    fn setSource(int id)  {
         this.sourceId = id;
         this.playing = id > 0 ? 1 : 0;
     }
 
-    void setVolume(float v) {
+    fn setVolume(float v)  {
         if (v < 0.0f) v = 0.0f;
         this.volume = v;
     }
 
-    void setPitch(float p) {
+    fn setPitch(float p)  {
         if (p <= 0.0f) p = 0.01f;
         this.pitch = p;
     }
 
-    void setPosition(float px, float py, float pz) {
+    fn setPosition(float px, float py, float pz)  {
         this.x = px;
         this.y = py;
         this.z = pz;
     }
 
-    void setRange(float mn, float mx) {
+    fn setRange(float mn, float mx)  {
         this.minDist = mn;
         this.maxDist = mx;
     }
 
-    void setLoop(boolean on) { this.loop = on; }
-    void setGroup(int g) { this.group = g; }
-    boolean isPlaying() { return this.playing != 0 && this.paused == 0; }
-    void stop() { this.playing = 0; this.paused = 0; }
-    void pause() { if (this.playing != 0) this.paused = 1; }
-    void resume() { if (this.playing != 0) this.paused = 0; }
+    fn setLoop(boolean on)  { this.loop = on; }
+    fn setGroup(int g)  { this.group = g; }
+    fn isPlaying() : boolean { return this.playing != 0 && this.paused == 0; }
+    fn stop()  { this.playing = 0; this.paused = 0; }
+    fn pause()  { if (this.playing != 0) this.paused = 1; }
+    fn resume()  { if (this.playing != 0) this.paused = 0; }
 
-    float duration() {
+    fn duration() : float {
         if (this.hasClip == 0) return 0.0f;
         AudioClip c = this.clip;
         return c.duration();
     }
 
-    float gainAt(AudioListener l) {
+    fn gainAt(AudioListener l) : float {
         AudioListener li = l;
         return li.gainAt(this.x, this.y, this.z, this.minDist, this.maxDist);
     }
 
-    float effectiveVolume(AudioListener l) {
+    fn effectiveVolume(AudioListener l) : float {
         return this.volume * this.gainAt(l);
     }
 }

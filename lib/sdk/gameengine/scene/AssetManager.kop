@@ -4,9 +4,9 @@
 // registry loader berupa linked list LoaderEntry, dan job async berupa
 // linked list AssetJob. Aset teks dibaca lewat File.readText.
 
-import AssetRef;
-import File;
-import Str;
+use AssetRef;
+use File;
+use Str;
 
 class LoaderEntry {
     String ext;
@@ -57,12 +57,12 @@ class AssetJob {
 }
 
 class AssetManager {
-    static int UNKNOWN() { return 0; }
-    static int TEXT() { return 1; }
-    static int BINARY() { return 2; }
-    static int IMAGE() { return 3; }
-    static int AUDIO() { return 4; }
-    static int SCENE() { return 5; }
+    fn UNKNOWN() : int { return 0; }
+    fn TEXT() : int { return 1; }
+    fn BINARY() : int { return 2; }
+    fn IMAGE() : int { return 3; }
+    fn AUDIO() : int { return 4; }
+    fn SCENE() : int { return 5; }
 
     AssetRef head;
     LoaderEntry lhead;
@@ -99,7 +99,7 @@ class AssetManager {
 
     // ── loader registry ─────────────────────────────────────────
 
-    String extOf(String path) {
+    fn extOf(String path) : String {
         int n = path.length;
         int dot = -1;
         int i = n - 1;
@@ -118,7 +118,7 @@ class AssetManager {
         return Str.lower(Str.sub(path, dot + 1, n - dot - 1));
     }
 
-    void registerLoader(String ext, int kind) {
+    fn registerLoader(String ext, int kind)  {
         String e = Str.lower(ext);
         LoaderEntry l = this.lhead.next;
         while (l != this.lhead) {
@@ -135,7 +135,7 @@ class AssetManager {
         nl.next = this.lhead;
     }
 
-    int kindFor(String path) {
+    fn kindFor(String path) : int {
         String e = this.extOf(path);
         LoaderEntry l = this.lhead.next;
         while (l != this.lhead) {
@@ -145,7 +145,7 @@ class AssetManager {
         return 0;
     }
 
-    int loaderCount() {
+    fn loaderCount() : int {
         int n = 0;
         LoaderEntry l = this.lhead.next;
         while (l != this.lhead) {
@@ -166,14 +166,14 @@ class AssetManager {
         return this.head;
     }
 
-    void appendRef(AssetRef r) {
+    fn appendRef(AssetRef r)  {
         AssetRef last = this.head;
         while (last.next != this.head) last = last.next;
         last.next = r;
         r.next = this.head;
     }
 
-    void unlinkRef(AssetRef target) {
+    fn unlinkRef(AssetRef target)  {
         AssetRef prev = this.head;
         AssetRef cur = this.head.next;
         while (cur != this.head) {
@@ -188,7 +188,7 @@ class AssetManager {
     }
 
     // load = acquire (refCount++)
-    int load(String path) {
+    fn load(String path) : int {
         AssetRef a = this.findRef(path);
         if (a != this.head) {
             a.acquire();
@@ -211,21 +211,21 @@ class AssetManager {
     }
 
     // aset tanpa menambah ref (dipakai untuk cek)
-    int acquire(String path) { return this.load(path); }
+    fn acquire(String path) : int { return this.load(path); }
 
-    int release(String path) {
+    fn release(String path) : int {
         AssetRef a = this.findRef(path);
         if (a == this.head) return -1;
         return a.release();
     }
 
-    int refCount(String path) {
+    fn refCount(String path) : int {
         AssetRef a = this.findRef(path);
         if (a == this.head) return 0;
         return a.refCount;
     }
 
-    int unload(String path) {
+    fn unload(String path) : int {
         AssetRef a = this.findRef(path);
         if (a == this.head) return -1;
         this.totalBytes = this.totalBytes - a.bytes;
@@ -236,7 +236,7 @@ class AssetManager {
         return 0;
     }
 
-    int unloadUnused() {
+    fn unloadUnused() : int {
         int n = 0;
         AssetRef prev = this.head;
         AssetRef cur = this.head.next;
@@ -258,38 +258,38 @@ class AssetManager {
         return n;
     }
 
-    boolean has(String path) { return this.findRef(path) != this.head; }
-    boolean isLoaded(String path) {
+    fn has(String path) : boolean { return this.findRef(path) != this.head; }
+    fn isLoaded(String path) : boolean {
         AssetRef a = this.findRef(path);
         if (a == this.head) return false;
         return a.loaded != 0;
     }
-    int idOf(String path) {
+    fn idOf(String path) : int {
         AssetRef a = this.findRef(path);
         if (a == this.head) return -1;
         return a.id;
     }
-    int kindOf(String path) {
+    fn kindOf(String path) : int {
         AssetRef a = this.findRef(path);
         if (a == this.head) return -1;
         return a.kind;
     }
-    int bytesOf(String path) {
+    fn bytesOf(String path) : int {
         AssetRef a = this.findRef(path);
         if (a == this.head) return 0;
         return a.bytes;
     }
-    String textOf(String path) {
+    fn textOf(String path) : String {
         AssetRef a = this.findRef(path);
         if (a == this.head) return "";
         return a.text;
     }
 
-    int count() { return this.assetCount; }
-    int getTotalBytes() { return this.totalBytes; }
-    int getLoadCalls() { return this.loadCalls; }
+    fn count() : int { return this.assetCount; }
+    fn getTotalBytes() : int { return this.totalBytes; }
+    fn getLoadCalls() : int { return this.loadCalls; }
 
-    String pathAt(int idx) {
+    fn pathAt(int idx) : String {
         int k = 0;
         AssetRef a = this.head.next;
         while (a != this.head) {
@@ -311,9 +311,9 @@ class AssetManager {
         return this.jhead;
     }
 
-    int loadAsync(String path) { return this.loadAsyncTimed(path, 0.2f); }
+    fn loadAsync(String path) : int { return this.loadAsyncTimed(path, 0.2f); }
 
-    int loadAsyncTimed(String path, float duration) {
+    fn loadAsyncTimed(String path, float duration) : int {
         AssetJob j = AssetJob.make(this.nextJobId, path, duration);
         this.nextJobId = this.nextJobId + 1;
         AssetJob last = this.jhead;
@@ -324,25 +324,25 @@ class AssetManager {
         return j.id;
     }
 
-    float asyncProgress(int id) {
+    fn asyncProgress(int id) : float {
         AssetJob j = this.findJob(id);
         if (j == this.jhead) return 0.0f;
         return j.progress;
     }
 
-    boolean asyncDone(int id) {
+    fn asyncDone(int id) : boolean {
         AssetJob j = this.findJob(id);
         if (j == this.jhead) return false;
         return j.done != 0;
     }
 
-    int asyncAsset(int id) {
+    fn asyncAsset(int id) : int {
         AssetJob j = this.findJob(id);
         if (j == this.jhead) return -1;
         return j.assetId;
     }
 
-    int pendingJobs() {
+    fn pendingJobs() : int {
         int n = 0;
         AssetJob j = this.jhead.next;
         while (j != this.jhead) {
@@ -352,10 +352,10 @@ class AssetManager {
         return n;
     }
 
-    int completedJobs() { return this.jobCount - this.pendingJobs(); }
+    fn completedJobs() : int { return this.jobCount - this.pendingJobs(); }
 
     // maju semua job; kembalikan jumlah job yang selesai pada langkah ini
-    int updateAsync(float dt) {
+    fn updateAsync(float dt) : int {
         int done = 0;
         AssetJob j = this.jhead.next;
         while (j != this.jhead) {

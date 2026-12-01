@@ -11,7 +11,7 @@
 // InputManager mengevaluasi binding (bukan mapper) untuk menghindari
 // impor melingkar.
 
-import InputAction;
+use InputAction;
 
 class InputMapper {
     String[] actionName;
@@ -41,7 +41,7 @@ class InputMapper {
         this.bindCount = 0;
     }
 
-    int findAction(String name) {
+    fn findAction(String name) : int {
         int i = 0;
         while (i < this.actionCount) {
             if (this.actionName[i] == name) return i;
@@ -50,7 +50,7 @@ class InputMapper {
         return -1;
     }
 
-    int addAction(String name) {
+    fn addAction(String name) : int {
         int ex = this.findAction(name);
         if (ex >= 0) return ex;
         if (this.actionCount >= this.actionCap) this.growActions();
@@ -60,7 +60,7 @@ class InputMapper {
         return idx;
     }
 
-    void growActions() {
+    fn growActions()  {
         int nc = this.actionCap * 2;
         String[] nn = new String[nc];
         int i = 0;
@@ -69,7 +69,7 @@ class InputMapper {
         this.actionCap = nc;
     }
 
-    void growBinds() {
+    fn growBinds()  {
         int nc = this.bindCap * 2;
         int[] ba = new int[nc];
         int[] bs = new int[nc];
@@ -96,7 +96,7 @@ class InputMapper {
     }
 
     // tambah binding untuk aksi (aksi dibuat bila belum ada)
-    int bindAction(String action, int source, int code, float scale, float deadzone) {
+    fn bindAction(String action, int source, int code, float scale, float deadzone) : int {
         int a = this.addAction(action);
         if (this.bindCount >= this.bindCap) this.growBinds();
         int i = this.bindCount;
@@ -109,7 +109,7 @@ class InputMapper {
         return i;
     }
 
-    void unbindAction(String action) {
+    fn unbindAction(String action)  {
         int a = this.findAction(action);
         if (a < 0) return;
         int w = 0;
@@ -130,7 +130,7 @@ class InputMapper {
         this.bindCount = w;
     }
 
-    int bindingCount(String action) {
+    fn bindingCount(String action) : int {
         int a = this.findAction(action);
         if (a < 0) return 0;
         int n = 0;
@@ -143,7 +143,7 @@ class InputMapper {
     }
 
     // akses binding ke-k untuk aksi
-    int bindingIndex(String action, int k) {
+    fn bindingIndex(String action, int k) : int {
         int a = this.findAction(action);
         if (a < 0) return -1;
         int n = 0;
@@ -158,35 +158,35 @@ class InputMapper {
         return -1;
     }
 
-    int bindingSourceAt(String action, int k) {
+    fn bindingSourceAt(String action, int k) : int {
         int i = this.bindingIndex(action, k);
         if (i < 0) return InputSource.NONE();
         return this.bSource[i];
     }
-    int bindingCodeAt(String action, int k) {
+    fn bindingCodeAt(String action, int k) : int {
         int i = this.bindingIndex(action, k);
         if (i < 0) return 0;
         return this.bCode[i];
     }
-    float bindingScaleAt(String action, int k) {
+    fn bindingScaleAt(String action, int k) : float {
         int i = this.bindingIndex(action, k);
         if (i < 0) return 1.0f;
         return this.bScale[i];
     }
-    float bindingDeadzoneAt(String action, int k) {
+    fn bindingDeadzoneAt(String action, int k) : float {
         int i = this.bindingIndex(action, k);
         if (i < 0) return 0.15f;
         return this.bDeadzone[i];
     }
 
-    int getActionCount() { return this.actionCount; }
-    int getBindCount() { return this.bindCount; }
-    String actionNameAt(int i) { return this.actionName[i]; }
+    fn getActionCount() : int { return this.actionCount; }
+    fn getBindCount() : int { return this.bindCount; }
+    fn actionNameAt(int i) : String { return this.actionName[i]; }
 
     // ── preset keyboard ──────────────────────────────────────────
 
     // "wasd" / "arrows": bind move_up/down/left/right
-    void loadKeyboardPreset(String preset) {
+    fn loadKeyboardPreset(String preset)  {
         int up = 87;      // W
         int down = 83;    // S
         int left = 65;    // A
@@ -204,7 +204,7 @@ class InputMapper {
 
     // ── preset gamepad (layout sama, kode tombol GamepadButton) ──
 
-    void loadGamepadPreset(String preset) {
+    fn loadGamepadPreset(String preset)  {
         // "xbox"/"ps4"/"switch" memakai kode tombol standar yang sama
         this.bindAction("jump", InputSource.GAMEPAD_BUTTON(), 0, 1.0f, 0.0f);   // A
         this.bindAction("fire", InputSource.GAMEPAD_BUTTON(), 2, 1.0f, 0.0f);   // X

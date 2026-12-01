@@ -66,7 +66,7 @@ class Timeline {
         return t;
     }
 
-    int findTrack(int kind) {
+    fn findTrack(int kind) : int {
         int i = 0;
         while (i < this.trackCount) {
             if (this.trackKind[i] == kind) return i;
@@ -75,7 +75,7 @@ class Timeline {
         return -1;
     }
 
-    int addTrack(int kind) {
+    fn addTrack(int kind) : int {
         int t = this.findTrack(kind);
         if (t >= 0) return t;
         if (this.trackCount >= this.trackCap) {
@@ -103,7 +103,7 @@ class Timeline {
         return k;
     }
 
-    void addKey(int track, float t, float v) {
+    fn addKey(int track, float t, float v)  {
         if (track < 0 || track >= this.trackCount) return;
         if (this.keyCount >= this.keyCap) {
             int nc = this.keyCap * 2;
@@ -137,7 +137,7 @@ class Timeline {
         }
     }
 
-    float sampleTrack(int track, float t) {
+    fn sampleTrack(int track, float t) : float {
         if (track < 0 || track >= this.trackCount) return 0.0f;
         int n = this.trackN[track];
         if (n == 0) return 0.0f;
@@ -161,13 +161,13 @@ class Timeline {
         return this.keyValue[last];
     }
 
-    float sample(int kind, float t) {
+    fn sample(int kind, float t) : float {
         int i = this.findTrack(kind);
         if (i < 0) return 0.0f;
         return this.sampleTrack(i, t);
     }
 
-    void addMarker(String n, float t) {
+    fn addMarker(String n, float t)  {
         if (this.markerCount >= this.markerCap) {
             int nc = this.markerCap * 2;
             String[] nn = new String[nc + 1];
@@ -197,19 +197,19 @@ class Timeline {
         this.markerCount = k + 1;
     }
 
-    int getMarkerCount() { return this.markerCount; }
-    String markerNameAt(int i) {
+    fn getMarkerCount() : int { return this.markerCount; }
+    fn markerNameAt(int i) : String {
         if (i < 0 || i >= this.markerCount) return "";
         return this.markerName[i];
     }
-    boolean markerFired(int i) {
+    fn markerFired(int i) : boolean {
         if (i < 0 || i >= this.markerCount) return false;
         return this.markerFired[i] != 0;
     }
 
-    void play() { this.playing = 1; }
-    void stop() { this.playing = 0; }
-    void reset() {
+    fn play()  { this.playing = 1; }
+    fn stop()  { this.playing = 0; }
+    fn reset()  {
         this.time = 0.0f;
         this.frameCount = 0;
         int i = 0;
@@ -219,12 +219,12 @@ class Timeline {
         }
     }
 
-    float progress() {
+    fn progress() : float {
         if (this.duration <= 0.0f) return 0.0f;
         return this.time / this.duration;
     }
 
-    int fireRange(float a, float b) {
+    fn fireRange(float a, float b) : int {
         int n = 0;
         int i = 0;
         while (i < this.markerCount) {
@@ -244,7 +244,7 @@ class Timeline {
         return n;
     }
 
-    void rearm() {
+    fn rearm()  {
         int i = 0;
         while (i < this.markerCount) {
             this.markerFired[i] = 0;
@@ -253,7 +253,7 @@ class Timeline {
     }
 
     // maju; kembalikan jumlah marker yang menyala pada langkah ini
-    int update(float dt) {
+    fn update(float dt) : int {
         if (this.playing == 0) return 0;
         float old = this.time;
         float nt = old + dt * this.speed;

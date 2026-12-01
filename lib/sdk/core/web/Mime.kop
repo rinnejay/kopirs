@@ -1,12 +1,12 @@
 // Mime.kop — pemetaan ekstensi → Content-Type (v1.23).
 // Dipakai Static.kop dan bisa dipakai server lain.
 
-import Str;
-import Path;
+use Str;
+use Path;
 
 class Mime {
 
-    static String of(String path) {
+    fn of(String path) : String {
         String e = Path.ext(path);
         if (Str.equalsIgnoreCase(e, "html")) return "text/html; charset=utf-8";
         if (Str.equalsIgnoreCase(e, "htm"))  return "text/html; charset=utf-8";

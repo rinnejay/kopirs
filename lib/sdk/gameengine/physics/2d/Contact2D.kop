@@ -36,7 +36,7 @@ class Contact2D {
         this.touching = 0;
     }
 
-    void reset() {
+    fn reset()  {
         this.a = -1;
         this.b = -1;
         this.normalX = 0.0f;
@@ -49,16 +49,16 @@ class Contact2D {
         this.touching = 0;
     }
 
-    void setBodies(int ia, int ib) { this.a = ia; this.b = ib; }
-    void setNormal(float nx, float ny) { this.normalX = nx; this.normalY = ny; }
-    void setPoint(float px, float py) { this.pointX = px; this.pointY = py; }
-    void setPenetration(float p) { this.penetration = p; }
-    void setTouching(int t) { this.touching = t; }
+    fn setBodies(int ia, int ib)  { this.a = ia; this.b = ib; }
+    fn setNormal(float nx, float ny)  { this.normalX = nx; this.normalY = ny; }
+    fn setPoint(float px, float py)  { this.pointX = px; this.pointY = py; }
+    fn setPenetration(float p)  { this.penetration = p; }
+    fn setTouching(int t)  { this.touching = t; }
 
-    boolean isTouching() { return this.touching != 0; }
+    fn isTouching() : boolean { return this.touching != 0; }
 
     // kecepatan relatif titik kontak terhadap normal
-    float normalVelocity(float vax, float vay, float vbx, float vby) {
+    fn normalVelocity(float vax, float vay, float vbx, float vby) : float {
         float rx = vbx - vax;
         float ry = vby - vay;
         return rx * this.normalX + ry * this.normalY;

@@ -9,17 +9,17 @@ class Bytes {
 
     /* ── dasar ───────────────────────────────────────────────────── */
 
-    static int len(int[] s) { return s.length; }
+    fn len(int[] s) : int { return s.length; }
 
-    static boolean isEmpty(int[] s) { return s.length == 0; }
+    fn isEmpty(int[] s) : boolean { return s.length == 0; }
 
-    static boolean eq(int[] a, int[] b) {
+    fn eq(int[] a, int[] b) : boolean {
         if (a.length != b.length) return false;
         for (int i = 0; i < a.length; i++) if (a[i] != b[i]) return false;
         return true;
     }
 
-    static int cmp(int[] a, int[] b) {
+    fn cmp(int[] a, int[] b) : int {
         int n = a.length;
         if (b.length < n) n = b.length;
         for (int i = 0; i < n; i++) {
@@ -62,30 +62,30 @@ class Bytes {
 
     static int[] sub(int[] s, int from, int n) { return slice(s, from, n); }
 
-    static int at(int[] s, int i) {
+    fn at(int[] s, int i) : int {
         if (i < 0 || i >= s.length) return -1;
         return s[i];
     }
 
-    static int first(int[] s) {
+    fn first(int[] s) : int {
         if (s.length == 0) return -1;
         return s[0];
     }
 
-    static int last(int[] s) {
+    fn last(int[] s) : int {
         if (s.length == 0) return -1;
         return s[s.length - 1];
     }
 
     /* ── pencarian ───────────────────────────────────────────────── */
 
-    static int find(int[] s, int b, int from) {
+    fn find(int[] s, int b, int from) : int {
         if (from < 0) from = 0;
         for (int i = from; i < s.length; i++) if (s[i] == b) return i;
         return -1;
     }
 
-    static int indexOf(int[] s, int[] ndl, int from) {
+    fn indexOf(int[] s, int[] ndl, int from) : int {
         if (from < 0) from = 0;
         if (ndl.length == 0) return from <= s.length ? from : s.length;
         if (from > s.length - ndl.length) return -1;
@@ -98,7 +98,7 @@ class Bytes {
         return -1;
     }
 
-    static int lastIndexOf(int[] s, int[] ndl) {
+    fn lastIndexOf(int[] s, int[] ndl) : int {
         if (ndl.length == 0) return s.length;
         if (ndl.length > s.length) return -1;
         int i = s.length - ndl.length;
@@ -111,15 +111,15 @@ class Bytes {
         return -1;
     }
 
-    static boolean contains(int[] s, int[] ndl) { return indexOf(s, ndl, 0) >= 0; }
+    fn contains(int[] s, int[] ndl) : boolean { return indexOf(s, ndl, 0) >= 0; }
 
-    static boolean startsWith(int[] s, int[] p) {
+    fn startsWith(int[] s, int[] p) : boolean {
         if (p.length > s.length) return false;
         for (int i = 0; i < p.length; i++) if (s[i] != p[i]) return false;
         return true;
     }
 
-    static boolean endsWith(int[] s, int[] p) {
+    fn endsWith(int[] s, int[] p) : boolean {
         if (p.length > s.length) return false;
         int off = s.length - p.length;
         for (int i = 0; i < p.length; i++) if (s[off + i] != p[i]) return false;
@@ -127,7 +127,7 @@ class Bytes {
     }
 
     /* jumlah code point UTF-8 (byte non-continuation) */
-    static int utf8Count(int[] s) {
+    fn utf8Count(int[] s) : int {
         int n = 0;
         for (int i = 0; i < s.length; i++) {
             if ((s[i] & 192) != 128) n++;
@@ -135,13 +135,13 @@ class Bytes {
         return n;
     }
 
-    static int countByte(int[] s, int b) {
+    fn countByte(int[] s, int b) : int {
         int n = 0;
         for (int i = 0; i < s.length; i++) if (s[i] == b) n++;
         return n;
     }
 
-    static int count(int[] s, int[] ndl) {
+    fn count(int[] s, int[] ndl) : int {
         if (ndl.length == 0) return 0;
         int n = 0;
         int i = indexOf(s, ndl, 0);
@@ -154,7 +154,7 @@ class Bytes {
 
     /* ── trim / case ─────────────────────────────────────────────── */
 
-    static boolean isSpace(int c) {
+    fn isSpace(int c) : boolean {
         return c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12;
     }
 
@@ -184,7 +184,7 @@ class Bytes {
         return o;
     }
 
-    static boolean equalsIgnoreCase(int[] a, int[] b) {
+    fn equalsIgnoreCase(int[] a, int[] b) : boolean {
         if (a.length != b.length) return false;
         for (int i = 0; i < a.length; i++) {
             int x = a[i];
@@ -254,15 +254,15 @@ class Bytes {
         return o;
     }
 
-    static void fill(int[] s, int v) {
+    fn fill(int[] s, int v)  {
         for (int i = 0; i < s.length; i++) s[i] = v;
     }
 
-    static void zero(int[] s) { fill(s, 0); }
+    fn zero(int[] s)  { fill(s, 0); }
 
     /* ── split ───────────────────────────────────────────────────── */
 
-    static int splitCount(int[] s, int sep) {
+    fn splitCount(int[] s, int sep) : int {
         if (s.length == 0) return 0;
         int n = 1;
         for (int i = 0; i < s.length; i++) if (s[i] == sep) n++;
@@ -324,7 +324,7 @@ class Bytes {
         return o;
     }
 
-    static int toInt(int[] s) {
+    fn toInt(int[] s) : int {
         int i = 0;
         boolean neg = false;
         if (i < s.length && s[i] == 45) { neg = true; i++; }
@@ -340,7 +340,7 @@ class Bytes {
         return r;
     }
 
-    static boolean isDigits(int[] s) {
+    fn isDigits(int[] s) : boolean {
         if (s.length == 0) return false;
         for (int i = 0; i < s.length; i++) if (s[i] < 48 || s[i] > 57) return false;
         return true;
@@ -348,7 +348,7 @@ class Bytes {
 
     /* ── buffer byte packed `byte[]`/`uint8[]` (v1.43) ──────────── */
 
-    static int lenB(byte[] b) { return b.length; }
+    fn lenB(byte[] b) : int { return b.length; }
 
     /* byte[] signed → int[] 0..255 (nilai mentah buffer) */
     static int[] widen(byte[] b) {
@@ -370,20 +370,20 @@ class Bytes {
         return o;
     }
 
-    static String textB(byte[] b) { return Net.mkstr(widen(b)); }
+    fn textB(byte[] b) : String { return Net.mkstr(widen(b)); }
 
-    static void printB(byte[] b) {
+    fn printB(byte[] b)  {
         for (int i = 0; i < b.length; i++) Net.wrb(1, b[i] & 255);
     }
 
-    static void lineB(byte[] b) {
+    fn lineB(byte[] b)  {
         printB(b);
         Net.wrb(1, 10);
     }
 
     /* v1.44: varian `uint8[]` (0..255) — semantik sama dengan buffer
      * `int[]` lama, tetapi disimpan 1 byte/elemen. */
-    static int lenU(uint8[] b) { return b.length; }
+    fn lenU(uint8[] b) : int { return b.length; }
 
     static int[] widenU(uint8[] b) {
         int[] o = new int[b.length];
@@ -403,13 +403,13 @@ class Bytes {
         return o;
     }
 
-    static String textU(uint8[] b) { return Net.mkstr(widenU(b)); }
+    fn textU(uint8[] b) : String { return Net.mkstr(widenU(b)); }
 
-    static void printU(uint8[] b) {
+    fn printU(uint8[] b)  {
         for (int i = 0; i < b.length; i++) Net.wrb(1, b[i] & 255);
     }
 
-    static void lineU(uint8[] b) {
+    fn lineU(uint8[] b)  {
         printU(b);
         Net.wrb(1, 10);
     }
@@ -420,7 +420,7 @@ class Bytes {
     static int[] of(String s) { return Net.strbytes(s); }
 
     /* byte → teks baru */
-    static String text(int[] s) { return Net.mkstr(s); }
+    fn text(int[] s) : String { return Net.mkstr(s); }
 
     /* ── hex ─────────────────────────────────────────────────────── */
 
@@ -435,18 +435,18 @@ class Bytes {
         return o;
     }
 
-    static int hexChar(int v) {
+    fn hexChar(int v) : int {
         if (v < 10) return 48 + v;
         return 87 + v;
     }
 
     /* ── output ──────────────────────────────────────────────────── */
 
-    static void print(int[] s) {
+    fn print(int[] s)  {
         for (int i = 0; i < s.length; i++) Net.wrb(1, s[i]);
     }
 
-    static void line(int[] s) {
+    fn line(int[] s)  {
         print(s);
         Net.wrb(1, 10);
     }

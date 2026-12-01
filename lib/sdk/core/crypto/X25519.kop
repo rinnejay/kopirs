@@ -10,7 +10,7 @@
  * Vektor RFC 7748 §5.2 + DH §6.1 ada di test/x25519.kop.
  */
 
-import Big;
+use Big;
 
 class X25519 {
 
@@ -51,7 +51,7 @@ class X25519 {
      *   C = x3+z3 ; D = x3-z3 ; DA = D*A ; CB = C*B
      *   x3 = (DA+CB)^2 ; z3 = x1*(DA-CB)^2
      *   x2 = AA*BB ; z2 = E*(AA + a24*E)         a24 = 121665 */
-    private static void ladderStep(int[] pp, int[] x1) {
+    fn ladderStep(int[] pp, int[] x1)  {
         int[] x2 = new int[17];
         int[] z2 = new int[17];
         int[] x3 = new int[17];

@@ -1,4 +1,4 @@
-import F;
+use F;
 // Vec2.kop — 2D Vector (float) untuk Kopi Game Engine.
 // Semua operasi deterministik, tidak bergantung platform.
 
@@ -76,19 +76,19 @@ class Vec2 {
     }
 
     // in-place mutators
-    void addInPlace(Vec2 b) { this.x = this.x + b.x; this.y = this.y + b.y; }
-    void subInPlace(Vec2 b) { this.x = this.x - b.x; this.y = this.y - b.y; }
-    void mulInPlace(float s) { this.x = this.x * s; this.y = this.y * s; }
-    void divInPlace(float s) { if (s != 0.0f) { float inv = 1.0f / s; this.x = this.x * inv; this.y = this.y * inv; } }
-    void negInPlace() { this.x = (0.0f - this.x); this.y = (0.0f - this.y); }
+    fn addInPlace(Vec2 b)  { this.x = this.x + b.x; this.y = this.y + b.y; }
+    fn subInPlace(Vec2 b)  { this.x = this.x - b.x; this.y = this.y - b.y; }
+    fn mulInPlace(float s)  { this.x = this.x * s; this.y = this.y * s; }
+    fn divInPlace(float s)  { if (s != 0.0f) { float inv = 1.0f / s; this.x = this.x * inv; this.y = this.y * inv; } }
+    fn negInPlace()  { this.x = (0.0f - this.x); this.y = (0.0f - this.y); }
 
     // ── properties ─────────────────────────────────────────────────
 
-    float length() {
+    fn length() : float {
         return F.sqrt(this.x * this.x + this.y * this.y);
     }
 
-    float lengthSq() {
+    fn lengthSq() : float {
         return this.x * this.x + this.y * this.y;
     }
 
@@ -100,21 +100,21 @@ class Vec2 {
 
     Vec2 normalized() { return this.normalize(); }
 
-    float dot(Vec2 b) {
+    fn dot(Vec2 b) : float {
         return this.x * b.x + this.y * b.y;
     }
 
     // 2D cross product → scalar (x1*y2 - y1*x2)
-    float cross(Vec2 b) {
+    fn cross(Vec2 b) : float {
         return this.x * b.y - this.y * b.x;
     }
 
-    float distance(Vec2 b) {
+    fn distance(Vec2 b) : float {
         Vec2 d = this.sub(b);
         return d.length();
     }
 
-    float distanceSq(Vec2 b) {
+    fn distanceSq(Vec2 b) : float {
         Vec2 d = this.sub(b);
         return d.lengthSq();
     }
@@ -177,17 +177,17 @@ class Vec2 {
         return v;
     }
 
-    float dotSelf() { return this.dot(this); }
+    fn dotSelf() : float { return this.dot(this); }
 
     // ── comparison ─────────────────────────────────────────────────
 
-    boolean equals(Vec2 b) {
+    fn equals(Vec2 b) : boolean {
         return F.abs(this.x - b.x) < 1e-7f && F.abs(this.y - b.y) < 1e-7f;
     }
 
-    boolean notEquals(Vec2 b) { return !this.equals(b); }
-    boolean isZero() { return this.x == 0.0f && this.y == 0.0f; }
-    boolean isNaN() { return F.isNaN(this.x) || F.isNaN(this.y); }
+    fn notEquals(Vec2 b) : boolean { return !this.equals(b); }
+    fn isZero() : boolean { return this.x == 0.0f && this.y == 0.0f; }
+    fn isNaN() : boolean { return F.isNaN(this.x) || F.isNaN(this.y); }
 
     // ── projection / reflection ───────────────────────────────────
 

@@ -3,10 +3,10 @@
 // viewProj = perspektif * lookAt, column-major sesuai Mat4.
 // project() memetakan titik dunia → layar (y ke bawah) + kedalaman.
 
-import Vec3;
-import Vec4;
-import Mat4;
-import F;
+use Vec3;
+use Vec4;
+use Mat4;
+use F;
 
 class Camera3D {
     Vec3 pos;
@@ -27,11 +27,11 @@ class Camera3D {
         this.viewProj = Mat4.identity();
     }
 
-    void setViewport(float w, float h) {
+    fn setViewport(float w, float h)  {
         if (h > 0.0f) this.aspect = w / h;
     }
 
-    void update() {
+    fn update()  {
         Mat4 view = Mat4.lookAt(this.pos, this.target, Vec3.up());
         Mat4 proj = Mat4.perspective(this.fov, this.aspect, this.znear, this.zfar);
         this.viewProj = proj.mul(view);
@@ -50,7 +50,7 @@ class Camera3D {
     // titik dunia → layar (sw x sh). hasil: out[0]=sx, out[1]=sy
     // (y ke bawah), out[2]=ndc-z (untuk sort), out[3]=w klip.
     // return 1 kalau terlihat (di depan near & dalam frustum longgar).
-    int projectTo(float wx, float wy, float wz, float sw, float sh, float[] out) {
+    fn projectTo(float wx, float wy, float wz, float sw, float sh, float[] out) : int {
         // delegasi ke varian bebas-alokasi (perilaku identik)
         return this.projectFast(wx, wy, wz, sw, sh, out);
     }
@@ -58,7 +58,7 @@ class Camera3D {
     // varian TANPA alokasi — sama persis dengan projectTo, tapi kali
     // matriks langsung di local (tanpa Vec4). Dipakai loop vertex
     // panas (terrain) agar tidak membuat ±40 ribu objek per frame.
-    int projectFast(float wx, float wy, float wz, float sw, float sh, float[] out) {
+    fn projectFast(float wx, float wy, float wz, float sw, float sh, float[] out) : int {
         Mat4 vp = this.viewProj;
         float[] vm = vp.m;
         float w = vm[3] * wx + vm[7] * wy + vm[11] * wz + vm[15];

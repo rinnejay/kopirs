@@ -5,6 +5,9 @@ use crate::ast::*;
 use crate::diag::die;
 use crate::parser::{tok_text, Parser};
 use crate::ty::*;
+use crate::token::TK_STR;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 impl Parser {
     pub(crate) fn wrap_conv(&mut self, aa: &mut Node, fname: &str) {
@@ -733,6 +736,38 @@ impl Parser {
         let fname = full[dotpos + 1..].to_string();
         let line = e.line;
 
+        // Console.println / print / printf / printtable as expression.
+        // '(' ... ')' already consumed by call_node(); arguments are in e.a.
+        if buf == "Console" {
+            let mut isln = false;
+            match fname.as_str() {
+                "println" => isln = true,
+                "print" | "printf" => isln = false,
+                "printtable" => {
+                    let a = e.a.take();
+                    let mut n = self.newnode(st::PRINTTBL, line);
+                    n.a = a;
+                    *e = *n;
+                    return self.type_expr(e);
+                }
+                _ => die(format!(
+                    "baris {line}: method Console.{fname} tidak dikenal (pakai println/print/printf/printtable)"
+                )),
+            }
+            let mut n = self.newnode(st::PRINT, line);
+            n.ival = i64::from(isln);
+            // Move existing argument(s) from the CALL node.
+            if let Some(arg_list) = e.a.take() {
+                // Console.println takes a single argument.
+                n.a = Some(arg_list);
+            }
+            if fname == "printf" {
+                // Additional format args were already consumed; nothing to do.
+            }
+            *e = *n;
+            return T_VOID;
+        }
+
         if buf == "Net" {
             let Some((mut bi, want)) = Self::net_builtin(&fname) else {
                 die(format!("baris {line}: fungsi Net.{fname} tidak ada"));
@@ -1194,16 +1229,49 @@ impl Parser {
                     }
             } else if let Some(vi) = self.lookup_name(&buf)
                 && let Some(rc) = self.scope[vi].cls.clone()
-                    && let Some(im) = self.prog.find_method(&rc, &fname)
-                        && im.borrow().is_inst {
-                            let mut recv = self.newnode(ex::VAR, e.line);
-                            recv.str_ = Some(buf.clone());
-                            recv.next = e.a.take();
-                            e.a = Some(recv);
-                            e.ival += 1;
-                            e.str_ = Some(format!("{rc}.{fname}"));
-                            m = Some(im);
-                        }
+            {
+                // Try class method first
+                if let Some(im) = self.prog.find_method(&rc, &fname)
+                    && im.borrow().is_inst
+                {
+                    let mut recv = self.newnode(ex::VAR, e.line);
+                    recv.str_ = Some(buf.clone());
+                    recv.next = e.a.take();
+                    e.a = Some(recv);
+                    e.ival += 1;
+                    e.str_ = Some(format!("{rc}.{fname}"));
+                    m = Some(im);
+                }
+                // Try trait method: variable of trait type calling trait method
+                else if let Some(tr) = self.prog.find_trait(&rc) {
+                    let tr_borrow = tr.borrow();
+                    if let Some(tm) = tr_borrow
+                        .methods
+                        .iter()
+                        .find(|m| m.name == fname)
+                    {
+                        let mut recv = self.newnode(ex::VAR, e.line);
+                        recv.str_ = Some(buf.clone());
+                        recv.next = e.a.take();
+                        e.a = Some(recv);
+                        e.ival += 1;
+                        e.str_ = Some(format!("{rc}.{fname}"));
+                        // Create a method ref from the trait method
+                        let tm_ref = Rc::new(RefCell::new(Method {
+                            cls: rc.clone(),
+                            name: tm.name.clone(),
+                            ret: tm.ret,
+                            retcls: tm.retcls.clone(),
+                            params: tm.params.clone(),
+                            body: tm.body.clone(),
+                            is_inst: true,
+                            ..Method::default()
+                        }));
+                        self.prog.methods.insert(0, tm_ref.clone());
+                        m = Some(tm_ref);
+                    }
+                }
+            }
         }
         if m.is_none() {
             m = self.prog.find_method(&buf, &fname);
@@ -1333,7 +1401,7 @@ impl Parser {
         e.meth = Some(m.clone());
         let params = m.borrow().params.clone();
         let mut i = 0usize;
-        let mut cur = e.a.as_deref_mut();
+        let mut cur = e.a.as_mut();
         while let Some(aa) = cur {
             let mut at = self.type_expr(aa);
             let pt = Self::param_ty(&params, i);
@@ -1342,6 +1410,17 @@ impl Parser {
                 at = T_ARI;
             } else if Self::need_arrconv(pt, at) {
                 at = self.wrap_arrconv(aa, pt);
+            }
+            // Lambda → trait conversion: `scope(Hello, (int x, int y) => ...)`
+            if pt == T_ARI {
+                if let Some(trait_name) = params.get(i).and_then(|p| p.cls.clone()) {
+                    if self.prog.find_trait(&trait_name).is_some()
+                        && aa.kind == ex::ARROW
+                    {
+                        self.convert_lambda_to_trait(aa, &trait_name, line);
+                        at = T_ARI;
+                    }
+                }
             }
             if pt == T_FN {
                 if at != T_FN {
@@ -1355,9 +1434,13 @@ impl Parser {
                 ));
             }
             i += 1;
-            cur = aa.next.as_deref_mut();
+            cur = aa.next.as_mut();
         }
-        let want = m.borrow().nparams();
+        let mut want = m.borrow().nparams();
+        // Constructor (__ctor) params include `this`, but `e.ival` (narg) does not.
+        if m.borrow().name == "__ctor" {
+            want = want.saturating_sub(1);
+        }
         let got = e.ival as i32;
         if want != got {
             die(format!(
@@ -1368,6 +1451,75 @@ impl Parser {
         let ret = m.borrow().ret;
         e.dty = ret;
         ret
+    }
+
+    /// Converts a lambda argument into an anonymous class implementing `trait_name`.
+    /// Replaces `aa` (the `ex::ARROW` node) with `new Lam_N()`.
+    fn convert_lambda_to_trait(
+        &mut self,
+        aa: &mut Box<Node>,
+        trait_name: &str,
+        line: u32,
+    ) {
+        let lambda_node = aa.as_mut();
+
+        // Extract lambda body (block `d` or single expression `a`)
+        let lam_body = lambda_node.d.take().or_else(|| lambda_node.a.take());
+
+        // Anonymous class name
+        let cls_name = format!("Lam_{}", self.lam_class_counter);
+        self.lam_class_counter += 1;
+
+        // Register the anonymous class
+        let class_ref = Rc::new(RefCell::new(Class {
+            name: cls_name.clone(),
+            ..Class::default()
+        }));
+        self.prog.classes.insert(0, class_ref.clone());
+
+        // Find the trait and its first method (the one the lambda implements)
+        let trait_ref = self
+            .prog
+            .find_trait(trait_name)
+            .unwrap_or_else(|| die(format!("convert_lambda_to_trait: trait '{trait_name}' tidak ditemukan")));
+        let trait_methods = &trait_ref.borrow().methods;
+        let tm = trait_methods.first().unwrap_or_else(|| {
+            die(format!("convert_lambda_to_trait: trait '{trait_name}' tidak memiliki metode"))
+        });
+
+        // Create trait method implementation with lambda body
+        let m = Method {
+            cls: cls_name.clone(),
+            name: tm.name.clone(),
+            ret: tm.ret,
+            retcls: tm.retcls.clone(),
+            params: tm.params.clone(),
+            body: lam_body,
+            is_inst: true,
+            ..Method::default()
+        };
+        let m = Rc::new(RefCell::new(m));
+        self.prog.methods.insert(0, m.clone());
+
+        // Add a default constructor `__ctor` so `new Lam_N()` can find it.
+        let ctor = Method {
+            cls: cls_name.clone(),
+            name: "__ctor".into(),
+            ret: T_VOID,
+            params: vec![],
+            body: None,
+            is_inst: true,
+            ..Method::default()
+        };
+        let ctor = Rc::new(RefCell::new(ctor));
+        self.prog.methods.insert(0, ctor);
+
+        // Replace lambda with `new Lam_N()`
+        let mut new_node = self.newnode(ex::CALL, line);
+        new_node.str_ = Some(format!("{cls_name}.__ctor"));
+        new_node.a = crate::parser::list_from(Vec::new());
+        new_node.ival = 0;
+        *aa = new_node;
     }
 
     pub(crate) fn need_arrconv(dst: u8, src: u8) -> bool {

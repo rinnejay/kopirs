@@ -10,10 +10,10 @@
  * Dekripsi: verifikasi tag dulu (tagEq), lalu XOR-balik dengan counter 1.
  */
 
-import ChaCha;
-import Poly;
-import Subtle;
-import Rand;
+use ChaCha;
+use Poly;
+use Subtle;
+use Rand;
 
 class Aead {
 
@@ -67,7 +67,7 @@ class Aead {
     }
 
     /* v1.52: constant-time — lihat lib/crypto/Subtle.kop */
-    static int eq(int[] a, int[] b) {
+    fn eq(int[] a, int[] b) : int {
         return Subtle.eq(a, b);
     }
 
@@ -83,7 +83,7 @@ class Aead {
     }
 
     /* 1 bila tag cocok; tidak mendekripsi apa pun */
-    static int verify(int[] key, int[] nonce, int[] aad, int[] ctTag) {
+    fn verify(int[] key, int[] nonce, int[] aad, int[] ctTag) : int {
         if (ctTag.length < 16) return 0;
         int n = ctTag.length - 16;
         int[] ct = new int[n];

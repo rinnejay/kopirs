@@ -11,25 +11,25 @@ class Str {
 
     /* ── dasar ───────────────────────────────────────────────────── */
 
-    static int len(String s) { return s.length; }
+    fn len(String s) : int { return s.length; }
 
-    static boolean isEmpty(String s) { return s.length == 0; }
+    fn isEmpty(String s) : boolean { return s.length == 0; }
 
-    static boolean isSpace(int c) {
+    fn isSpace(int c) : boolean {
         return c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12;
     }
 
-    static boolean isBlank(String s) {
+    fn isBlank(String s) : boolean {
         for (int i = 0; i < s.length; i++) if (!isSpace(s[i])) return false;
         return true;
     }
 
     /* perbandingan isi (String == String juga membandingkan isi) */
-    static boolean eq(String a, String b) { return a == b; }
+    fn eq(String a, String b) : boolean { return a == b; }
 
-    static boolean equals(String a, String b) { return a == b; }
+    fn equals(String a, String b) : boolean { return a == b; }
 
-    static int cmp(String a, String b) {
+    fn cmp(String a, String b) : int {
         int n = a.length;
         if (b.length < n) n = b.length;
         for (int i = 0; i < n; i++) {
@@ -41,9 +41,9 @@ class Str {
         return 0;
     }
 
-    static int compare(String a, String b) { return cmp(a, b); }
+    fn compare(String a, String b) : int { return cmp(a, b); }
 
-    static int compareIgnoreCase(String a, String b) {
+    fn compareIgnoreCase(String a, String b) : int {
         int n = a.length;
         if (b.length < n) n = b.length;
         for (int i = 0; i < n; i++) {
@@ -57,7 +57,7 @@ class Str {
         return 0;
     }
 
-    static boolean equalsIgnoreCase(String a, String b) {
+    fn equalsIgnoreCase(String a, String b) : boolean {
         if (a.length != b.length) return false;
         for (int i = 0; i < a.length; i++) {
             if (lowerByte(a[i]) != lowerByte(b[i])) return false;
@@ -66,11 +66,11 @@ class Str {
     }
 
     /* String immutable: salinan aman dipakai sebagai nilai baru */
-    static String copy(String s) { return s; }
+    fn copy(String s) : String { return s; }
 
-    static String cat(String a, String b) { return a + b; }
+    fn cat(String a, String b) : String { return a + b; }
 
-    static String join(String[] parts, String sep) {
+    fn join(String[] parts, String sep) : String {
         if (parts.length == 0) return "";
         int total = 0;
         for (int i = 0; i < parts.length; i++) total = total + parts[i].length;
@@ -90,7 +90,7 @@ class Str {
     /* ── potong / ambil ──────────────────────────────────────────── */
 
     /* sub(s, from, n): n byte mulai from (bukan indeks akhir) */
-    static String sub(String s, int from, int n) {
+    fn sub(String s, int from, int n) : String {
         if (from < 0) from = 0;
         if (from > s.length) from = s.length;
         if (n < 0) n = 0;
@@ -101,50 +101,50 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static String slice(String s, int from, int n) { return sub(s, from, n); }
+    fn slice(String s, int from, int n) : String { return sub(s, from, n); }
 
-    static String left(String s, int n) { return sub(s, 0, n); }
+    fn left(String s, int n) : String { return sub(s, 0, n); }
 
-    static String right(String s, int n) {
+    fn right(String s, int n) : String {
         if (n <= 0) return "";
         if (n >= s.length) return s;
         return sub(s, s.length - n, n);
     }
 
-    static String dropLeft(String s, int n) { return sub(s, n, s.length); }
+    fn dropLeft(String s, int n) : String { return sub(s, n, s.length); }
 
-    static String dropRight(String s, int n) {
+    fn dropRight(String s, int n) : String {
         if (n <= 0) return s;
         return sub(s, 0, s.length - n);
     }
 
     /* potongan sebelum/sesudah pemisah pertama ("" bila tidak ada) */
-    static String before(String s, String sep) {
+    fn before(String s, String sep) : String {
         int i = indexOf(s, sep, 0);
         if (i < 0) return "";
         return sub(s, 0, i);
     }
 
-    static String after(String s, String sep) {
+    fn after(String s, String sep) : String {
         int i = indexOf(s, sep, 0);
         if (i < 0) return "";
         return sub(s, i + sep.length, s.length - i - sep.length);
     }
 
     /* potongan sebelum/sesudah pemisah terakhir */
-    static String beforeLast(String s, String sep) {
+    fn beforeLast(String s, String sep) : String {
         int i = lastIndexOf(s, sep);
         if (i < 0) return "";
         return sub(s, 0, i);
     }
 
-    static String afterLast(String s, String sep) {
+    fn afterLast(String s, String sep) : String {
         int i = lastIndexOf(s, sep);
         if (i < 0) return "";
         return sub(s, i + sep.length, s.length - i - sep.length);
     }
 
-    static String between(String s, String open, String close) {
+    fn between(String s, String open, String close) : String {
         int a = indexOf(s, open, 0);
         if (a < 0) return "";
         int b = indexOf(s, close, a + open.length);
@@ -152,36 +152,36 @@ class Str {
         return sub(s, a + open.length, b - a - open.length);
     }
 
-    static int at(String s, int i) {
+    fn at(String s, int i) : int {
         if (i < 0 || i >= s.length) return -1;
         return s[i];
     }
 
-    static int charAt(String s, int i) { return at(s, i); }
+    fn charAt(String s, int i) : int { return at(s, i); }
 
-    static int first(String s) {
+    fn first(String s) : int {
         if (s.length == 0) return -1;
         return s[0];
     }
 
-    static int last(String s) {
+    fn last(String s) : int {
         if (s.length == 0) return -1;
         return s[s.length - 1];
     }
 
-    static String removePrefix(String s, String p) {
+    fn removePrefix(String s, String p) : String {
         if (!startsWith(s, p)) return s;
         return sub(s, p.length, s.length - p.length);
     }
 
-    static String removeSuffix(String s, String p) {
+    fn removeSuffix(String s, String p) : String {
         if (!endsWith(s, p)) return s;
         return sub(s, 0, s.length - p.length);
     }
 
     /* ── pencarian ───────────────────────────────────────────────── */
 
-    static int indexOf(String s, String ndl, int from) {
+    fn indexOf(String s, String ndl, int from) : int {
         if (from < 0) from = 0;
         if (ndl.length == 0) return from <= s.length ? from : s.length;
         if (from > s.length - ndl.length) return -1;
@@ -194,7 +194,7 @@ class Str {
         return -1;
     }
 
-    static int lastIndexOf(String s, String ndl) {
+    fn lastIndexOf(String s, String ndl) : int {
         if (ndl.length == 0) return s.length;
         if (ndl.length > s.length) return -1;
         int i = s.length - ndl.length;
@@ -207,15 +207,15 @@ class Str {
         return -1;
     }
 
-    static boolean contains(String s, String ndl) { return indexOf(s, ndl, 0) >= 0; }
+    fn contains(String s, String ndl) : boolean { return indexOf(s, ndl, 0) >= 0; }
 
-    static boolean startsWith(String s, String p) {
+    fn startsWith(String s, String p) : boolean {
         if (p.length > s.length) return false;
         for (int i = 0; i < p.length; i++) if (s[i] != p[i]) return false;
         return true;
     }
 
-    static boolean endsWith(String s, String p) {
+    fn endsWith(String s, String p) : boolean {
         if (p.length > s.length) return false;
         int off = s.length - p.length;
         for (int i = 0; i < p.length; i++) if (s[off + i] != p[i]) return false;
@@ -223,7 +223,7 @@ class Str {
     }
 
     /* jumlah kemunculan tidak tumpang tindih */
-    static int count(String s, String ndl) {
+    fn count(String s, String ndl) : int {
         if (ndl.length == 0) return 0;
         int n = 0;
         int i = indexOf(s, ndl, 0);
@@ -234,7 +234,7 @@ class Str {
         return n;
     }
 
-    static int countByte(String s, int b) {
+    fn countByte(String s, int b) : int {
         int n = 0;
         for (int i = 0; i < s.length; i++) if (s[i] == b) n++;
         return n;
@@ -242,23 +242,23 @@ class Str {
 
     /* ── trim / case ─────────────────────────────────────────────── */
 
-    static String trimLeft(String s) {
+    fn trimLeft(String s) : String {
         int a = 0;
         while (a < s.length && isSpace(s[a])) a++;
         return sub(s, a, s.length - a);
     }
 
-    static String trimRight(String s) {
+    fn trimRight(String s) : String {
         int b = s.length;
         while (b > 0 && isSpace(s[b - 1])) b--;
         return sub(s, 0, b);
     }
 
-    static String trim(String s) { return trimRight(trimLeft(s)); }
+    fn trim(String s) : String { return trimRight(trimLeft(s)); }
 
-    static String strip(String s) { return trim(s); }
+    fn strip(String s) : String { return trim(s); }
 
-    static String capitalize(String s) {
+    fn capitalize(String s) : String {
         if (s.length == 0) return s;
         int[] o = new int[s.length];
         for (int i = 0; i < s.length; i++) o[i] = s[i];
@@ -266,7 +266,7 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static String uncapitalize(String s) {
+    fn uncapitalize(String s) : String {
         if (s.length == 0) return s;
         int[] o = new int[s.length];
         for (int i = 0; i < s.length; i++) o[i] = s[i];
@@ -274,7 +274,7 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static String upper(String s) {
+    fn upper(String s) : String {
         int[] o = new int[s.length];
         for (int i = 0; i < s.length; i++) {
             int c = s[i];
@@ -284,7 +284,7 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static String lower(String s) {
+    fn lower(String s) : String {
         int[] o = new int[s.length];
         for (int i = 0; i < s.length; i++) {
             int c = s[i];
@@ -294,12 +294,12 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static int lowerByte(int c) {
+    fn lowerByte(int c) : int {
         if (c >= 65 && c <= 90) return c + 32;
         return c;
     }
 
-    static String swapCase(String s) {
+    fn swapCase(String s) : String {
         int[] o = new int[s.length];
         for (int i = 0; i < s.length; i++) {
             int c = s[i];
@@ -312,7 +312,7 @@ class Str {
 
     /* ── bangun / ubah ───────────────────────────────────────────── */
 
-    static String repeat(String s, int n) {
+    fn repeat(String s, int n) : String {
         if (n <= 0 || s.length == 0) return "";
         int[] o = new int[s.length * n];
         int k = 0;
@@ -322,13 +322,13 @@ class Str {
     }
 
     /* balik byte (ASCII). Untuk UTF-8 gunakan utf8Slice/utf8Reverse. */
-    static String reverse(String s) {
+    fn reverse(String s) : String {
         int[] o = new int[s.length];
         for (int i = 0; i < s.length; i++) o[i] = s[s.length - 1 - i];
         return Net.mkstr(o);
     }
 
-    static String replaceSeq(String s, String old, String nw) {
+    fn replaceSeq(String s, String old, String nw) : String {
         if (old.length == 0) return s;
         int n = count(s, old);
         if (n == 0) return s;
@@ -347,9 +347,9 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static String replace(String s, String old, String nw) { return replaceSeq(s, old, nw); }
+    fn replace(String s, String old, String nw) : String { return replaceSeq(s, old, nw); }
 
-    static String replaceByte(String s, int from, int to) {
+    fn replaceByte(String s, int from, int to) : String {
         int[] o = new int[s.length];
         for (int i = 0; i < s.length; i++) {
             if (s[i] == from) o[i] = to;
@@ -358,7 +358,7 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static String padLeft(String s, int width, int pad) {
+    fn padLeft(String s, int width, int pad) : String {
         if (s.length >= width) return s;
         int[] o = new int[width];
         int fill = width - s.length;
@@ -367,7 +367,7 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static String padRight(String s, int width, int pad) {
+    fn padRight(String s, int width, int pad) : String {
         if (s.length >= width) return s;
         int[] o = new int[width];
         for (int i = 0; i < s.length; i++) o[i] = s[i];
@@ -375,7 +375,7 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static String center(String s, int width, int pad) {
+    fn center(String s, int width, int pad) : String {
         if (s.length >= width) return s;
         int gap = width - s.length;
         int left = gap / 2;
@@ -388,13 +388,13 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static String truncate(String s, int max) {
+    fn truncate(String s, int max) : String {
         if (max <= 0) return "";
         if (s.length <= max) return s;
         return sub(s, 0, max);
     }
 
-    static String ellipsis(String s, int max) {
+    fn ellipsis(String s, int max) : String {
         if (max <= 0) return "";
         if (s.length <= max) return s;
         if (max <= 3) return sub(s, 0, max);
@@ -403,14 +403,14 @@ class Str {
 
     /* ── split / lines / words ───────────────────────────────────── */
 
-    static int splitCountChar(String s, int sep) {
+    fn splitCountChar(String s, int sep) : int {
         if (s.length == 0) return 0;
         int n = 1;
         for (int i = 0; i < s.length; i++) if (s[i] == sep) n++;
         return n;
     }
 
-    static String splitAtChar(String s, int sep, int idx) {
+    fn splitAtChar(String s, int sep, int idx) : String {
         int k = 0;
         int st = 0;
         for (int i = 0; i <= s.length; i++) {
@@ -444,13 +444,13 @@ class Str {
         return o;
     }
 
-    static int splitCount(String s, String sep) {
+    fn splitCount(String s, String sep) : int {
         if (s.length == 0) return 0;
         if (sep.length == 0) return 1;
         return 1 + count(s, sep);
     }
 
-    static String splitAt(String s, String sep, int idx) {
+    fn splitAt(String s, String sep, int idx) : String {
         if (sep.length == 0) return idx == 0 ? s : "";
         int k = 0;
         int st = 0;
@@ -521,7 +521,7 @@ class Str {
 
     /* ── angka ↔ teks ────────────────────────────────────────────── */
 
-    static String fromInt(int v) {
+    fn fromInt(int v) : String {
         return Net.mkstr(intBytes(v));
     }
 
@@ -542,13 +542,13 @@ class Str {
     }
 
     /* uint32 dalam nilai kanonik int (zero-extended) */
-    static String fromUInt(int v) {
+    fn fromUInt(int v) : String {
         if (v >= 0) return fromInt(v);
         long u = ((long)v) & 4294967295L;
         return fromLong(u);
     }
 
-    static String fromLong(long v) {
+    fn fromLong(long v) : String {
         boolean neg = v < 0;
         long n = v;
         int[] tmp = new int[24];
@@ -570,7 +570,7 @@ class Str {
     }
 
     /* uint64: divisi unsigned bit-per-bit */
-    static String fromULong(long v) {
+    fn fromULong(long v) : String {
         if (v >= 0) return fromLong(v);
         int[] tmp = new int[24];
         int k = 0;
@@ -593,37 +593,37 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static String boolText(boolean b) {
+    fn boolText(boolean b) : String {
         if (b) return "true";
         return "false";
     }
 
-    static String fromBool(boolean b) { return boolText(b); }
+    fn fromBool(boolean b) : String { return boolText(b); }
 
     /* varian skalar: tidak ada overloading di Kopi, jadi nama eksplisit */
-    static String fromByte(byte v) { return fromInt((int)v); }
+    fn fromByte(byte v) : String { return fromInt((int)v); }
 
-    static String fromShort(short v) { return fromInt((int)v); }
+    fn fromShort(short v) : String { return fromInt((int)v); }
 
-    static String fromUInt8(uint8 v) { return fromInt((int)v); }
+    fn fromUInt8(uint8 v) : String { return fromInt((int)v); }
 
-    static String fromUInt16(uint16 v) { return fromInt((int)v); }
+    fn fromUInt16(uint16 v) : String { return fromInt((int)v); }
 
-    static String fromUInt32(uint32 v) { return fromUInt((int)v); }
+    fn fromUInt32(uint32 v) : String { return fromUInt((int)v); }
 
-    static String fromUInt64(uint64 v) { return fromULong((long)v); }
+    fn fromUInt64(uint64 v) : String { return fromULong((long)v); }
 
-    static String fromFloat(float v) { return fromDouble((double)v); }
+    fn fromFloat(float v) : String { return fromDouble((double)v); }
 
     /* satu code point (0..255) menjadi teks */
-    static String fromChar(int c) {
+    fn fromChar(int c) : String {
         int[] o = new int[1];
         o[0] = c & 255;
         return Net.mkstr(o);
     }
 
     /* double → desimal sederhana (maks 6 digit pecahan, nol ekor dibuang) */
-    static String fromDouble(double d) {
+    fn fromDouble(double d) : String {
         boolean neg = d < 0.0;
         boolean isnan = d != d;
         double x = d;
@@ -658,7 +658,7 @@ class Str {
     }
 
     /* angka desimal di awal teks; berhenti pada karakter non-digit */
-    static int toInt(String s) {
+    fn toInt(String s) : int {
         int i = 0;
         boolean neg = false;
         if (i < s.length && s[i] == 45) { neg = true; i++; }
@@ -674,7 +674,7 @@ class Str {
         return r;
     }
 
-    static int toIntOr(String s, int def) {
+    fn toIntOr(String s, int def) : int {
         if (s.length == 0) return def;
         int i = 0;
         if (s[i] == 45 || s[i] == 43) i++;
@@ -685,7 +685,7 @@ class Str {
         return toInt(s);
     }
 
-    static long toLong(String s) {
+    fn toLong(String s) : long {
         int i = 0;
         boolean neg = false;
         if (i < s.length && s[i] == 45) { neg = true; i++; }
@@ -701,7 +701,7 @@ class Str {
         return r;
     }
 
-    static int parseInt(String s, int radix) {
+    fn parseInt(String s, int radix) : int {
         if (radix < 2 || radix > 36) return 0;
         int i = 0;
         boolean neg = false;
@@ -718,7 +718,7 @@ class Str {
         return (int)r;
     }
 
-    static long parseLong(String s, int radix) {
+    fn parseLong(String s, int radix) : long {
         if (radix < 2 || radix > 36) return 0;
         int i = 0;
         boolean neg = false;
@@ -735,7 +735,7 @@ class Str {
         return r;
     }
 
-    static int digitValue(int c) {
+    fn digitValue(int c) : int {
         if (c >= 48 && c <= 57) return c - 48;
         if (c >= 97 && c <= 122) return c - 87;
         if (c >= 65 && c <= 90) return c - 55;
@@ -743,7 +743,7 @@ class Str {
     }
 
     /* double sederhana: [-]digit[.digit][e[+-]digit] */
-    static double toDouble(String s) {
+    fn toDouble(String s) : double {
         int i = 0;
         boolean neg = false;
         if (i < s.length && s[i] == 45) { neg = true; i++; }
@@ -783,22 +783,22 @@ class Str {
     }
 
     /* varian skalar hasil parsing */
-    static byte toByte(String s) { return (byte)toInt(s); }
+    fn toByte(String s) : byte { return (byte)toInt(s); }
 
-    static short toShort(String s) { return (short)toInt(s); }
+    fn toShort(String s) : short { return (short)toInt(s); }
 
-    static uint8 toUInt8(String s) { return (uint8)toInt(s); }
+    fn toUInt8(String s) : uint8 { return (uint8)toInt(s); }
 
-    static uint16 toUInt16(String s) { return (uint16)toInt(s); }
+    fn toUInt16(String s) : uint16 { return (uint16)toInt(s); }
 
-    static uint32 toUInt32(String s) { return (uint32)toLong(s); }
+    fn toUInt32(String s) : uint32 { return (uint32)toLong(s); }
 
-    static uint64 toUInt64(String s) { return (uint64)toLong(s); }
+    fn toUInt64(String s) : uint64 { return (uint64)toLong(s); }
 
-    static float toFloat(String s) { return (float)toDouble(s); }
+    fn toFloat(String s) : float { return (float)toDouble(s); }
 
     /* true: "true", "1", "yes", "on" (tanpa beda huruf besar/kecil) */
-    static boolean toBool(String s) {
+    fn toBool(String s) : boolean {
         if (s == "1") return true;
         if (equalsIgnoreCase(s, "true")) return true;
         if (equalsIgnoreCase(s, "yes")) return true;
@@ -808,13 +808,13 @@ class Str {
 
     /* ── validasi bentuk ─────────────────────────────────────────── */
 
-    static boolean isDigits(String s) {
+    fn isDigits(String s) : boolean {
         if (s.length == 0) return false;
         for (int i = 0; i < s.length; i++) if (s[i] < 48 || s[i] > 57) return false;
         return true;
     }
 
-    static boolean isNumber(String s) {
+    fn isNumber(String s) : boolean {
         if (s.length == 0) return false;
         int i = 0;
         if (s[i] == 45 || s[i] == 43) i++;
@@ -830,7 +830,7 @@ class Str {
         return dig;
     }
 
-    static boolean isHex(String s) {
+    fn isHex(String s) : boolean {
         if (s.length == 0) return false;
         for (int i = 0; i < s.length; i++) if (digitValue(s[i]) < 0 || digitValue(s[i]) >= 16) return false;
         return true;
@@ -838,7 +838,7 @@ class Str {
 
     /* ── hex ─────────────────────────────────────────────────────── */
 
-    static String toHex(String s) {
+    fn toHex(String s) : String {
         int[] o = new int[s.length * 2];
         int k = 0;
         for (int i = 0; i < s.length; i++) {
@@ -849,13 +849,13 @@ class Str {
         return Net.mkstr(o);
     }
 
-    static int hexChar(int v) {
+    fn hexChar(int v) : int {
         if (v < 10) return 48 + v;
         return 87 + v;
     }
 
     /* byte dari pasangan hex; berhenti pada pasangan tidak valid */
-    static String fromHex(String s) {
+    fn fromHex(String s) : String {
         int n = s.length / 2;
         int[] o = new int[n];
         int k = 0;
@@ -877,7 +877,7 @@ class Str {
     /* ── UTF-8 ───────────────────────────────────────────────────── */
 
     /* jumlah code point (byte non-continuation) */
-    static int utf8Count(String s) {
+    fn utf8Count(String s) : int {
         int n = 0;
         for (int i = 0; i < s.length; i++) {
             if ((s[i] & 192) != 128) n++;
@@ -885,7 +885,7 @@ class Str {
         return n;
     }
 
-    static boolean utf8Valid(String s) {
+    fn utf8Valid(String s) : boolean {
         int i = 0;
         while (i < s.length) {
             int c = s[i] & 255;
@@ -905,7 +905,7 @@ class Str {
     }
 
     /* offset byte untuk indeks code point ke-cp (0..utf8Count) */
-    static int utf8Offset(String s, int cp) {
+    fn utf8Offset(String s, int cp) : int {
         if (cp <= 0) return 0;
         int n = 0;
         int i = 0;
@@ -924,7 +924,7 @@ class Str {
     }
 
     /* potong n code point mulai code point from (bukan byte) */
-    static String utf8Slice(String s, int from, int n) {
+    fn utf8Slice(String s, int from, int n) : String {
         if (from < 0) from = 0;
         if (n < 0) n = 0;
         int a = utf8Offset(s, from);
@@ -933,7 +933,7 @@ class Str {
     }
 
     /* code point pertama pada byte offset i (-1 bila tidak valid) */
-    static int utf8CodeAt(String s, int i) {
+    fn utf8CodeAt(String s, int i) : int {
         if (i < 0 || i >= s.length) return -1;
         int c = s[i] & 255;
         if (c < 128) return c;
@@ -962,7 +962,7 @@ class Str {
     }
 
     /* balik per code point (UTF-8 aman untuk teks valid) */
-    static String utf8Reverse(String s) {
+    fn utf8Reverse(String s) : String {
         int n = utf8Count(s);
         int[] o = new int[s.length];
         int k = 0;
@@ -976,11 +976,11 @@ class Str {
 
     /* ── output ──────────────────────────────────────────────────── */
 
-    static void print(String s) {
+    fn print(String s)  {
         for (int i = 0; i < s.length; i++) Net.wrb(1, s[i]);
     }
 
-    static void line(String s) {
+    fn line(String s)  {
         print(s);
         Net.wrb(1, 10);
     }

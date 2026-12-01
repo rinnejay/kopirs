@@ -1,10 +1,10 @@
 // ObjParser.kop — adapter sederhana agar Car.kop bisa pakai ObjReader+MtlLibrary.
 // API yang dibutuhkan Car.kop: ObjParser.fromText(String) → ObjParser; .getMesh() → Mesh
 
-import ObjReader;
-import ObjModel;
-import ObjPart;
-import Mesh;
+use ObjReader;
+use ObjModel;
+use ObjPart;
+use Mesh;
 
 class ObjParser {
     ObjModel model;

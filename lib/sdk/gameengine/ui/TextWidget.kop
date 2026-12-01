@@ -3,8 +3,8 @@
 // Catatan: nama modul "Text" sudah dipakai lib/text/Text.kop (byte
 // builder), jadi modul UI ini dinamai TextWidget agar tidak bentrok.
 
-import Widget;
-import Color;
+use Widget;
+use Color;
 
 class TextWidget {
     static Widget make(String s) {
@@ -23,12 +23,12 @@ class TextWidget {
         return w;
     }
 
-    static void setText(Widget w, String s) {
+    fn setText(Widget w, String s)  {
         w.text = s;
         w.width = (float)s.length * 8.0f;
     }
 
-    static void setColor(Widget w, int c) { w.textColor = c; }
+    fn setColor(Widget w, int c)  { w.textColor = c; }
 
-    static float textWidth(Widget w) { return (float)w.text.length * 8.0f; }
+    fn textWidth(Widget w) : float { return (float)w.text.length * 8.0f; }
 }

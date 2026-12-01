@@ -3,8 +3,8 @@
 // Anchor diberikan dalam koordinat lokal masing-masing body; pemanggil
 // memakai Body2D.localPoint(wx,wy) untuk mendapatkan nilainya.
 
-import Joint2D;
-import JointType;
+use Joint2D;
+use JointType;
 
 class RevoluteJoint2D {
     static Joint2D make(int a, int b, float lax, float lay, float lbx, float lby) {

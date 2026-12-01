@@ -3,7 +3,7 @@
 
 class F32 {
     // 2^n untuk -149..128
-    static float pow2(int n) {
+    fn pow2(int n) : float {
         float p = 1.0f;
         int i = 0;
         if (n >= 0) {
@@ -14,7 +14,7 @@ class F32 {
         return p;
     }
 
-    static int toBits(float f) {
+    fn toBits(float f) : int {
         if (f != f) { return 0x7FC00000; }
         int sign = 0;
         if (f < 0.0f) { sign = -2147483647 - 1; f = 0.0f - f; }
@@ -38,7 +38,7 @@ class F32 {
         return sign | (exp << 23) | (mant & 0x7FFFFF);
     }
 
-    static float fromBits(int b) {
+    fn fromBits(int b) : float {
         float sign = 1.0f;
         if (b < 0) { sign = -1.0f; b = b & 0x7FFFFFFF; }
         int exp = (b >>> 23) & 0xFF;

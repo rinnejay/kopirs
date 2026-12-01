@@ -13,23 +13,23 @@
 //   ObjModel m = KcmModel.load("assets/kcm/ganghous01_lax.kcm");
 //   if (m != null) m.draw(r3d, model, cam, g, sw, sh);
 
-import File;
-import Net;
-import Str;
-import ObjModel;
-import ObjPart;
-import MtlMaterial;
-import MtlLibrary;
-import Mesh;
+use File;
+use Net;
+use Str;
+use ObjModel;
+use ObjPart;
+use MtlMaterial;
+use MtlLibrary;
+use Mesh;
 
 class KcmModel {
-    static int u16(uint8[] b, int o) {
+    fn u16(uint8[] b, int o) : int {
         int lo = (int)b[o] & 255;
         int hi = (int)b[o + 1] & 255;
         return lo | (hi << 8);
     }
 
-    static int u32(uint8[] b, int o) {
+    fn u32(uint8[] b, int o) : int {
         int b0 = (int)b[o] & 255;
         int b1 = (int)b[o + 1] & 255;
         int b2 = (int)b[o + 2] & 255;
@@ -38,14 +38,14 @@ class KcmModel {
         return v;
     }
 
-    static int i16(uint8[] b, int o) {
+    fn i16(uint8[] b, int o) : int {
         int v = u16(b, o);
         if (v >= 32768) v = v - 65536;
         return v;
     }
 
     // salin `len` byte dari blob nama menjadi String
-    static String nameAt(uint8[] b, int base, int off, int len) {
+    fn nameAt(uint8[] b, int base, int off, int len) : String {
         if (len <= 0) return "";
         int[] tmp = new int[len];
         int i = 0;
@@ -57,7 +57,7 @@ class KcmModel {
         return Net.mkstr(tmp);
     }
 
-    static boolean tagOk(uint8[] b) {
+    fn tagOk(uint8[] b) : boolean {
         if (b.length < 64) return false;
         if (((int)b[0] & 255) != 75) return false;   // K
         if (((int)b[1] & 255) != 67) return false;   // C
@@ -356,7 +356,7 @@ class KcmModel {
     // 1 part": tiap file hanya berisi satu part, lalu runtime menyatukannya
     // kembali menjadi satu model (tanpa offset indeks — tiap part punya
     // Mesh sendiri, jadi cukup menyambung linked list).
-    static void merge(ObjModel dst, ObjModel src) {
+    fn merge(ObjModel dst, ObjModel src)  {
         if (dst == null || src == null) return;
         if (src.partCount == 0) return;
         ObjPart p = src.head.next;

@@ -4,7 +4,7 @@
 // dimensi + vertex lokal. Massa/inertia/AABB dihitung dari sini.
 // Collider menempel pada body lewat offset lokal.
 
-import Math2D;
+use Math2D;
 
 class Collider2D {
     int shape;
@@ -80,11 +80,11 @@ class Collider2D {
         return c;
     }
 
-    void setOffset(float ox, float oy) { this.offsetX = ox; this.offsetY = oy; }
-    void setSensor(int on) { this.sensor = on != 0 ? 1 : 0; }
-    void setDensity(float d) { this.density = d; }
+    fn setOffset(float ox, float oy)  { this.offsetX = ox; this.offsetY = oy; }
+    fn setSensor(int on)  { this.sensor = on != 0 ? 1 : 0; }
+    fn setDensity(float d)  { this.density = d; }
 
-    float area() {
+    fn area() : float {
         if (this.shape == 0) return Math2D.PI() * this.radius * this.radius;
         if (this.shape == 1) return 4.0f * this.halfW * this.halfH;
         if (this.shape == 3) {
@@ -102,10 +102,10 @@ class Collider2D {
         return a * 0.5f;
     }
 
-    float massFor(float density) { return this.area() * density; }
+    fn massFor(float density) : float { return this.area() * density; }
 
     // inertia terhadap pusat massa (massa sudah diketahui)
-    float inertiaFor(float mass) {
+    fn inertiaFor(float mass) : float {
         if (this.shape == 0) return 0.5f * mass * this.radius * this.radius;
         if (this.shape == 1) {
             return mass * (4.0f * this.halfW * this.halfW + 4.0f * this.halfH * this.halfH) / 12.0f;
@@ -114,7 +114,7 @@ class Collider2D {
     }
 
     // AABB dunia; out[0]=minX out[1]=minY out[2]=maxX out[3]=maxY
-    void worldAabb(float px, float py, float angle, float[] out) {
+    fn worldAabb(float px, float py, float angle, float[] out)  {
         if (this.shape == 0) {
             out[0] = px - this.radius;
             out[1] = py - this.radius;
@@ -149,14 +149,14 @@ class Collider2D {
     }
 
     // vertex lokal ke dunia
-    void worldVertex(int i, float px, float py, float angle, float[] out) {
+    fn worldVertex(int i, float px, float py, float angle, float[] out)  {
         float c = Math2D.cos(angle);
         float s = Math2D.sin(angle);
         out[0] = px + this.vx[i] * c - this.vy[i] * s;
         out[1] = py + this.vx[i] * s + this.vy[i] * c;
     }
 
-    boolean containsPoint(float px, float py, float bx, float by, float angle) {
+    fn containsPoint(float px, float py, float bx, float by, float angle) : boolean {
         float c = Math2D.cos(angle);
         float s = Math2D.sin(angle);
         float dx = px - bx;

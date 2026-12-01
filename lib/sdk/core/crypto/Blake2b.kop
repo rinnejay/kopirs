@@ -58,13 +58,13 @@ class Blake2b {
     }
 
     /* rotasi kanan 64-bit */
-    private static long ror(long x, int n) {
+    fn ror(long x, int n) : long {
         if (n == 0) return x;
         return (x >>> n) | (x << (64 - n));
     }
 
     /* fungsi G (v = 16 kata keadaan) */
-    private static void g(long[] v, int a, int b, int c, int d, long x, long y) {
+    fn g(long[] v, int a, int b, int c, int d, long x, long y)  {
         v[a] = v[a] + v[b] + x;
         v[d] = ror(v[d] ^ v[a], 32);
         v[c] = v[c] + v[d];
@@ -76,7 +76,7 @@ class Blake2b {
     }
 
     /* kompresi F: h (8 kata) & m (blok 128 byte) & t (counter 128 bit) */
-    private static void compress(long[] h, int[] m, long t0, long t1, boolean last) {
+    fn compress(long[] h, int[] m, long t0, long t1, boolean last)  {
         long[] iv = iv();
         int[] sg = sigma();
         long[] v = new long[16];

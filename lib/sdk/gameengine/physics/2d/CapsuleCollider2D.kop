@@ -4,8 +4,8 @@
 // tumbukan terhadap lingkaran/kotak (disederhanakan jadi 2 lingkaran
 // ujung pada solver utama).
 
-import Collider2D;
-import Math2D;
+use Collider2D;
+use Math2D;
 
 class CapsuleCollider2D {
     static Collider2D make(float halfW, float radius) {
@@ -13,7 +13,7 @@ class CapsuleCollider2D {
     }
 
     // jarak titik (px,py) ke segmen (-hw,0)-(hw,0) dalam lokal
-    static float pointSegmentDist(float px, float py, float hw) {
+    fn pointSegmentDist(float px, float py, float hw) : float {
         float t = px;
         if (t < 0.0f - hw) t = 0.0f - hw;
         if (t > hw) t = hw;
@@ -22,7 +22,7 @@ class CapsuleCollider2D {
         return Math2D.sqrt(dx * dx + dy * dy);
     }
 
-    static boolean contains(float px, float py, float hw, float radius) {
+    fn contains(float px, float py, float hw, float radius) : boolean {
         return pointSegmentDist(px, py, hw) <= radius;
     }
 }

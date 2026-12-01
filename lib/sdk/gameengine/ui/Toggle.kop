@@ -1,7 +1,7 @@
 // ui/Toggle.kop — sakelar on/off (Fase 8).
 
-import Widget;
-import Color;
+use Widget;
+use Color;
 
 class Toggle {
     static Widget make(String label, boolean on) {
@@ -15,24 +15,24 @@ class Toggle {
         return w;
     }
 
-    static boolean isOn(Widget w) { return w.checked != 0; }
+    fn isOn(Widget w) : boolean { return w.checked != 0; }
 
-    static void setOn(Widget w, boolean on) { w.checked = on ? 1 : 0; }
+    fn setOn(Widget w, boolean on)  { w.checked = on ? 1 : 0; }
 
-    static boolean toggle(Widget w) {
+    fn toggle(Widget w) : boolean {
         w.checked = w.checked == 0 ? 1 : 0;
         return w.checked != 0;
     }
 
     // klik = ubah state + tandai clicked sekali
-    static boolean click(Widget w) {
+    fn click(Widget w) : boolean {
         boolean v = Toggle.toggle(w);
         w.clicked = 1;
         w.clickCount = w.clickCount + 1;
         return v;
     }
 
-    static int knobX(Widget w) {
+    fn knobX(Widget w) : int {
         if (w.checked != 0) return 1;
         return 0;
     }

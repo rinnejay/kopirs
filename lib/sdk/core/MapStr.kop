@@ -19,11 +19,11 @@ class MapStr {
         return m;
     }
 
-    static int cap(int[] m) { return m[0]; }
-    static int size(int[] m) { return m[1]; }
-    static int poolUsed(int[] m) { return m[2]; }
+    fn cap(int[] m) : int { return m[0]; }
+    fn size(int[] m) : int { return m[1]; }
+    fn poolUsed(int[] m) : int { return m[2]; }
 
-    private static int hash(int[] k) {
+    fn hash(int[] k) : int {
         int h = (int)2166136261L;
         for (int i = 0; i < k.length; i++) {
             h = h ^ (k[i] & 255);
@@ -34,7 +34,7 @@ class MapStr {
         return h;
     }
 
-    private static boolean same(int[] m, int slot, int[] key, int h) {
+    fn same(int[] m, int slot, int[] key, int h) : boolean {
         int c = m[0];
         if (m[4 + slot] != h) return false;
         int len = m[4 + 2 * c + slot];
@@ -46,7 +46,7 @@ class MapStr {
         return true;
     }
 
-    private static int find(int[] m, int[] key) {
+    fn find(int[] m, int[] key) : int {
         int c = m[0];
         int h = hash(key);
         int i = h & (c - 1);
@@ -59,21 +59,21 @@ class MapStr {
         return -1;
     }
 
-    static boolean has(int[] m, String key) { return find(m, Net.strbytes(key)) >= 0; }
+    fn has(int[] m, String key) : boolean { return find(m, Net.strbytes(key)) >= 0; }
 
-    static int get(int[] m, String key) {
+    fn get(int[] m, String key) : int {
         int i = find(m, Net.strbytes(key));
         if (i < 0) return 0;
         return m[4 + 3 * m[0] + i];
     }
 
-    static int getOr(int[] m, String key, int def) {
+    fn getOr(int[] m, String key, int def) : int {
         int i = find(m, Net.strbytes(key));
         if (i < 0) return def;
         return m[4 + 3 * m[0] + i];
     }
 
-    private static boolean place(int[] m, int at, int[] key, int h, int v) {
+    fn place(int[] m, int at, int[] key, int h, int v) : boolean {
         int c = m[0];
         int used = m[2];
         if (used + key.length > m[3]) return false;
@@ -88,7 +88,7 @@ class MapStr {
         return true;
     }
 
-    static boolean put(int[] m, String key, int v) {
+    fn put(int[] m, String key, int v) : boolean {
         int[] kb = Net.strbytes(key);
         int c = m[0];
         int h = hash(kb);
@@ -113,33 +113,33 @@ class MapStr {
         return false;
     }
 
-    static boolean remove(int[] m, String key) {
+    fn remove(int[] m, String key) : boolean {
         return removeAt(m, find(m, Net.strbytes(key)));
     }
 
     /* hapus berdasarkan slot yang sudah diketahui (mis. saat sweep) */
-    static boolean removeAt(int[] m, int slot) {
+    fn removeAt(int[] m, int slot) : boolean {
         if (slot < 0 || slot >= m[0] || !used(m, slot)) return false;
         m[4 + slot] = TOMB();
         m[1] = m[1] - 1;
         return true;
     }
 
-    static void clear(int[] m) {
+    fn clear(int[] m)  {
         int c = m[0];
         for (int i = 0; i < c; i++) m[4 + i] = 0;
         m[1] = 0;
         m[2] = 0;
     }
 
-    static boolean used(int[] m, int i) {
+    fn used(int[] m, int i) : boolean {
         int h = m[4 + i];
         return h != 0 && h != TOMB();
     }
 
-    static int valAtSlot(int[] m, int i) { return m[4 + 3 * m[0] + i]; }
+    fn valAtSlot(int[] m, int i) : int { return m[4 + 3 * m[0] + i]; }
 
-    static String keyAtSlot(int[] m, int i) {
+    fn keyAtSlot(int[] m, int i) : String {
         int c = m[0];
         int off = m[4 + c + i];
         int len = m[4 + 2 * c + i];

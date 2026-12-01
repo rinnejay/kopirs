@@ -39,7 +39,7 @@ class Mixer {
         this.addGroup("voice", 1.0f);
     }
 
-    void addGroup(String n, float v) {
+    fn addGroup(String n, float v)  {
         if (this.find(n) != this.head) return;
         MixerGroup g = MixerGroup.make(n, v);
         MixerGroup cur = this.head;
@@ -58,35 +58,35 @@ class Mixer {
         return this.head;
     }
 
-    boolean has(String n) { return this.find(n) != this.head; }
+    fn has(String n) : boolean { return this.find(n) != this.head; }
 
-    void setVolume(String n, float v) {
+    fn setVolume(String n, float v)  {
         if (v < 0.0f) v = 0.0f;
         MixerGroup g = this.find(n);
         if (g == this.head) return;
         g.volume = v;
     }
 
-    float volume(String n) {
+    fn volume(String n) : float {
         MixerGroup g = this.find(n);
         if (g == this.head) return 0.0f;
         return g.volume;
     }
 
-    void setMute(String n, boolean on) {
+    fn setMute(String n, boolean on)  {
         MixerGroup g = this.find(n);
         if (g == this.head) return;
         g.muted = on ? 1 : 0;
     }
 
-    boolean muted(String n) {
+    fn muted(String n) : boolean {
         MixerGroup g = this.find(n);
         if (g == this.head) return true;
         return g.muted != 0;
     }
 
     // gain akhir = master global * volume grup (0 bila mute)
-    float effective(String n) {
+    fn effective(String n) : float {
         MixerGroup g = this.find(n);
         if (g == this.head) return 0.0f;
         if (g.muted != 0) return 0.0f;
@@ -99,9 +99,9 @@ class Mixer {
         return m * g.volume;
     }
 
-    int count() { return this.groupCount; }
+    fn count() : int { return this.groupCount; }
 
-    String nameAt(int i) {
+    fn nameAt(int i) : String {
         int k = 0;
         MixerGroup g = this.head.next;
         while (g != this.head) {

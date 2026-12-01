@@ -1,5 +1,5 @@
-import MtlMaterial;
-import Mesh;
+use MtlMaterial;
+use Mesh;
 
 class ObjPart {
     String objectName;

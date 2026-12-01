@@ -20,9 +20,9 @@
  *   modulusOf(keyDer) / exponentOf(keyDer) → big integer (limb int[])
  */
 
-import BigInt;
-import Der;
-import Hash;
+use BigInt;
+use Der;
+use Hash;
 
 class Rsa {
 
@@ -106,7 +106,7 @@ class Rsa {
     }
 
     /* jumlah INTEGER di dalam SEQUENCE (9 → kunci privat, 2 → publik) */
-    private static int countInts(int[] der) {
+    fn countInts(int[] der) : int {
         int[] o = new int[4];
         Der.tlv(der, 0, o);
         if (o[0] != 48) return 0;
@@ -237,7 +237,7 @@ class Rsa {
     }
 
     /* verifikasi tanda tangan (digest harus digest SHA-* yang sama) */
-    static boolean verify(int[] pubDer, int[] digest, int[] sig, String alg) {
+    fn verify(int[] pubDer, int[] digest, int[] sig, String alg) : boolean {
         int[] n = nthInt(pubDer, 0);
         int[] e = nthInt(pubDer, 1);
         if (n.length == 0 || e.length == 0) return false;

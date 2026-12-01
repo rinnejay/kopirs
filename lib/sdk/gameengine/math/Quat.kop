@@ -1,5 +1,5 @@
-import F;
-import Vec3;
+use F;
+use Vec3;
 // Quat.kop — Quaternion untuk rotasi 3D.
 
 class Quat {
@@ -160,10 +160,10 @@ class Quat {
     }
 
 
-    float dot(Quat b) { return this.x*b.x + this.y*b.y + this.z*b.z + this.w*b.w; }
-    float length() { return F.sqrt(this.x*this.x + this.y*this.y + this.z*this.z + this.w*this.w); }
+    fn dot(Quat b) : float { return this.x*b.x + this.y*b.y + this.z*b.z + this.w*b.w; }
+    fn length() : float { return F.sqrt(this.x*this.x + this.y*this.y + this.z*this.z + this.w*this.w); }
 
-    boolean equals(Quat b) {
+    fn equals(Quat b) : boolean {
         return (F.abs(this.x - b.x) < 1e-7f && F.abs(this.y - b.y) < 1e-7f &&
                 F.abs(this.z - b.z) < 1e-7f && F.abs(this.w - b.w) < 1e-7f) ||
                (F.abs(this.x + b.x) < 1e-7f && F.abs(this.y + b.y) < 1e-7f &&

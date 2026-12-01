@@ -6,13 +6,13 @@
 //
 // Bentuk: SHAPE_CIRCLE, SHAPE_BOX, SHAPE_POLYGON, SHAPE_CAPSULE.
 
-import Vec2;
-import Math2D;
+use Vec2;
+use Math2D;
 
 class BodyType {
-    static int STATIC() { return 0; }
-    static int KINEMATIC() { return 1; }
-    static int DYNAMIC() { return 2; }
+    fn STATIC() : int { return 0; }
+    fn KINEMATIC() : int { return 1; }
+    fn DYNAMIC() : int { return 2; }
 }
 
 class Body2D {
@@ -78,10 +78,10 @@ class Body2D {
         this.mask = 1;
     }
 
-    static int SHAPE_CIRCLE() { return 0; }
-    static int SHAPE_BOX() { return 1; }
-    static int SHAPE_POLYGON() { return 2; }
-    static int SHAPE_CAPSULE() { return 3; }
+    fn SHAPE_CIRCLE() : int { return 0; }
+    fn SHAPE_BOX() : int { return 1; }
+    fn SHAPE_POLYGON() : int { return 2; }
+    fn SHAPE_CAPSULE() : int { return 3; }
 
     static Body2D circle(float x, float y, float r, float m) {
         Body2D b = new Body2D();
@@ -142,7 +142,7 @@ class Body2D {
         return b;
     }
 
-    void setMass(float m) {
+    fn setMass(float m)  {
         this.mass = m;
         if (m <= 0.0f || this.type == 0) {
             this.invMass = 0.0f;
@@ -163,38 +163,38 @@ class Body2D {
         this.invInertia = 1.0f / in;
     }
 
-    void setStatic() { this.type = 0; this.setMass(0.0f); }
-    void setDynamic(float m) { this.type = 2; this.setMass(m); }
-    void setKinematic() { this.type = 1; this.setMass(0.0f); }
-    void setRotation(float rad) { this.rotation = rad; }
-    void setVelocity(float vx, float vy) { this.velocity = Vec2.from(vx, vy); }
-    void setAngularVelocity(float w) { this.angularVelocity = w; }
-    void setRestitution(float e) { this.restitution = e; }
-    void setFriction(float f) { this.friction = f; }
-    void setGravityScale(float g) { this.gravityScale = g; }
-    void setBullet(int on) { this.isBullet = on != 0 ? 1 : 0; }
-    void setGroup(int g) { this.group = g; }
-    void setMask(int m) { this.mask = m; }
+    fn setStatic()  { this.type = 0; this.setMass(0.0f); }
+    fn setDynamic(float m)  { this.type = 2; this.setMass(m); }
+    fn setKinematic()  { this.type = 1; this.setMass(0.0f); }
+    fn setRotation(float rad)  { this.rotation = rad; }
+    fn setVelocity(float vx, float vy)  { this.velocity = Vec2.from(vx, vy); }
+    fn setAngularVelocity(float w)  { this.angularVelocity = w; }
+    fn setRestitution(float e)  { this.restitution = e; }
+    fn setFriction(float f)  { this.friction = f; }
+    fn setGravityScale(float g)  { this.gravityScale = g; }
+    fn setBullet(int on)  { this.isBullet = on != 0 ? 1 : 0; }
+    fn setGroup(int g)  { this.group = g; }
+    fn setMask(int m)  { this.mask = m; }
 
-    void applyForce(float fx, float fy) {
+    fn applyForce(float fx, float fy)  {
         this.force = Vec2.from(this.force.x + fx, this.force.y + fy);
     }
 
-    void applyTorque(float t) { this.torque = this.torque + t; }
+    fn applyTorque(float t)  { this.torque = this.torque + t; }
 
-    void applyImpulse(float ix, float iy) {
+    fn applyImpulse(float ix, float iy)  {
         if (this.invMass == 0.0f) return;
         this.velocity = Vec2.from(this.velocity.x + ix * this.invMass,
                                   this.velocity.y + iy * this.invMass);
     }
 
-    void applyAngularImpulse(float j) {
+    fn applyAngularImpulse(float j)  {
         if (this.invInertia == 0.0f) return;
         this.angularVelocity = this.angularVelocity + j * this.invInertia;
     }
 
     // impuls pada titik dunia → linier + sudut
-    void applyImpulseAt(float ix, float iy, float px, float py) {
+    fn applyImpulseAt(float ix, float iy, float px, float py)  {
         this.applyImpulse(ix, iy);
         float rx = px - this.position.x;
         float ry = py - this.position.y;
@@ -222,7 +222,7 @@ class Body2D {
         return Vec2.from(lx * c - ly * s, lx * s + ly * c);
     }
 
-    float kineticEnergy() {
+    fn kineticEnergy() : float {
         float v2 = this.velocity.x * this.velocity.x + this.velocity.y * this.velocity.y;
         return 0.5f * this.mass * v2 + 0.5f * this.inertia * this.angularVelocity * this.angularVelocity;
     }

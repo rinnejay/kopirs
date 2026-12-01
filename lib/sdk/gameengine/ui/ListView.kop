@@ -1,8 +1,8 @@
 // ui/ListView.kop — daftar item dapat dipilih (Fase 8).
 
-import Widget;
-import ScrollView;
-import Color;
+use Widget;
+use ScrollView;
+use Color;
 
 class ListView {
     static Widget make(float wd, float ht) {
@@ -30,14 +30,14 @@ class ListView {
         return row;
     }
 
-    static int itemCount(Widget list) { return list.childCount; }
+    fn itemCount(Widget list) : int { return list.childCount; }
 
     static Widget itemAt(Widget list, int i) {
         Widget r = list.childAt(i);
         return r;
     }
 
-    static void select(Widget list, int i) {
+    fn select(Widget list, int i)  {
         if (i < 0 || i >= list.childCount) return;
         int k = 0;
         Widget c = list.firstChild;
@@ -53,15 +53,15 @@ class ListView {
         }
     }
 
-    static int selected(Widget list) { return list.selectedIndex; }
+    fn selected(Widget list) : int { return list.selectedIndex; }
 
-    static String selectedLabel(Widget list) {
+    fn selectedLabel(Widget list) : String {
         if (list.selectedIndex < 0) return "";
         Widget r = list.childAt(list.selectedIndex);
         return r.text;
     }
 
-    static void scrollBy(Widget list, float dy) {
+    fn scrollBy(Widget list, float dy)  {
         ScrollView.scrollBy(list, 0.0f, dy);
     }
 }

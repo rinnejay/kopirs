@@ -4,15 +4,15 @@
 // konveks). Kotak dan kapsul dikonversi menjadi poligon sehingga SAT
 // cukup satu implementasi. Hasil ditulis ke Contact2D.
 
-import Contact2D;
-import Math2D;
-import BoxCollider2D;
-import Shape2D;
+use Contact2D;
+use Math2D;
+use BoxCollider2D;
+use Shape2D;
 
 class NarrowPhase {
 
     // proyeksi poligon pada sumbu; out[0]=min out[1]=max
-    static void project(Shape2D s, float nx, float ny, float[] out) {
+    fn project(Shape2D s, float nx, float ny, float[] out)  {
         float mn = s.wx[0] * nx + s.wy[0] * ny;
         float mx = mn;
         int i = 1;
@@ -27,7 +27,7 @@ class NarrowPhase {
     }
 
     // SAT dua poligon; out[0..2] = nx, ny, penetrasi
-    static boolean sat(Shape2D a, Shape2D b, float[] out) {
+    fn sat(Shape2D a, Shape2D b, float[] out) : boolean {
         float best = 1000000.0f;
         float bnx = 0.0f;
         float bny = 1.0f;
@@ -72,7 +72,7 @@ class NarrowPhase {
     // permukaan ke luar), out[2] = penetrasi, out[3..4] = titik kontak.
     // Bila pusat lingkaran sudah di dalam poligon, dipakai sisi terdekat
     // supaya body tidak bisa menembus (tunneling).
-    static boolean circlePoly(Shape2D a, Shape2D b, float[] out) {
+    fn circlePoly(Shape2D a, Shape2D b, float[] out) : boolean {
         float bestD = 1000000.0f;
         float cpx = 0.0f;
         float cpy = 0.0f;
@@ -160,7 +160,7 @@ class NarrowPhase {
     }
 
     // hasil: isi contact (a,b sudah di-set pemanggil)
-    static boolean collide(Contact2D c, Shape2D a, Shape2D b) {
+    fn collide(Contact2D c, Shape2D a, Shape2D b) : boolean {
         float[] out = new float[5];
         if (a.kind == 0 && b.kind == 0) {
             float dx = b.x - a.x;

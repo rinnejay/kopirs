@@ -8,17 +8,17 @@
  * gentlemen..." → ciphertext `d31a8d34...`).
  */
 
-import Hash;
+use Hash;
 
 class ChaCha {
 
-    static int rotl(int x, int n) {
+    fn rotl(int x, int n) : int {
         return (x << n) | (x >>> (32 - n));
     }
 
     /* quarter round: operasi pada referensi array? Kopi tak punya
      * pointer — inline 4-kata lewat indeks state s + offset 0/4/8/12 */
-    static void qr(int[] s, int a, int b, int c, int d) {
+    fn qr(int[] s, int a, int b, int c, int d)  {
         s[a] = Hash.uadd(s[a], s[b]);
         s[d] = rotl(s[d] ^ s[a], 16);
         s[c] = Hash.uadd(s[c], s[d]);
@@ -29,7 +29,7 @@ class ChaCha {
         s[b] = rotl(s[b] ^ s[c], 7);
     }
 
-    static void roundTo(int[] x) {
+    fn roundTo(int[] x)  {
         for (int i = 0; i < 10; i++) {
             /* kolom */
             qr(x, 0, 4, 8, 12);

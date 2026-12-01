@@ -13,7 +13,7 @@ class Crypto {
     /* ── fondasi bitwise tanpa operator bitwise ─────────────────── */
 
     /* xor bit-demi-bit untuk nilai NONNEGATIF < 2^31 */
-    static int bitxor(int a, int b) {
+    fn bitxor(int a, int b) : int {
         int r = 0;
         int p = 1;
         for (int i = 0; i < 31; i++) {
@@ -29,14 +29,14 @@ class Crypto {
     }
 
     /* banding dua array: 1 jika sama panjang & tiap elemen sama */
-    static int arrEq(int[] a, int[] b) {
+    fn arrEq(int[] a, int[] b) : int {
         if (a.length != b.length) return 0;
         for (int i = 0; i < a.length; i++)
             if (a[i] != b[i]) return 0;
         return 1;
     }
 
-    static int abs_(int x) {
+    fn abs_(int x) : int {
         if (x < 0) return -x;
         return x;
     }
@@ -44,7 +44,7 @@ class Crypto {
     /* ── hash ───────────────────────────────────────────────────── */
 
     /* FNV-1a 32-bit darider array byte-as-int (len elemen pertama) */
-    static int fnv1a(int[] data, int len) {
+    fn fnv1a(int[] data, int len) : int {
         int h = (int)2166136261L;
         int HMAX = (int)(4294967296L - 1L);      /* 2^32 - 1 (wrap) */
         for (int i = 0; i < len; i++) {
@@ -60,7 +60,7 @@ class Crypto {
 
     /* Lehmer/LCG (Schrage) — perkiraan berpisah murni int,
      * seed/mulai 1..2^31-2, hasil [0, M) */
-    static int nextRand(int x) {
+    fn nextRand(int x) : int {
         int M = 2147483647;
         int A = 48271;
         int Q = 44488;
@@ -72,7 +72,7 @@ class Crypto {
         return t;
     }
 
-    static int randRange(int seed, int hi) {
+    fn randRange(int seed, int hi) : int {
         if (hi <= 0) return 0;
         int r = nextRand(seed);
         if (r < 0) r = -r;
@@ -83,56 +83,56 @@ class Crypto {
 
     /* identitas aritmétika: A + B = (A⊕B) + 2·(A∧B)  ⟹  ia juga
      * A∧B = (A+B−A⊕B)/2 dan A∨B = A⊕B + A∧B — tanpa operator & | ^ */
-    static int bitand(int a, int b) {
+    fn bitand(int a, int b) : int {
         return (a + b - bitxor(a, b)) / 2;
     }
 
-    static int bitor(int a, int b) {
+    fn bitor(int a, int b) : int {
         return bitxor(a, b) + bitand(a, b);
     }
 
     /* komplemen 31-bit (pelengkap di dalam 0..2^31-1) */
-    static int bitnot(int x) {
+    fn bitnot(int x) : int {
         return 2147483647 - x;
     }
 
     /* 2^n untuk n 0..30 (n=31 membanjir tanda) */
-    static int pow31(int n) {
+    fn pow31(int n) : int {
         int p = 1;
         for (int i = 0; i < n; i++) p = p + p;
         return p;
     }
 
     /* masker n bit terendah */
-    static int mask31(int n) {
+    fn mask31(int n) : int {
         if (n <= 0) return 0;
         if (n >= 31) return 2147483647;
         return pow31(n) - 1;
     }
 
     /* geser kiri, bit di atas 2^31 dibuang */
-    static int shl31(int x, int n) {
+    fn shl31(int x, int n) : int {
         if (n <= 0) return x;
         if (n >= 31) return 0;
         return (x % pow31(31 - n)) * pow31(n);
     }
 
     /* geser kanan logis (masukan positif) */
-    static int shr31(int x, int n) {
+    fn shr31(int x, int n) : int {
         if (n <= 0) return x;
         if (n >= 31) return 0;
         return x / pow31(n);
     }
 
     /* rotasi kiri 31-bit (bit paling atas mengalirlah ke bawah) */
-    static int rotl31(int x, int n) {
+    fn rotl31(int x, int n) : int {
         n = n % 31;
         if (n == 0) return x;
         return shl31(x, n) + x / pow31(31 - n);
     }
 
     /* rotasi kanan */
-    static int rotr31(int x, int n) {
+    fn rotr31(int x, int n) : int {
         return rotl31(x, 31 - (n % 31));
     }
 

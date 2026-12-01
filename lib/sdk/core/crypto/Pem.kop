@@ -8,13 +8,13 @@
  *   encode(der, label)     → teks PEM
  */
 
-import Cipher;
-import Str;
+use Cipher;
+use Str;
 
 class Pem {
 
     /* label dari armor: "CERTIFICATE", "PUBLIC KEY", ... */
-    static String label(String pem) {
+    fn label(String pem) : String {
         int i = Str.indexOf(pem, "-----BEGIN ", 0);
         if (i < 0) return "";
         int j = Str.indexOf(pem, "-----", i + 11);
@@ -39,7 +39,7 @@ class Pem {
     }
 
     /* DER → PEM (baris base64 dilipat 64 karakter) */
-    static String encode(int[] der, String label) {
+    fn encode(int[] der, String label) : String {
         String b64 = Cipher.b64enc(der);
         String out = "-----BEGIN " + label + "-----\n";
         int n = b64.length;

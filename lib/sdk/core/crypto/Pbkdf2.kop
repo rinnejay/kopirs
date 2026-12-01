@@ -3,8 +3,8 @@
 // Dipakai untuk menyimpan kata sandi: hash = PBKDF2(password, salt,
 // iterasi, 32). Verifikasi dengan membandingkan hasil secara konstan.
 
-import Hash;
-import Bytes;
+use Hash;
+use Bytes;
 
 class Pbkdf2 {
 

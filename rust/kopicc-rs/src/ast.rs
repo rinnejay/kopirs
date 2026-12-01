@@ -95,7 +95,7 @@ pub mod st {
 }
 
 /// One AST node; a generic four-child node like the C `Node`.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Node {
     /// Node kind (`ex::*` or `st::*`).
     pub kind: u8,
@@ -342,6 +342,8 @@ pub struct Prog {
     pub traits: Vec<TraitRef>,
     /// Methods in the C list order (new methods are prepended).
     pub methods: Vec<MethodRef>,
+    /// Standalone functions (not inside a class).
+    pub fns: Vec<MethodRef>,
     /// Method count.
     pub nmethods: i32,
     /// Entry method index, `-1` when absent.
@@ -350,6 +352,8 @@ pub struct Prog {
     pub cpool: Vec<String>,
     /// Class currently being parsed.
     pub curcls: Option<String>,
+    /// Function currently being parsed (standalone, not in class).
+    pub curfn: Option<String>,
 }
 
 impl Prog {

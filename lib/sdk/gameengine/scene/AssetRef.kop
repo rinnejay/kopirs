@@ -32,16 +32,16 @@ class AssetRef {
         return a;
     }
 
-    boolean isLoaded() { return this.loaded != 0; }
+    fn isLoaded() : boolean { return this.loaded != 0; }
 
-    void acquire() { this.refCount = this.refCount + 1; }
+    fn acquire()  { this.refCount = this.refCount + 1; }
 
-    int release() {
+    fn release() : int {
         if (this.refCount > 0) this.refCount = this.refCount - 1;
         return this.refCount;
     }
 
-    void free() {
+    fn free()  {
         this.refCount = 0;
         this.loaded = 0;
         this.bytes = 0;

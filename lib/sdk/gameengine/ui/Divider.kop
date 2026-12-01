@@ -1,7 +1,7 @@
 // ui/Divider.kop — garis pemisah tipis (Fase 8).
 
-import Widget;
-import Color;
+use Widget;
+use Color;
 
 class Divider {
     static Widget make() {
@@ -28,5 +28,5 @@ class Divider {
         return w;
     }
 
-    static void setColor(Widget w, int c) { w.bgColor = c; }
+    fn setColor(Widget w, int c)  { w.bgColor = c; }
 }

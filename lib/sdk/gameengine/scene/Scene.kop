@@ -3,10 +3,10 @@
 // Entity root disimpan sebagai array int padat; urutan dipertahankan
 // saat remove dengan menggeser elemen. World tetap pemilik komponen.
 
-import World;
-import PhysicsWorld2D;
-import Widget;
-import Vec2;
+use World;
+use PhysicsWorld2D;
+use Widget;
+use Vec2;
 
 class Scene {
     String name;
@@ -51,7 +51,7 @@ class Scene {
         return s;
     }
 
-    void ensureEntityCap(int need) {
+    fn ensureEntityCap(int need)  {
         if (need <= this.entities.length) return;
         int nc = this.entities.length;
         while (nc < need) nc = nc * 2;
@@ -64,7 +64,7 @@ class Scene {
         this.entities = ne;
     }
 
-    int indexOf(int e) {
+    fn indexOf(int e) : int {
         int i = 0;
         while (i < this.entityCount) {
             if (this.entities[i] == e) return i;
@@ -73,7 +73,7 @@ class Scene {
         return -1;
     }
 
-    int addEntity(int e) {
+    fn addEntity(int e) : int {
         if (e <= 0) return -1;
         World w = this.world;
         if (w.isAlive(e) == false) return -1;
@@ -84,7 +84,7 @@ class Scene {
         return this.entityCount;
     }
 
-    int removeEntity(int e) {
+    fn removeEntity(int e) : int {
         int idx = this.indexOf(e);
         if (idx < 0) return -1;
         int i = idx;
@@ -99,14 +99,14 @@ class Scene {
         return 0;
     }
 
-    int entityAt(int i) {
+    fn entityAt(int i) : int {
         if (i < 0 || i >= this.entityCount) return 0;
         return this.entities[i];
     }
 
-    int count() { return this.entityCount; }
+    fn count() : int { return this.entityCount; }
 
-    int findEntity(String n) {
+    fn findEntity(String n) : int {
         World w = this.world;
         int i = 0;
         while (i < this.entityCount) {
@@ -144,19 +144,19 @@ class Scene {
 
     // ── fisika ──────────────────────────────────────────────────
 
-    void enablePhysics() {
+    fn enablePhysics()  {
         if (this.hasPhysics != 0) return;
         this.physics = new PhysicsWorld2D();
         this.hasPhysics = 1;
     }
 
-    void setGravity(float x, float y) {
+    fn setGravity(float x, float y)  {
         if (this.hasPhysics == 0) this.enablePhysics();
         PhysicsWorld2D p = this.physics;
         p.gravity = Vec2.from(x, y);
     }
 
-    void ensureBodyMap(int e) {
+    fn ensureBodyMap(int e)  {
         if (e <= this.bodyMapCap) return;
         int nc = this.bodyMapCap;
         while (nc < e) nc = nc * 2;
@@ -171,7 +171,7 @@ class Scene {
     }
 
     // tambahkan body lingkaran sesuai komponen Body2 milik entity
-    int attachPhysics(int e) {
+    fn attachPhysics(int e) : int {
         World w = this.world;
         if (w.isAlive(e) == false) return -1;
         if (w.hasBody(e) == false) return -1;
@@ -200,14 +200,14 @@ class Scene {
         return id;
     }
 
-    int bodyOf(int e) {
+    fn bodyOf(int e) : int {
         if (e < 0 || e > this.bodyMapCap) return 0;
         return this.bodyMap[e];
     }
 
-    int physicsBodyCount() { return this.bodyCount; }
+    fn physicsBodyCount() : int { return this.bodyCount; }
 
-    void stepPhysics(float dt) {
+    fn stepPhysics(float dt)  {
         if (this.hasPhysics == 0) return;
         PhysicsWorld2D p = this.physics;
         p.step(dt);
@@ -215,27 +215,27 @@ class Scene {
 
     // ── UI ──────────────────────────────────────────────────────
 
-    void setUIRoot(Widget w) {
+    fn setUIRoot(Widget w)  {
         this.uiRoot = w;
         this.hasUI = 1;
     }
 
     Widget getUIRoot() { return this.uiRoot; }
-    boolean hasUIRoot() { return this.hasUI != 0; }
+    fn hasUIRoot() : boolean { return this.hasUI != 0; }
 
     // ── siklus hidup ────────────────────────────────────────────
 
-    void onLoad() {
+    fn onLoad()  {
         this.loaded = true;
         this.loadCount = this.loadCount + 1;
     }
 
-    void onUnload() {
+    fn onUnload()  {
         this.loaded = false;
         this.unloadCount = this.unloadCount + 1;
     }
 
-    boolean isLoaded() { return this.loaded; }
-    int getLoadCount() { return this.loadCount; }
-    int getUnloadCount() { return this.unloadCount; }
+    fn isLoaded() : boolean { return this.loaded; }
+    fn getLoadCount() : int { return this.loadCount; }
+    fn getUnloadCount() : int { return this.unloadCount; }
 }

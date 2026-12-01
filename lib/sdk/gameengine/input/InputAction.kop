@@ -5,14 +5,14 @@
 // InputMapper (tanpa array-of-class).
 
 class InputSource {
-    static int NONE() { return 0; }
-    static int KEY() { return 1; }
-    static int MOUSE_BUTTON() { return 2; }
-    static int MOUSE_AXIS() { return 3; }
-    static int TOUCH() { return 4; }
-    static int GAMEPAD_BUTTON() { return 5; }
-    static int GAMEPAD_AXIS() { return 6; }
-    static int GAMEPAD_TRIGGER() { return 7; }
+    fn NONE() : int { return 0; }
+    fn KEY() : int { return 1; }
+    fn MOUSE_BUTTON() : int { return 2; }
+    fn MOUSE_AXIS() : int { return 3; }
+    fn TOUCH() : int { return 4; }
+    fn GAMEPAD_BUTTON() : int { return 5; }
+    fn GAMEPAD_AXIS() : int { return 6; }
+    fn GAMEPAD_TRIGGER() : int { return 7; }
 }
 
 // satu binding (objek ringan, dipakai untuk deskripsi/preset)
@@ -32,26 +32,26 @@ class InputBinding {
 
 // preset gamepad: indeks tombol standar (Xbox layout)
 class GamepadButton {
-    static int A() { return 0; }
-    static int B() { return 1; }
-    static int X() { return 2; }
-    static int Y() { return 3; }
-    static int LB() { return 4; }
-    static int RB() { return 5; }
-    static int BACK() { return 6; }
-    static int START() { return 7; }
-    static int GUIDE() { return 8; }
-    static int LS() { return 9; }
-    static int RS() { return 10; }
-    static int DPAD_UP() { return 11; }
-    static int DPAD_DOWN() { return 12; }
-    static int DPAD_LEFT() { return 13; }
-    static int DPAD_RIGHT() { return 14; }
+    fn A() : int { return 0; }
+    fn B() : int { return 1; }
+    fn X() : int { return 2; }
+    fn Y() : int { return 3; }
+    fn LB() : int { return 4; }
+    fn RB() : int { return 5; }
+    fn BACK() : int { return 6; }
+    fn START() : int { return 7; }
+    fn GUIDE() : int { return 8; }
+    fn LS() : int { return 9; }
+    fn RS() : int { return 10; }
+    fn DPAD_UP() : int { return 11; }
+    fn DPAD_DOWN() : int { return 12; }
+    fn DPAD_LEFT() : int { return 13; }
+    fn DPAD_RIGHT() : int { return 14; }
 }
 
 class GamepadAxis {
-    static int LX() { return 0; }
-    static int LY() { return 1; }
-    static int RX() { return 2; }
-    static int RY() { return 3; }
+    fn LX() : int { return 0; }
+    fn LY() : int { return 1; }
+    fn RX() : int { return 2; }
+    fn RY() : int { return 3; }
 }

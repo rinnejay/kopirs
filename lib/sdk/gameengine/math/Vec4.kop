@@ -1,5 +1,5 @@
-import Vec3;
-import F;
+use Vec3;
+use F;
 // Vec4.kop — 4D Vector (float) untuk Kopi Game Engine.
 
 class Vec4 {
@@ -76,11 +76,11 @@ class Vec4 {
 
     // ── properties ─────────────────────────────────────────────────
 
-    float length() {
+    fn length() : float {
         return F.sqrt(this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w);
     }
 
-    float lengthSq() {
+    fn lengthSq() : float {
         return this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w;
     }
 
@@ -90,7 +90,7 @@ class Vec4 {
         return this.div(len);
     }
 
-    float dot(Vec4 b) {
+    fn dot(Vec4 b) : float {
         return this.x * b.x + this.y * b.y + this.z * b.z + this.w * b.w;
     }
 
@@ -107,14 +107,14 @@ class Vec4 {
 
     // ── comparison ─────────────────────────────────────────────────
 
-    boolean equals(Vec4 b) {
+    fn equals(Vec4 b) : boolean {
         return F.abs(this.x - b.x) < 1e-7f &&
                F.abs(this.y - b.y) < 1e-7f &&
                F.abs(this.z - b.z) < 1e-7f &&
                F.abs(this.w - b.w) < 1e-7f;
     }
 
-    boolean notEquals(Vec4 b) { return !this.equals(b); }
+    fn notEquals(Vec4 b) : boolean { return !this.equals(b); }
 
     // ── conversion ────────────────────────────────────────────────
 

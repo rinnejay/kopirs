@@ -1,22 +1,22 @@
-import F;
+use F;
 // Easing.kop — Interpolation functions untuk animasi & tweening.
 // Semua fungsi menerima t ∈ [0, 1], mengembalikan value ∈ [0, 1].
 
 class Easing {
     // ── linear ──────────────────────────────────────────────────
 
-    static float linear(float t) { return t; }
+    fn linear(float t) : float { return t; }
 
     // ── quadratic ───────────────────────────────────────────────
 
-    static float easeInQuad(float t) { return t * t; }
+    fn easeInQuad(float t) : float { return t * t; }
 
-    static float easeOutQuad(float t) {
+    fn easeOutQuad(float t) : float {
         float u = 1.0f - t;
         return 1.0f - u * u;
     }
 
-    static float easeInOutQuad(float t) {
+    fn easeInOutQuad(float t) : float {
         if (t < 0.5f) return 2.0f * t * t;
         float u = -2.0f * t + 2.0f;
         return 1.0f - u * u * 0.5f;
@@ -24,14 +24,14 @@ class Easing {
 
     // ── cubic ────────────────────────────────────────────────────
 
-    static float easeInCubic(float t) { return t * t * t; }
+    fn easeInCubic(float t) : float { return t * t * t; }
 
-    static float easeOutCubic(float t) {
+    fn easeOutCubic(float t) : float {
         float u = 1.0f - t;
         return 1.0f - u * u * u;
     }
 
-    static float easeInOutCubic(float t) {
+    fn easeInOutCubic(float t) : float {
         if (t < 0.5f) return 4.0f * t * t * t;
         float u = -2.0f * t + 2.0f;
         return 1.0f - u * u * u * 0.5f;
@@ -39,14 +39,14 @@ class Easing {
 
     // ── quartic ──────────────────────────────────────────────────
 
-    static float easeInQuart(float t) { return t * t * t * t; }
+    fn easeInQuart(float t) : float { return t * t * t * t; }
 
-    static float easeOutQuart(float t) {
+    fn easeOutQuart(float t) : float {
         float u = 1.0f - t;
         return 1.0f - u * u * u * u;
     }
 
-    static float easeInOutQuart(float t) {
+    fn easeInOutQuart(float t) : float {
         if (t < 0.5f) return 8.0f * t * t * t * t;
         float u = -2.0f * t + 2.0f;
         return 1.0f - u * u * u * u * 0.5f;
@@ -54,21 +54,21 @@ class Easing {
 
     // ── sine ────────────────────────────────────────────────────
 
-    static float easeInSine(float t) { return 1.0f - F.cos(t * 1.57079632679f); }
-    static float easeOutSine(float t) { return F.sin(t * 1.57079632679f); }
-    static float easeInOutSine(float t) {
+    fn easeInSine(float t) : float { return 1.0f - F.cos(t * 1.57079632679f); }
+    fn easeOutSine(float t) : float { return F.sin(t * 1.57079632679f); }
+    fn easeInOutSine(float t) : float {
         return 0.5f * (1.0f - F.cos(3.14159265359f * t));
     }
 
     // ── exponential ──────────────────────────────────────────────
 
-    static float easeInExpo(float t) {
+    fn easeInExpo(float t) : float {
         if (t == 0.0f) return 0.0f;
         int ex = (int)(10.0f * t) - 10;
         return F.pow(2.0f, ex);
     }
 
-    static float easeOutExpo(float t) {
+    fn easeOutExpo(float t) : float {
         if (t == 1.0f) return 1.0f;
         int ex = (int)(-10.0f * t);
         return 1.0f - F.pow(2.0f, ex);
@@ -76,25 +76,25 @@ class Easing {
 
     // ── circular ─────────────────────────────────────────────────
 
-    static float easeInCirc(float t) {
+    fn easeInCirc(float t) : float {
         float u = 1.0f - t * t;
         return 1.0f - F.sqrt(u);
     }
 
-    static float easeOutCirc(float t) {
+    fn easeOutCirc(float t) : float {
         float u = t - 1.0f;
         return F.sqrt(1.0f - u * u);
     }
 
     // ── back ────────────────────────────────────────────────────
 
-    static float easeInBack(float t) {
+    fn easeInBack(float t) : float {
         float c1 = 1.70158f;
         float c3 = c1 + 1.0f;
         return c3 * t * t * t - c1 * t * t;
     }
 
-    static float easeOutBack(float t) {
+    fn easeOutBack(float t) : float {
         float c1 = 1.70158f;
         float c3 = c1 + 1.0f;
         float u = t - 1.0f;
@@ -103,7 +103,7 @@ class Easing {
 
     // ── elastic ──────────────────────────────────────────────────
 
-    static float easeInElastic(float t) {
+    fn easeInElastic(float t) : float {
         if (t == 0.0f) return 0.0f;
         if (t == 1.0f) return 1.0f;
         float c4 = 2.09439510239f; // 2π/3
@@ -113,7 +113,7 @@ class Easing {
         return -p * s;
     }
 
-    static float easeOutElastic(float t) {
+    fn easeOutElastic(float t) : float {
         if (t == 0.0f) return 0.0f;
         if (t == 1.0f) return 1.0f;
         float c4 = 2.09439510239f;
@@ -125,7 +125,7 @@ class Easing {
 
     // ── bounce ───────────────────────────────────────────────────
 
-    static float easeOutBounce(float t) {
+    fn easeOutBounce(float t) : float {
         float n1 = 7.5625f;
         float d1 = 2.75f;
         if (t < 1.0f / d1) return n1 * t * t;
@@ -141,11 +141,11 @@ class Easing {
         return n1 * u * u + 0.984375f;
     }
 
-    static float easeInBounce(float t) {
+    fn easeInBounce(float t) : float {
         return 1.0f - Easing.easeOutBounce(1.0f - t);
     }
 
-    static float easeInOutBounce(float t) {
+    fn easeInOutBounce(float t) : float {
         if (t < 0.5f) return 0.5f * Easing.easeInBounce(2.0f * t);
         return 0.5f * Easing.easeOutBounce(2.0f * t - 1.0f) + 0.5f;
     }
@@ -153,7 +153,7 @@ class Easing {
     // ── utility ──────────────────────────────────────────────────
 
     // selector by index (0=linear, dst); idx 0..28
-    static float apply(int idx, float t) {
+    fn apply(int idx, float t) : float {
         if (t <= 0.0f) return 0.0f;
         if (t >= 1.0f) return 1.0f;
         if (idx == 0)  return Easing.linear(t);

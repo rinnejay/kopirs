@@ -23,11 +23,11 @@
 //   int[] out = d.decompress(comp);
 //   if (d.isEof() && !d.isError()) { ... }
 
-import File;
-import Lzma;
-import Lzma2;
-import LzmaAuto;
-import Xz;
+use File;
+use Lzma;
+use Lzma2;
+use LzmaAuto;
+use Xz;
 
 class LzmaStream {
 
@@ -55,7 +55,7 @@ class LzmaStream {
     static int FILTER_ARM64 = 0x0A;
 
     /* liblzma mendukung keempat check ini; nilai lain tidak didukung. */
-    static boolean isCheckSupported(int check) {
+    fn isCheckSupported(int check) : boolean {
         return check == 0 || check == 1 || check == 4 || check == 10;
     }
 }
@@ -112,7 +112,7 @@ class LzmaCompressor {
         return c;
     }
 
-    void ensure(int need) {
+    fn ensure(int need)  {
         if (this.bufLen + need <= this.buf.length) return;
         int cap = this.buf.length * 2;
         while (cap < this.bufLen + need) cap = cap * 2;
@@ -203,7 +203,7 @@ class LzmaDecompressor {
         return new LzmaDecompressor(3);
     }
 
-    void ensure(int need) {
+    fn ensure(int need)  {
         if (this.bufLen + need <= this.buf.length) return;
         int cap = this.buf.length * 2;
         while (cap < this.bufLen + need) cap = cap * 2;
@@ -212,7 +212,7 @@ class LzmaDecompressor {
         this.buf = n;
     }
 
-    void appendUnused(int[] data) {
+    fn appendUnused(int[] data)  {
         int[] n = new int[this.unusedLen + data.length];
         for (int i = 0; i < this.unusedLen; i++) n[i] = this.unused[i];
         for (int i = 0; i < data.length; i++) {
@@ -223,12 +223,12 @@ class LzmaDecompressor {
     }
 
     /* true bila stream sudah selesai dan check (bila ada) cocok. */
-    boolean isEof()    { return this.flagEof != 0; }
-    boolean needsInput() { return this.flagNeed != 0; }
-    boolean isError()  { return this.flagErr != 0; }
+    fn isEof()    : boolean { return this.flagEof != 0; }
+    fn needsInput() : boolean { return this.flagNeed != 0; }
+    fn isError()  : boolean { return this.flagErr != 0; }
 
     /* 0 sukses, -1 rusak, -2 terpotong, -3 check salah (XZ). */
-    int status() { return this.code; }
+    fn status() : int { return this.code; }
 
     int[] unusedData() {
         int[] r = new int[this.unusedLen];
@@ -288,7 +288,7 @@ class LzmaDecompressor {
 
 class LzmaFiles {
 
-    static boolean exists(String path) {
+    fn exists(String path) : boolean {
         int fd = File.openRead(path);
         if (fd < 0) return false;
         File.close(fd);
@@ -320,7 +320,7 @@ class LzmaFiles {
         return r2;
     }
 
-    static boolean write(String path, int[] data) {
+    fn write(String path, int[] data) : boolean {
         int fd = File.create(path);
         if (fd < 0) return false;
         int n = File.writeAll(fd, data);
@@ -330,7 +330,7 @@ class LzmaFiles {
     }
 
     /* Kompres berkas src (XZ, CRC32) ke dst. */
-    static boolean compress(String src, String dst, int preset) {
+    fn compress(String src, String dst, int preset) : boolean {
         if (!LzmaFiles.exists(src)) return false;
         int[] data = LzmaFiles.read(src);
         int[] comp = Xz.compressPresetCheck(data, preset, 1);
@@ -338,7 +338,7 @@ class LzmaFiles {
     }
 
     /* Dekompres .xz atau LZMA alone dari src ke dst. */
-    static boolean decompress(String src, String dst) {
+    fn decompress(String src, String dst) : boolean {
         if (!LzmaFiles.exists(src)) return false;
         int[] data = LzmaFiles.read(src);
         int[] st = new int[1];

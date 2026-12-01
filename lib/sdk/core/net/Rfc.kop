@@ -12,7 +12,7 @@
 
 class Rfc {
 
-    private static int portfix(int p, int def) {
+    fn portfix(int p, int def) : int {
         if (p <= 0) return def;
         return p;
     }
@@ -21,7 +21,7 @@ class Rfc {
 
     /* kirim data, baca balikan sebanyak data.length;
      * sukses → jumlah byte ≥ 0 (biasanya == data.length); gagal → negatif */
-    static int echoInto(int addr, int port, int[] data, int[] out) {
+    fn echoInto(int addr, int port, int[] data, int[] out) : int {
         int fd = Tcp.open(addr, portfix(port, 7));
         if (fd < 0) return fd;
         int r = Tcp.sendBuf(fd, data);
@@ -36,7 +36,7 @@ class Rfc {
 
     /* ── RFC 863 DISCARD (TCP/9): baca tidak tinggal apa-apa, tutup segera ─── */
 
-    static int discard(int addr, int port, int[] data) {
+    fn discard(int addr, int port, int[] data) : int {
         int fd = Tcp.open(addr, portfix(port, 9));
         if (fd < 0) return fd;
         int r = Tcp.sendBuf(fd, data);
@@ -48,7 +48,7 @@ class Rfc {
      *    server kirim satu beban teks lalu tutup koneksi ─────────── */
 
     /* buka, muat ke buf hingga EOF/server tutup, tutup; sukses → n ≥ 0 */
-    static int readAll(int addr, int port, int[] buf) {
+    fn readAll(int addr, int port, int[] buf) : int {
         int fd = Tcp.open(addr, portfix(port, 13));
         if (fd < 0) return fd;
         int n = Tcp.recvAll(fd, buf);
@@ -59,7 +59,7 @@ class Rfc {
     /* ── RFC 864 CHARGEN (TCP/19): server membanjiri teks pola ──── */
 
     /* muat buf PENUH pattern (server tak berhenti sendiri) lalu tutup */
-    static int fill(int addr, int port, int[] buf) {
+    fn fill(int addr, int port, int[] buf) : int {
         int fd = Tcp.open(addr, portfix(port, 19));
         if (fd < 0) return fd;
         int n = Tcp.recvN(fd, buf, buf.length);
@@ -71,7 +71,7 @@ class Rfc {
      *    kirim satu baris pertanyaan, server balas lalu tutup ────── */
 
     /* kirim pertanyaan (harus sudah diakhiri '\r\n'), muat balasan */
-    static int ask(int addr, int port, int[] enqu, int[] buf) {
+    fn ask(int addr, int port, int[] enqu, int[] buf) : int {
         int fd = Tcp.open(addr, portfix(port, 43));
         if (fd < 0) return fd;
         int r = Tcp.sendBuf(fd, enqu);

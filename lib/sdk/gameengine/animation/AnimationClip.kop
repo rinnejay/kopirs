@@ -6,16 +6,16 @@
 
 class AnimationClip {
     // jenis track
-    static int POS_X() { return 0; }
-    static int POS_Y() { return 1; }
-    static int ROT() { return 2; }
-    static int SCALE_X() { return 3; }
-    static int SCALE_Y() { return 4; }
-    static int FLOAT() { return 5; }
-    static int COLOR_R() { return 6; }
-    static int COLOR_G() { return 7; }
-    static int COLOR_B() { return 8; }
-    static int COLOR_A() { return 9; }
+    fn POS_X() : int { return 0; }
+    fn POS_Y() : int { return 1; }
+    fn ROT() : int { return 2; }
+    fn SCALE_X() : int { return 3; }
+    fn SCALE_Y() : int { return 4; }
+    fn FLOAT() : int { return 5; }
+    fn COLOR_R() : int { return 6; }
+    fn COLOR_G() : int { return 7; }
+    fn COLOR_B() : int { return 8; }
+    fn COLOR_A() : int { return 9; }
 
     String name;
     AnimationClip next;
@@ -69,7 +69,7 @@ class AnimationClip {
         return c;
     }
 
-    void growTracks() {
+    fn growTracks()  {
         int nc = this.trackCap * 2;
         int[] nk = new int[nc + 1];
         int[] ns = new int[nc + 1];
@@ -87,7 +87,7 @@ class AnimationClip {
         this.trackN = nn;
     }
 
-    void growKeys() {
+    fn growKeys()  {
         int nc = this.keyCap * 2;
         float[] nt = new float[nc + 1];
         float[] nv = new float[nc + 1];
@@ -102,7 +102,7 @@ class AnimationClip {
         this.keyValue = nv;
     }
 
-    void growEvents() {
+    fn growEvents()  {
         int nc = this.eventCap * 2;
         float[] nt = new float[nc + 1];
         String[] nn = new String[nc + 1];
@@ -122,7 +122,7 @@ class AnimationClip {
         this.evtName = nn;
     }
 
-    int findTrack(int kind) {
+    fn findTrack(int kind) : int {
         int i = 0;
         while (i < this.trackCount) {
             if (this.trackKind[i] == kind) return i;
@@ -131,7 +131,7 @@ class AnimationClip {
         return -1;
     }
 
-    int addTrack(int kind) {
+    fn addTrack(int kind) : int {
         int t = this.findTrack(kind);
         if (t >= 0) return t;
         if (this.trackCount >= this.trackCap) this.growTracks();
@@ -143,12 +143,12 @@ class AnimationClip {
         return i;
     }
 
-    int trackCountOf() { return this.trackCount; }
-    int keyCountOf() { return this.keyCount; }
-    int kindOfTrack(int t) { return this.trackKind[t]; }
-    int keysOfTrack(int t) { return this.trackN[t]; }
+    fn trackCountOf() : int { return this.trackCount; }
+    fn keyCountOf() : int { return this.keyCount; }
+    fn kindOfTrack(int t) : int { return this.trackKind[t]; }
+    fn keysOfTrack(int t) : int { return this.trackN[t]; }
 
-    void addKey(int track, float time, float value) {
+    fn addKey(int track, float time, float value)  {
         if (track < 0 || track >= this.trackCount) return;
         if (this.keyCount >= this.keyCap) this.growKeys();
         int start = this.trackStart[track];
@@ -172,7 +172,7 @@ class AnimationClip {
         }
     }
 
-    float sampleTrack(int track, float time) {
+    fn sampleTrack(int track, float time) : float {
         if (track < 0 || track >= this.trackCount) return 0.0f;
         int n = this.trackN[track];
         if (n == 0) return 0.0f;
@@ -196,14 +196,14 @@ class AnimationClip {
         return this.keyValue[last];
     }
 
-    float sample(int kind, float time) {
+    fn sample(int kind, float time) : float {
         int t = this.findTrack(kind);
         if (t < 0) return 0.0f;
         return this.sampleTrack(t, time);
     }
 
     // sampling siklik (loop)
-    float sampleLoop(int kind, float time) {
+    fn sampleLoop(int kind, float time) : float {
         float d = this.duration;
         if (d <= 0.0f) return this.sample(kind, 0.0f);
         float t = time;
@@ -212,7 +212,7 @@ class AnimationClip {
         return this.sample(kind, t);
     }
 
-    void addEvent(String name, float time) {
+    fn addEvent(String name, float time)  {
         if (this.eventCount >= this.eventCap) this.growEvents();
         int i = this.eventCount;
         this.evtName[i] = name;
@@ -220,18 +220,18 @@ class AnimationClip {
         this.eventCount = i + 1;
     }
 
-    int getEventCount() { return this.eventCount; }
-    String eventNameAt(int i) {
+    fn getEventCount() : int { return this.eventCount; }
+    fn eventNameAt(int i) : String {
         if (i < 0 || i >= this.eventCount) return "";
         return this.evtName[i];
     }
-    float eventTimeAt(int i) {
+    fn eventTimeAt(int i) : float {
         if (i < 0 || i >= this.eventCount) return 0.0f;
         return this.evtTime[i];
     }
 
     // jumlah event pada rentang (t0, t1]
-    int eventsBetween(float t0, float t1) {
+    fn eventsBetween(float t0, float t1) : int {
         int n = 0;
         int i = 0;
         while (i < this.eventCount) {
@@ -243,7 +243,7 @@ class AnimationClip {
     }
 
     // indeks event pertama pada rentang; -1 bila tidak ada
-    int firstEventBetween(float t0, float t1) {
+    fn firstEventBetween(float t0, float t1) : int {
         int i = 0;
         while (i < this.eventCount) {
             float t = this.evtTime[i];

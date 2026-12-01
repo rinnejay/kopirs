@@ -1,7 +1,7 @@
-import F;
-import Vec2;
-import Vec3;
-import Quat;
+use F;
+use Vec2;
+use Vec3;
+use Quat;
 // Random.kop — Deterministic RNG (Xoshiro256**) untuk game engine.
 // Semua output deterministik dengan seed yang sama (cross-platform).
 
@@ -12,7 +12,7 @@ class Random {
         this.s = new long[4];
     }
 
-    void init(long seed) {
+    fn init(long seed)  {
         long z = seed;
         int i = 0;
         while (i < 4) {
@@ -34,7 +34,7 @@ class Random {
 
     // ── core next ────────────────────────────────────────────────
 
-    long nextLong() {
+    fn nextLong() : long {
         long result = this.s[0] + this.s[3];
         result = (result << 7) | (result >>> 57);
         result = result * 5;
@@ -50,11 +50,11 @@ class Random {
 
     // ── integer ──────────────────────────────────────────────────
 
-    int nextInt() {
+    fn nextInt() : int {
         return (int)(this.nextLong() >>> 32);
     }
 
-    int nextIntRange(int min, int max) {
+    fn nextIntRange(int min, int max) : int {
         if (min >= max) return min;
         long range = (long)max - (long)min;
         long limit = 0x100000000L - (0x100000000L % range);
@@ -66,28 +66,28 @@ class Random {
         }
     }
 
-    int nextIntInclusive(int min, int max) {
+    fn nextIntInclusive(int min, int max) : int {
         return this.nextIntRange(min, max + 1);
     }
 
     // ── float ────────────────────────────────────────────────────
 
-    float nextFloat() {
+    fn nextFloat() : float {
         int bits = (int)(this.nextLong() >>> 40);
         return (float)bits * 5.9604644775390625e-8f; // 1.0 / (1 << 24)
     }
 
-    float nextFloatRange(float min, float max) {
+    fn nextFloatRange(float min, float max) : float {
         return min + (max - min) * this.nextFloat();
     }
 
     // ── boolean ──────────────────────────────────────────────────
 
-    boolean nextBool() {
+    fn nextBool() : boolean {
         return (this.nextLong() & 1L) != 0;
     }
 
-    boolean nextBoolWeighted(float probability) {
+    fn nextBoolWeighted(float probability) : boolean {
         return this.nextFloat() < probability;
     }
 
@@ -140,7 +140,7 @@ class Random {
 
     // ── arrays ───────────────────────────────────────────────────
 
-    void shuffleInt(int[] array) {
+    fn shuffleInt(int[] array)  {
         int i = array.length - 1;
         while (i > 0) {
             int j = this.nextIntRange(0, i + 1);
@@ -151,7 +151,7 @@ class Random {
         }
     }
 
-    void shuffleLong(long[] array) {
+    fn shuffleLong(long[] array)  {
         int i = array.length - 1;
         while (i > 0) {
             int j = this.nextIntRange(0, i + 1);
@@ -162,7 +162,7 @@ class Random {
         }
     }
 
-    void shuffleFloat(float[] array) {
+    fn shuffleFloat(float[] array)  {
         int i = array.length - 1;
         while (i > 0) {
             int j = this.nextIntRange(0, i + 1);
@@ -173,12 +173,12 @@ class Random {
         }
     }
 
-    int chooseIndex(int len) {
+    fn chooseIndex(int len) : int {
         if (len == 0) return -1;
         return this.nextIntRange(0, len);
     }
 
-    int chooseWeighted(float[] weights) {
+    fn chooseWeighted(float[] weights) : int {
         float sum = 0.0f;
         int i = 0;
         while (i < weights.length) { sum = sum + weights[i]; i = i + 1; }
@@ -194,7 +194,7 @@ class Random {
 
     // ── noise helpers ────────────────────────────────────────────
 
-    float nextGaussian() {
+    fn nextGaussian() : float {
         // Box-Muller transform
         float u1 = this.nextFloat();
         float u2 = this.nextFloat();
@@ -202,7 +202,7 @@ class Random {
         return F.sqrt(-2.0f * F.ln(u1)) * F.cos(6.28318530718f * u2);
     }
 
-    float nextGaussian2(float mean, float stdDev) {
+    fn nextGaussian2(float mean, float stdDev) : float {
         return mean + this.nextGaussian() * stdDev;
     }
 
@@ -215,7 +215,7 @@ class Random {
         return copy;
     }
 
-    void setState(long[] state) {
+    fn setState(long[] state)  {
         this.s[0] = state[0]; this.s[1] = state[1];
         this.s[2] = state[2]; this.s[3] = state[3];
     }

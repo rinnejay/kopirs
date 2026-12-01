@@ -2,8 +2,8 @@
 // Warna Ka/Kd/Ks, alpha (d/Tr), Ns (shininess), illum, dan tekstur
 // (texKd/texKs/texBump di-upload oleh MtlLibrary saat parse).
 
-import F;
-import Mesh;
+use F;
+use Mesh;
 
 class MtlMaterial {
     String name;
@@ -32,7 +32,7 @@ class MtlMaterial {
         this.texKdName = "";
     }
 
-    int clampByte(float v) {
+    fn clampByte(float v) : int {
         int iv = (int)(v * 255.0f + 0.5f);
         if (iv < 0) iv = 0;
         if (iv > 255) iv = 255;
@@ -40,7 +40,7 @@ class MtlMaterial {
     }
 
     // warna diffuse dikemas ARGB (alpha byte = d)
-    int packedDiffuseARGB() {
+    fn packedDiffuseARGB() : int {
         int a = this.clampByte(this.alpha);
         int r2 = this.clampByte(this.r);
         int g2 = this.clampByte(this.g);
@@ -49,7 +49,7 @@ class MtlMaterial {
     }
 
     // kekuatan specular untuk Renderer3D.setSpec (0..1)
-    float specularStrength() {
+    fn specularStrength() : float {
         float s = this.ksR + this.ksG + this.ksB;
         s = s / 3.0f;
         if (s > 1.0f) s = 1.0f;
@@ -57,14 +57,14 @@ class MtlMaterial {
     }
 
     // eksponen specular (power) untuk Renderer3D.setSpec
-    int specularPower() {
+    fn specularPower() : int {
         int p = (int)this.shininess;
         if (p < 1) p = 1;
         if (p > 256) p = 256;
         return p;
     }
 
-    int isTransparent() {
+    fn isTransparent() : int {
         return this.alpha < 0.99f ? 1 : 0;
     }
 }

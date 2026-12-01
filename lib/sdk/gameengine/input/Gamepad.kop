@@ -22,27 +22,27 @@ class Gamepad {
         this.connected = 0;
     }
 
-    void connect(int on) { this.connected = on != 0 ? 1 : 0; }
-    boolean isConnected() { return this.connected != 0; }
+    fn connect(int on)  { this.connected = on != 0 ? 1 : 0; }
+    fn isConnected() : boolean { return this.connected != 0; }
 
-    void setAxis(int i, float v) {
+    fn setAxis(int i, float v)  {
         if (i < 0 || i >= 4) return;
         this.axes[i] = v;
     }
 
-    void setButton(int i, int down) {
+    fn setButton(int i, int down)  {
         if (i < 0 || i >= 16) return;
         this.buttons[i] = down != 0 ? 1 : 0;
     }
 
-    void setTrigger(int i, float v) {
+    fn setTrigger(int i, float v)  {
         if (i < 0 || i >= 2) return;
         if (v < 0.0f) v = 0.0f;
         if (v > 1.0f) v = 1.0f;
         this.triggers[i] = v;
     }
 
-    void poll() {
+    fn poll()  {
         int i = 0;
         while (i < 4) { this.axesPrev[i] = this.axes[i]; i = i + 1; }
         i = 0;
@@ -51,32 +51,32 @@ class Gamepad {
         while (i < 2) { this.triggersPrev[i] = this.triggers[i]; i = i + 1; }
     }
 
-    float axis(int i) {
+    fn axis(int i) : float {
         if (i < 0 || i >= 4) return 0.0f;
         return this.axes[i];
     }
 
-    float axisDelta(int i) {
+    fn axisDelta(int i) : float {
         if (i < 0 || i >= 4) return 0.0f;
         return this.axes[i] - this.axesPrev[i];
     }
 
-    boolean button(int i) {
+    fn button(int i) : boolean {
         if (i < 0 || i >= 16) return false;
         return this.buttons[i] != 0;
     }
 
-    boolean buttonPressed(int i) {
+    fn buttonPressed(int i) : boolean {
         if (i < 0 || i >= 16) return false;
         return this.buttons[i] != 0 && this.buttonsPrev[i] == 0;
     }
 
-    boolean buttonReleased(int i) {
+    fn buttonReleased(int i) : boolean {
         if (i < 0 || i >= 16) return false;
         return this.buttons[i] == 0 && this.buttonsPrev[i] != 0;
     }
 
-    float trigger(int i) {
+    fn trigger(int i) : float {
         if (i < 0 || i >= 2) return 0.0f;
         return this.triggers[i];
     }

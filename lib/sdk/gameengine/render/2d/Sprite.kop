@@ -3,7 +3,7 @@
 // Semua field publik; Sprite hanyalah deskriptor yang dibaca
 // SpriteBatch.drawSprite. Origin (0,0) = kiri-atas, (0.5,0.5) = tengah.
 
-import Rect;
+use Rect;
 
 class Sprite {
     int texture;        // handle tekstur (0 = putih)
@@ -50,38 +50,38 @@ class Sprite {
         return s;
     }
 
-    void setUv(float u0, float v0, float u1, float v1) {
+    fn setUv(float u0, float v0, float u1, float v1)  {
         this.u0 = u0; this.v0 = v0; this.u1 = u1; this.v1 = v1;
     }
 
     // region dari atlas (uv ternormalisasi)
-    void setRegion(float u, float v, float uw, float vh) {
+    fn setRegion(float u, float v, float uw, float vh)  {
         this.u0 = u;
         this.v0 = v;
         this.u1 = u + uw;
         this.v1 = v + vh;
     }
 
-    void centerOrigin() {
+    fn centerOrigin()  {
         this.originX = this.width * 0.5f;
         this.originY = this.height * 0.5f;
     }
 
-    void setColor(int c) { this.color = c; }
-    void setRotation(float rad) { this.rotation = rad; }
-    void setLayer(int l) { this.layer = l; }
-    void flipHorizontal() { this.flipX = this.flipX != 0 ? 0 : 1; }
-    void flipVertical() { this.flipY = this.flipY != 0 ? 0 : 1; }
+    fn setColor(int c)  { this.color = c; }
+    fn setRotation(float rad)  { this.rotation = rad; }
+    fn setLayer(int l)  { this.layer = l; }
+    fn flipHorizontal()  { this.flipX = this.flipX != 0 ? 0 : 1; }
+    fn flipVertical()  { this.flipY = this.flipY != 0 ? 0 : 1; }
 
     Rect bounds() { return Rect.from(this.x, this.y, this.width, this.height); }
 
-    boolean contains(float px, float py) {
+    fn contains(float px, float py) : boolean {
         return px >= this.x && px <= this.x + this.width &&
                py >= this.y && py <= this.y + this.height;
     }
 
-    float centerX() { return this.x + this.width * 0.5f; }
-    float centerY() { return this.y + this.height * 0.5f; }
+    fn centerX() : float { return this.x + this.width * 0.5f; }
+    fn centerY() : float { return this.y + this.height * 0.5f; }
 
     Sprite copy() {
         Sprite s = new Sprite();

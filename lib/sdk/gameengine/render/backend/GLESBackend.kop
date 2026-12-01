@@ -4,8 +4,8 @@
 // batas tekstur, blending, dan cache program/shader. Panggilan GPU
 // nyata dilakukan host lewat JNI (Net.gl*), di VM hanya divalidasi.
 
-import RenderBackend;
-import Str;
+use RenderBackend;
+use Str;
 
 class GLESBackend {
     RenderBackend core;
@@ -35,55 +35,55 @@ class GLESBackend {
         this.boundTexture = 0;
     }
 
-    static String name() { return "gles"; }
+    fn name() : String { return "gles"; }
 
-    int init() {
+    fn init() : int {
         RenderBackend c = this.core;
         return c.init();
     }
 
-    int shutdown() {
+    fn shutdown() : int {
         RenderBackend c = this.core;
         return c.shutdown();
     }
 
-    int isInit() { return this.core.initialized; }
-    int width() { return this.core.width; }
-    int height() { return this.core.height; }
+    fn isInit() : int { return this.core.initialized; }
+    fn width() : int { return this.core.width; }
+    fn height() : int { return this.core.height; }
 
     // GLES 3.0 wajib untuk instancing
-    boolean supportsInstancing() { return this.major >= 3; }
+    fn supportsInstancing() : boolean { return this.major >= 3; }
 
-    int setVersion(int maj, int min) {
+    fn setVersion(int maj, int min) : int {
         if (maj < 2) return -1;
         this.major = maj;
         this.minor = min;
         return 0;
     }
 
-    int setVendor(String v) {
+    fn setVendor(String v) : int {
         if (v.length == 0) return -1;
         this.vendor = v;
         return 0;
     }
 
-    int setMaxTextureSize(int n) {
+    fn setMaxTextureSize(int n) : int {
         if (n < 64) return -1;
         this.maxTextureSize = n;
         return 0;
     }
 
-    int enableBlend(int on) { this.blendEnabled = on != 0 ? 1 : 0; return 0; }
-    int enableDepthTest(int on) { this.depthTest = on != 0 ? 1 : 0; return 0; }
-    boolean isBlendEnabled() { return this.blendEnabled != 0; }
+    fn enableBlend(int on) : int { this.blendEnabled = on != 0 ? 1 : 0; return 0; }
+    fn enableDepthTest(int on) : int { this.depthTest = on != 0 ? 1 : 0; return 0; }
+    fn isBlendEnabled() : boolean { return this.blendEnabled != 0; }
 
     // validasi shader sederhana: wajib ada "void main" dan panjang > 0
-    boolean checkShader(String src) {
+    fn checkShader(String src) : boolean {
         if (src.length == 0) return false;
         return Str.contains(src, "void main");
     }
 
-    int createProgram(String vert, String frag) {
+    fn createProgram(String vert, String frag) : int {
         if (!this.checkShader(vert) || !this.checkShader(frag)) return -1;
         RenderBackend c = this.core;
         int p = c.createPipeline(vert, frag, 0);
@@ -91,49 +91,49 @@ class GLESBackend {
         return p;
     }
 
-    int clear(int rgba) {
+    fn clear(int rgba) : int {
         RenderBackend c = this.core;
         return c.clear(rgba);
     }
 
-    int drawRect(int x, int y, int w, int h, int rgba) {
+    fn drawRect(int x, int y, int w, int h, int rgba) : int {
         RenderBackend c = this.core;
         return c.drawRect(x, y, w, h, rgba);
     }
 
-    int drawCircle(int cx, int cy, int r, int rgba) {
+    fn drawCircle(int cx, int cy, int r, int rgba) : int {
         RenderBackend c = this.core;
         return c.drawCircle(cx, cy, r, rgba);
     }
 
-    int drawLine(int x1, int y1, int x2, int y2, int rgba) {
+    fn drawLine(int x1, int y1, int x2, int y2, int rgba) : int {
         RenderBackend c = this.core;
         return c.drawLine(x1, y1, x2, y2, rgba);
     }
 
-    int drawText(int x, int y, String text, int rgba) {
+    fn drawText(int x, int y, String text, int rgba) : int {
         RenderBackend c = this.core;
         return c.drawText(x, y, text, rgba);
     }
 
-    int createTexture(int w, int h) {
+    fn createTexture(int w, int h) : int {
         RenderBackend c = this.core;
         return c.createTexture(w, h, RenderBackend.FMT_RGBA8());
     }
 
-    int createBuffer(int usage, int size) {
+    fn createBuffer(int usage, int size) : int {
         RenderBackend c = this.core;
         return c.createBuffer(usage, size);
     }
 
-    int bindTexture(int t) {
+    fn bindTexture(int t) : int {
         RenderBackend c = this.core;
         if (!c.texValid(t)) return -1;
         this.boundTexture = t;
         return 0;
     }
 
-    int drawElements(int program, int vb, int ib, int count) {
+    fn drawElements(int program, int vb, int ib, int count) : int {
         if (this.boundTexture == 0) return -2;
         RenderBackend c = this.core;
         int r = c.drawIndexed(program, vb, ib, count, 1);
@@ -141,12 +141,12 @@ class GLESBackend {
         return r;
     }
 
-    int present() {
+    fn present() : int {
         RenderBackend c = this.core;
         return c.present();
     }
 
-    int getDrawElementsCalls() { return this.drawElementsCalls; }
-    int getProgramCount() { return this.programCount; }
-    int getDrawCount() { return this.core.drawCount; }
+    fn getDrawElementsCalls() : int { return this.drawElementsCalls; }
+    fn getProgramCount() : int { return this.programCount; }
+    fn getDrawCount() : int { return this.core.drawCount; }
 }

@@ -10,7 +10,7 @@
 // diuji tanpa GPU. Statistik (drawCount, vertexCount, resourceCount)
 // dipakai assertion test.
 
-import Caps;
+use Caps;
 
 class RenderConfig {
     int width;
@@ -31,20 +31,20 @@ class RenderConfig {
 }
 
 class RenderBackend {
-    static int NULL_BACKEND() { return 0; }
-    static int GLES() { return 1; }
-    static int VULKAN() { return 2; }
-    static int BAD_BACKEND() { return -99; }
+    fn NULL_BACKEND() : int { return 0; }
+    fn GLES() : int { return 1; }
+    fn VULKAN() : int { return 2; }
+    fn BAD_BACKEND() : int { return -99; }
 
     // format tekstur
-    static int FMT_RGBA8() { return 0; }
-    static int FMT_RGBA4444() { return 1; }
-    static int FMT_R8() { return 2; }
+    fn FMT_RGBA8() : int { return 0; }
+    fn FMT_RGBA4444() : int { return 1; }
+    fn FMT_R8() : int { return 2; }
 
     // usage buffer
-    static int USAGE_VERTEX() { return 1; }
-    static int USAGE_INDEX() { return 2; }
-    static int USAGE_UNIFORM() { return 4; }
+    fn USAGE_VERTEX() : int { return 1; }
+    fn USAGE_INDEX() : int { return 2; }
+    fn USAGE_UNIFORM() : int { return 4; }
 
     int id;
     int width;
@@ -187,7 +187,7 @@ class RenderBackend {
 
     // ── lifecycle ────────────────────────────────────────────────
 
-    int init() {
+    fn init() : int {
         if (this.initialized != 0) return 0;
         if (this.width <= 0 || this.height <= 0) return -1;
         this.initialized = 1;
@@ -202,7 +202,7 @@ class RenderBackend {
         return 0;
     }
 
-    int shutdown() {
+    fn shutdown() : int {
         if (this.initialized == 0) return -1;
         if (this.nativeReady != 0) {
             if (this.id == 1) Net.glShutdown();
@@ -220,9 +220,9 @@ class RenderBackend {
         return 0;
     }
 
-    int isInit() { return this.initialized; }
+    fn isInit() : int { return this.initialized; }
 
-    int beginFrame() {
+    fn beginFrame() : int {
         if (this.initialized == 0) return -1;
         this.frameBegun = 1;
         this.drawCount = 0;
@@ -232,13 +232,13 @@ class RenderBackend {
         return 0;
     }
 
-    int endFrame() {
+    fn endFrame() : int {
         if (this.initialized == 0) return -1;
         this.frameBegun = 0;
         return 0;
     }
 
-    int present() {
+    fn present() : int {
         if (this.initialized == 0) return -1;
         if (this.nativeReady != 0) {
             if (this.id == 1) Net.glPresent();
@@ -248,7 +248,7 @@ class RenderBackend {
         return 0;
     }
 
-    int waitIdle() {
+    fn waitIdle() : int {
         if (this.initialized == 0) return -1;
         this.waitIdleCount = this.waitIdleCount + 1;
         return 0;
@@ -256,7 +256,7 @@ class RenderBackend {
 
     // ── state ────────────────────────────────────────────────────
 
-    int setViewport(int x, int y, int w, int h) {
+    fn setViewport(int x, int y, int w, int h) : int {
         if (w <= 0 || h <= 0) return -1;
         this.vpX = x; this.vpY = y; this.vpW = w; this.vpH = h;
         if (this.nativeReady != 0) {
@@ -266,17 +266,17 @@ class RenderBackend {
         return 0;
     }
 
-    int setScissor(int x, int y, int w, int h) {
+    fn setScissor(int x, int y, int w, int h) : int {
         if (w <= 0 || h <= 0) return -1;
         this.scX = x; this.scY = y; this.scW = w; this.scH = h;
         this.scissorOn = 1;
         return 0;
     }
 
-    int disableScissor() { this.scissorOn = 0; return 0; }
+    fn disableScissor() : int { this.scissorOn = 0; return 0; }
 
     // clear biasa (kompatibel Fase 5 awal)
-    int clear(int rgba) {
+    fn clear(int rgba) : int {
         if (this.initialized == 0) return -1;
         this.clearColor = rgba;
         this.frameNo = this.frameNo + 1;
@@ -292,7 +292,7 @@ class RenderBackend {
     }
 
     // clear dengan depth + stencil
-    int clearEx(int rgba, float depth, int stencil) {
+    fn clearEx(int rgba, float depth, int stencil) : int {
         int r = this.clear(rgba);
         if (r != 0) return r;
         if (depth < 0.0f) depth = 0.0f;
@@ -304,7 +304,7 @@ class RenderBackend {
 
     // ── draw primitive (kompatibel Fase 5 awal) ──────────────────
 
-    int drawRect(int x, int y, int w, int h, int rgba) {
+    fn drawRect(int x, int y, int w, int h, int rgba) : int {
         if (this.initialized == 0) return -1;
         this.drawCount = this.drawCount + 1;
         this.vertexCount = this.vertexCount + 4;
@@ -312,7 +312,7 @@ class RenderBackend {
         return 0;
     }
 
-    int drawCircle(int cx, int cy, int r, int rgba) {
+    fn drawCircle(int cx, int cy, int r, int rgba) : int {
         if (this.initialized == 0) return -1;
         this.drawCount = this.drawCount + 1;
         this.vertexCount = this.vertexCount + 4;
@@ -320,7 +320,7 @@ class RenderBackend {
         return 0;
     }
 
-    int drawLine(int x1, int y1, int x2, int y2, int rgba) {
+    fn drawLine(int x1, int y1, int x2, int y2, int rgba) : int {
         if (this.initialized == 0) return -1;
         this.drawCount = this.drawCount + 1;
         this.vertexCount = this.vertexCount + 2;
@@ -328,7 +328,7 @@ class RenderBackend {
         return 0;
     }
 
-    int drawText(int x, int y, String text, int rgba) {
+    fn drawText(int x, int y, String text, int rgba) : int {
         if (this.initialized == 0) return -1;
         this.drawCount = this.drawCount + 1;
         this.logDraw(4, x, y, 0, 0, rgba);
@@ -337,7 +337,7 @@ class RenderBackend {
 
     // ── pipeline ─────────────────────────────────────────────────
 
-    int createPipeline(String vertShader, String fragShader, int layout) {
+    fn createPipeline(String vertShader, String fragShader, int layout) : int {
         if (this.initialized == 0) return -1;
         if (vertShader.length == 0 || fragShader.length == 0) return -2;
         if (this.pipeCount >= this.pipeCap) this.growPipelines();
@@ -354,23 +354,23 @@ class RenderBackend {
         return this.pipeCount;
     }
 
-    int destroyPipeline(int p) {
+    fn destroyPipeline(int p) : int {
         if (!this.pipeValid(p)) return -1;
         this.pipeAlive[p] = 0;
         if (this.boundPipeline == p) this.boundPipeline = 0;
         return 0;
     }
 
-    int bindPipeline(int p) {
+    fn bindPipeline(int p) : int {
         if (!this.pipeValid(p)) return -1;
         this.boundPipeline = p;
         return 0;
     }
 
-    int getBoundPipeline() { return this.boundPipeline; }
-    boolean pipeValid(int p) { return p > 0 && p <= this.pipeCap && this.pipeAlive[p] != 0; }
+    fn getBoundPipeline() : int { return this.boundPipeline; }
+    fn pipeValid(int p) : boolean { return p > 0 && p <= this.pipeCap && this.pipeAlive[p] != 0; }
 
-    void growPipelines() {
+    fn growPipelines()  {
         int nc = this.pipeCap * 2;
         int[] na = new int[nc + 1];
         int[] nn = new int[nc + 1];
@@ -387,7 +387,7 @@ class RenderBackend {
 
     // ── buffer ───────────────────────────────────────────────────
 
-    int createBuffer(int usage, int size) {
+    fn createBuffer(int usage, int size) : int {
         if (this.initialized == 0) return -1;
         if (size <= 0) return -2;
         if (this.bufCount >= this.bufCap) this.growBuffers();
@@ -408,13 +408,13 @@ class RenderBackend {
         return this.bufCount;
     }
 
-    int destroyBuffer(int b) {
+    fn destroyBuffer(int b) : int {
         if (!this.bufValid(b)) return -1;
         this.bufAlive[b] = 0;
         return 0;
     }
 
-    int updateBuffer(int b, int offset, int[] data) {
+    fn updateBuffer(int b, int offset, int[] data) : int {
         if (!this.bufValid(b)) return -1;
         if (data.length == 0) return 0;
         if (offset < 0) return -2;
@@ -433,10 +433,10 @@ class RenderBackend {
         return bytes;
     }
 
-    int bufferSize(int b) { if (!this.bufValid(b)) return -1; return this.bufSize[b]; }
-    boolean bufValid(int b) { return b > 0 && b <= this.bufCap && this.bufAlive[b] != 0; }
+    fn bufferSize(int b) : int { if (!this.bufValid(b)) return -1; return this.bufSize[b]; }
+    fn bufValid(int b) : boolean { return b > 0 && b <= this.bufCap && this.bufAlive[b] != 0; }
 
-    void growBuffers() {
+    fn growBuffers()  {
         int nc = this.bufCap * 2;
         int[] aa = new int[nc + 1];
         int[] as = new int[nc + 1];
@@ -459,7 +459,7 @@ class RenderBackend {
 
     // ── tekstur ──────────────────────────────────────────────────
 
-    int createTexture(int w, int h, int fmt) {
+    fn createTexture(int w, int h, int fmt) : int {
         if (this.initialized == 0) return -1;
         if (w <= 0 || h <= 0) return -2;
         if (this.texCount >= this.texCap) this.growTextures();
@@ -479,13 +479,13 @@ class RenderBackend {
         return this.texCount;
     }
 
-    int destroyTexture(int t) {
+    fn destroyTexture(int t) : int {
         if (!this.texValid(t)) return -1;
         this.texAlive[t] = 0;
         return 0;
     }
 
-    int updateTexture(int t, int[] data, int w, int h) {
+    fn updateTexture(int t, int[] data, int w, int h) : int {
         if (!this.texValid(t)) return -1;
         if (w <= 0 || h <= 0) return -2;
         if (w > this.texW[t] || h > this.texH[t]) return -3;
@@ -493,12 +493,12 @@ class RenderBackend {
         return w * h;
     }
 
-    int textureWidth(int t) { if (!this.texValid(t)) return -1; return this.texW[t]; }
-    int textureHeight(int t) { if (!this.texValid(t)) return -1; return this.texH[t]; }
-    int textureFormat(int t) { if (!this.texValid(t)) return -1; return this.texFmt[t]; }
-    boolean texValid(int t) { return t > 0 && t <= this.texCap && this.texAlive[t] != 0; }
+    fn textureWidth(int t) : int { if (!this.texValid(t)) return -1; return this.texW[t]; }
+    fn textureHeight(int t) : int { if (!this.texValid(t)) return -1; return this.texH[t]; }
+    fn textureFormat(int t) : int { if (!this.texValid(t)) return -1; return this.texFmt[t]; }
+    fn texValid(int t) : boolean { return t > 0 && t <= this.texCap && this.texAlive[t] != 0; }
 
-    void growTextures() {
+    fn growTextures()  {
         int nc = this.texCap * 2;
         int[] aa = new int[nc + 1];
         int[] aw = new int[nc + 1];
@@ -524,7 +524,7 @@ class RenderBackend {
 
     // ── descriptor set ───────────────────────────────────────────
 
-    int createDescriptorSetLayout(int bindingCount) {
+    fn createDescriptorSetLayout(int bindingCount) : int {
         if (this.initialized == 0) return -1;
         if (bindingCount <= 0) return -2;
         if (this.dslCount >= this.dslCap) this.growLayouts();
@@ -533,7 +533,7 @@ class RenderBackend {
         return this.dslCount;
     }
 
-    int createDescriptorPool(int maxSets) {
+    fn createDescriptorPool(int maxSets) : int {
         if (this.initialized == 0) return -1;
         if (maxSets <= 0) return -2;
         if (this.poolCount >= this.poolCap) this.growPools();
@@ -543,7 +543,7 @@ class RenderBackend {
         return this.poolCount;
     }
 
-    int allocateDescriptorSet(int pool, int layout) {
+    fn allocateDescriptorSet(int pool, int layout) : int {
         if (pool <= 0 || pool > this.poolCap || this.poolAlive[pool] == 0) return -1;
         if (layout <= 0 || layout > this.dslCap || this.dslAlive[layout] == 0) return -2;
         int used = 0;
@@ -561,18 +561,18 @@ class RenderBackend {
         return this.setCount;
     }
 
-    int updateDescriptorSet(int set, int[] writes) {
+    fn updateDescriptorSet(int set, int[] writes) : int {
         if (set <= 0 || set > this.setCap || this.setAlive[set] == 0) return -1;
         return writes.length;
     }
 
-    int freeDescriptorSet(int set) {
+    fn freeDescriptorSet(int set) : int {
         if (set <= 0 || set > this.setCap || this.setAlive[set] == 0) return -1;
         this.setAlive[set] = 0;
         return 0;
     }
 
-    void growLayouts() {
+    fn growLayouts()  {
         int nc = this.dslCap * 2;
         int[] na = new int[nc + 1];
         int i = 0;
@@ -581,7 +581,7 @@ class RenderBackend {
         this.dslCap = nc;
     }
 
-    void growPools() {
+    fn growPools()  {
         int nc = this.poolCap * 2;
         int[] aa = new int[nc + 1];
         int[] as = new int[nc + 1];
@@ -592,7 +592,7 @@ class RenderBackend {
         this.poolCap = nc;
     }
 
-    void growSets() {
+    fn growSets()  {
         int nc = this.setCap * 2;
         int[] aa = new int[nc + 1];
         int[] ap = new int[nc + 1];
@@ -612,7 +612,7 @@ class RenderBackend {
 
     // ── draw terindeks / instanced ───────────────────────────────
 
-    int drawIndexed(int pipeline, int vb, int ib, int count, int instances) {
+    fn drawIndexed(int pipeline, int vb, int ib, int count, int instances) : int {
         if (this.initialized == 0) return -1;
         if (!this.pipeValid(pipeline)) return -2;
         if (!this.bufValid(vb) || !this.bufValid(ib)) return -3;
@@ -636,7 +636,7 @@ class RenderBackend {
         return 0;
     }
 
-    int draw(int pipeline, int vcount, int instances, int firstVertex, int firstInstance) {
+    fn draw(int pipeline, int vcount, int instances, int firstVertex, int firstInstance) : int {
         if (this.initialized == 0) return -1;
         if (!this.pipeValid(pipeline)) return -2;
         if (vcount <= 0 || instances <= 0) return -3;
@@ -650,20 +650,20 @@ class RenderBackend {
 
     // ── statistik / query ────────────────────────────────────────
 
-    int getDrawCount() { return this.drawCount; }
-    int getFrameNo() { return this.frameNo; }
-    int getClearColor() { return this.clearColor; }
-    int getVertexCount() { return this.vertexCount; }
-    int getIndexCount() { return this.indexCount; }
-    int getPresentCount() { return this.presentCount; }
-    int getWaitIdleCount() { return this.waitIdleCount; }
-    int getShaderCompiles() { return this.shaderCompiles; }
-    int pipelineCount() { return this.pipeCount; }
-    int bufferCount() { return this.bufCount; }
-    int textureCount() { return this.texCount; }
+    fn getDrawCount() : int { return this.drawCount; }
+    fn getFrameNo() : int { return this.frameNo; }
+    fn getClearColor() : int { return this.clearColor; }
+    fn getVertexCount() : int { return this.vertexCount; }
+    fn getIndexCount() : int { return this.indexCount; }
+    fn getPresentCount() : int { return this.presentCount; }
+    fn getWaitIdleCount() : int { return this.waitIdleCount; }
+    fn getShaderCompiles() : int { return this.shaderCompiles; }
+    fn pipelineCount() : int { return this.pipeCount; }
+    fn bufferCount() : int { return this.bufCount; }
+    fn textureCount() : int { return this.texCount; }
 
     // resource yang masih hidup (leak test)
-    int liveResources() {
+    fn liveResources() : int {
         int n = 0;
         int i = 1;
         while (i <= this.pipeCap) { if (this.pipeAlive[i] != 0) n = n + 1; i = i + 1; }
@@ -677,14 +677,14 @@ class RenderBackend {
     }
 
     // log draw terakhir (kompatibel test): out[0..5]
-    int lastDraw(int[] out) {
+    fn lastDraw(int[] out) : int {
         if (this.frameLogCount == 0) return 0;
         int i = 0;
         while (i < 6) { out[i] = this.frameLog[i]; i = i + 1; }
         return out[0];
     }
 
-    void logDraw(int code, int p1, int p2, int p3, int p4, int color) {
+    fn logDraw(int code, int p1, int p2, int p3, int p4, int color)  {
         this.frameLog[0] = code;
         this.frameLog[1] = p1;
         this.frameLog[2] = p2;

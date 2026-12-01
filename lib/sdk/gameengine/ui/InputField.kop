@@ -3,12 +3,12 @@
 // Penyuntingan ASCII: karakter dipetakan lewat tabel agar tidak butuh
 // konversi int→String (tidak ada di Kopi).
 
-import Widget;
-import Str;
-import Color;
+use Widget;
+use Str;
+use Color;
 
 class InputField {
-    static String chars() {
+    fn chars() : String {
         return " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
     }
 
@@ -26,10 +26,10 @@ class InputField {
         return w;
     }
 
-    static void focus(Widget w) { w.focused = true; }
-    static void blur(Widget w) { w.focused = false; }
+    fn focus(Widget w)  { w.focused = true; }
+    fn blur(Widget w)  { w.focused = false; }
 
-    static boolean typeChar(Widget w, int c) {
+    fn typeChar(Widget w, int c) : boolean {
         if (w.focused == false) return false;
         if (c < 32 || c > 126) return false;
         int maxLen = w.maxLen;
@@ -40,15 +40,15 @@ class InputField {
         return true;
     }
 
-    static boolean backspace(Widget w) {
+    fn backspace(Widget w) : boolean {
         if (w.focused == false) return false;
         if (w.text.length == 0) return false;
         w.text = Str.sub(w.text, 0, w.text.length - 1);
         return true;
     }
 
-    static void clear(Widget w) { w.text = ""; }
-    static void submit(Widget w) { w.clicked = 1; }
-    static boolean submitted(Widget w) { return w.clicked != 0; }
-    static int length(Widget w) { return w.text.length; }
+    fn clear(Widget w)  { w.text = ""; }
+    fn submit(Widget w)  { w.clicked = 1; }
+    fn submitted(Widget w) : boolean { return w.clicked != 0; }
+    fn length(Widget w) : int { return w.text.length; }
 }

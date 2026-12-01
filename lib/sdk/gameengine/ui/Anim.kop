@@ -10,49 +10,49 @@
 // Easing: 33 kurva (quad/cubic/quart/quint/sine/expo/circ/back/elastic/
 // bounce + linear/smoothstep). Tidak ada alokasi per frame.
 
-import Widget;
-import F;
-import Str;
+use Widget;
+use F;
+use Str;
 
 class Anim {
     // ── easing ──────────────────────────────────────────────────
-    static int LINEAR() { return 0; }
-    static int IN_QUAD() { return 1; }
-    static int OUT_QUAD() { return 2; }
-    static int IN_OUT_QUAD() { return 3; }
-    static int IN_CUBIC() { return 4; }
-    static int OUT_CUBIC() { return 5; }
-    static int IN_OUT_CUBIC() { return 6; }
-    static int IN_QUART() { return 7; }
-    static int OUT_QUART() { return 8; }
-    static int IN_OUT_QUART() { return 9; }
-    static int IN_QUINT() { return 10; }
-    static int OUT_QUINT() { return 11; }
-    static int IN_OUT_QUINT() { return 12; }
-    static int IN_SINE() { return 13; }
-    static int OUT_SINE() { return 14; }
-    static int IN_OUT_SINE() { return 15; }
-    static int IN_EXPO() { return 16; }
-    static int OUT_EXPO() { return 17; }
-    static int IN_OUT_EXPO() { return 18; }
-    static int IN_CIRC() { return 19; }
-    static int OUT_CIRC() { return 20; }
-    static int IN_OUT_CIRC() { return 21; }
-    static int IN_BACK() { return 22; }
-    static int OUT_BACK() { return 23; }
-    static int IN_OUT_BACK() { return 24; }
-    static int IN_ELASTIC() { return 25; }
-    static int OUT_ELASTIC() { return 26; }
-    static int IN_OUT_ELASTIC() { return 27; }
-    static int IN_BOUNCE() { return 28; }
-    static int OUT_BOUNCE() { return 29; }
-    static int IN_OUT_BOUNCE() { return 30; }
-    static int SMOOTH() { return 31; }
-    static int SMOOTHER() { return 32; }
+    fn LINEAR() : int { return 0; }
+    fn IN_QUAD() : int { return 1; }
+    fn OUT_QUAD() : int { return 2; }
+    fn IN_OUT_QUAD() : int { return 3; }
+    fn IN_CUBIC() : int { return 4; }
+    fn OUT_CUBIC() : int { return 5; }
+    fn IN_OUT_CUBIC() : int { return 6; }
+    fn IN_QUART() : int { return 7; }
+    fn OUT_QUART() : int { return 8; }
+    fn IN_OUT_QUART() : int { return 9; }
+    fn IN_QUINT() : int { return 10; }
+    fn OUT_QUINT() : int { return 11; }
+    fn IN_OUT_QUINT() : int { return 12; }
+    fn IN_SINE() : int { return 13; }
+    fn OUT_SINE() : int { return 14; }
+    fn IN_OUT_SINE() : int { return 15; }
+    fn IN_EXPO() : int { return 16; }
+    fn OUT_EXPO() : int { return 17; }
+    fn IN_OUT_EXPO() : int { return 18; }
+    fn IN_CIRC() : int { return 19; }
+    fn OUT_CIRC() : int { return 20; }
+    fn IN_OUT_CIRC() : int { return 21; }
+    fn IN_BACK() : int { return 22; }
+    fn OUT_BACK() : int { return 23; }
+    fn IN_OUT_BACK() : int { return 24; }
+    fn IN_ELASTIC() : int { return 25; }
+    fn OUT_ELASTIC() : int { return 26; }
+    fn IN_OUT_ELASTIC() : int { return 27; }
+    fn IN_BOUNCE() : int { return 28; }
+    fn OUT_BOUNCE() : int { return 29; }
+    fn IN_OUT_BOUNCE() : int { return 30; }
+    fn SMOOTH() : int { return 31; }
+    fn SMOOTHER() : int { return 32; }
 
-    static int easeCount() { return 33; }
+    fn easeCount() : int { return 33; }
 
-    static String easeName(int i) {
+    fn easeName(int i) : String {
         if (i == 0) return "linear";
         if (i == 1) return "in-quad";
         if (i == 2) return "out-quad";
@@ -88,7 +88,7 @@ class Anim {
         return "smoother";
     }
 
-    static float ease(int kind, float t) {
+    fn ease(int kind, float t) : float {
         if (t < 0.0f) t = 0.0f;
         if (t > 1.0f) t = 1.0f;
         float p = F.PI();
@@ -217,11 +217,11 @@ class Anim {
     }
 
     // ── katalog preset ──────────────────────────────────────────
-    static int familyCount() { return 20; }
-    static int variantCount() { return 20; }
-    static int typeCount() { return 400; }
+    fn familyCount() : int { return 20; }
+    fn variantCount() : int { return 20; }
+    fn typeCount() : int { return 400; }
 
-    static String familyName(int f) {
+    fn familyName(int f) : String {
         if (f == 0) return "fade";
         if (f == 1) return "slide";
         if (f == 2) return "scale";
@@ -244,7 +244,7 @@ class Anim {
         return "spring";
     }
 
-    static String variantName(int v) {
+    fn variantName(int v) : String {
         if (v == 0) return "in";
         if (v == 1) return "out";
         if (v == 2) return "up";
@@ -267,7 +267,7 @@ class Anim {
         return "hard";
     }
 
-    static String typeName(int i) {
+    fn typeName(int i) : String {
         if (i < 0) i = 0;
         if (i >= 400) i = 399;
         int f = i / 20;
@@ -275,7 +275,7 @@ class Anim {
         return Anim.familyName(f) + "-" + Anim.variantName(v);
     }
 
-    static int familyOf(String name) {
+    fn familyOf(String name) : int {
         int f = 0;
         while (f < 20) {
             if (Str.startsWith(name, Anim.familyName(f))) return f;
@@ -284,13 +284,13 @@ class Anim {
         return 0;
     }
 
-    static String typeFor(String family, String variant) {
+    fn typeFor(String family, String variant) : String {
         return family + "-" + variant;
     }
 
     // ── kontrol animasi ─────────────────────────────────────────
 
-    static void reset(Widget w) {
+    fn reset(Widget w)  {
         w.animX = 0.0f;
         w.animY = 0.0f;
         w.animScale = 1.0f;
@@ -300,14 +300,14 @@ class Anim {
         w.animShimmer = 0.0f;
     }
 
-    static void stop(Widget w) {
+    fn stop(Widget w)  {
         w.animPlaying = 0;
         w.animT = 0.0f;
         Anim.reset(w);
     }
 
     // mainkan preset berdasarkan nama (mis. "pop-in", "slide-left-fast")
-    static void play(Widget w, String name) {
+    fn play(Widget w, String name)  {
         int f = Anim.familyOf(name);
         String[] tk = Str.split(name, "-");
         int d = 0;
@@ -339,13 +339,13 @@ class Anim {
         Anim.apply(w, f, d, dur, e, loop);
     }
 
-    static void playKind(Widget w, int family, float dur, int easing, int dir) {
+    fn playKind(Widget w, int family, float dur, int easing, int dir)  {
         int loop = 0;
         if (dir < 0) { dir = 0 - dir; loop = 1; }
         Anim.apply(w, family, dir, dur, easing, loop);
     }
 
-    static void apply(Widget w, int f, int d, float dur, int e, int loop) {
+    fn apply(Widget w, int f, int d, float dur, int e, int loop)  {
         if (f < 0) f = 0;
         if (f >= 20) f = 19;
         if (dur <= 0.0f) dur = 0.32f;
@@ -365,13 +365,13 @@ class Anim {
         }
     }
 
-    static float amp(int d) {
+    fn amp(int d) : float {
         if ((d & 16) != 0) return 0.6f;
         if ((d & 32) != 0) return 1.45f;
         return 1.0f;
     }
 
-    static void compute(Widget w) {
+    fn compute(Widget w)  {
         int kind = w.animKind - 1;
         int d = w.animDir;
         int out = d & 1;
@@ -443,12 +443,12 @@ class Anim {
     }
 
     // ── tick per frame ──────────────────────────────────────────
-    static float approach(float cur, float target, float k) {
+    fn approach(float cur, float target, float k) : float {
         if (k > 1.0f) k = 1.0f;
         return cur + (target - cur) * k;
     }
 
-    static void state(Widget w, float dt) {
+    fn state(Widget w, float dt)  {
         float k = dt * 14.0f;
         if (k > 1.0f) k = 1.0f;
         w.hoverT = Anim.approach(w.hoverT, w.hovered && w.enabled ? 1.0f : 0.0f, k);
@@ -465,7 +465,7 @@ class Anim {
         }
     }
 
-    static void tick(Widget w, float dt) {
+    fn tick(Widget w, float dt)  {
         Anim.state(w, dt);
         if (w.animPlaying == 0) return;
         w.animTime = w.animTime + dt;
@@ -487,7 +487,7 @@ class Anim {
         Anim.compute(w);
     }
 
-    static void tickTree(Widget w, float dt) {
+    fn tickTree(Widget w, float dt)  {
         Anim.tick(w, dt);
         Widget c = w.firstChild;
         while (c != w) {
@@ -499,14 +499,14 @@ class Anim {
     // ── util state interaktif ───────────────────────────────────
 
     // mulai ripple di koordinat lokal widget
-    static void ripple(Widget w, float lx, float ly) {
+    fn ripple(Widget w, float lx, float ly)  {
         w.rippleT = 1.0f;
         w.rippleX = lx;
         w.rippleY = ly;
         w.rippleArmed = 1;
     }
 
-    static float hover(Widget w) { return w.hoverT; }
-    static float press(Widget w) { return w.pressT; }
-    static boolean busy(Widget w) { return w.animPlaying != 0; }
+    fn hover(Widget w) : float { return w.hoverT; }
+    fn press(Widget w) : float { return w.pressT; }
+    fn busy(Widget w) : boolean { return w.animPlaying != 0; }
 }

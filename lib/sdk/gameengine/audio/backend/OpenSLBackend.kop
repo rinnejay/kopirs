@@ -3,7 +3,7 @@
 // Di host nyata method ini memanggil GameJNI_audio*; di sini state
 // dilacak di AudioBackend agar deterministik untuk test.
 
-import AudioBackend;
+use AudioBackend;
 
 class OpenSLBackend {
     AudioBackend core;
@@ -12,38 +12,38 @@ class OpenSLBackend {
         this.core = AudioBackend.make(1);
     }
 
-    int init() {
+    fn init() : int {
         AudioBackend c = this.core;
         return c.init();
     }
 
-    int shutdown() {
+    fn shutdown() : int {
         AudioBackend c = this.core;
         return c.shutdown();
     }
 
-    int createBuffer(int ch, int rate, int frames) {
+    fn createBuffer(int ch, int rate, int frames) : int {
         AudioBackend c = this.core;
         return c.createBuffer(ch, rate, frames);
     }
 
-    int play(int buffer, float volume, float pitch, int loop) {
+    fn play(int buffer, float volume, float pitch, int loop) : int {
         AudioBackend c = this.core;
         return c.play(buffer, volume, pitch, loop);
     }
 
-    int stop(int source) {
+    fn stop(int source) : int {
         AudioBackend c = this.core;
         return c.stop(source);
     }
 
-    int setListener(float x, float y, float z, float fx, float fy, float fz) {
+    fn setListener(float x, float y, float z, float fx, float fy, float fz) : int {
         AudioBackend c = this.core;
         return c.setListener(x, y, z, fx, fy, fz);
     }
 
-    int getActiveVoices() { return this.core.getActiveVoices(); }
-    int getBufferCount() { return this.core.getBufferCount(); }
-    int getPlayCount() { return this.core.getPlayCount(); }
-    String name() { return "OpenSL"; }
+    fn getActiveVoices() : int { return this.core.getActiveVoices(); }
+    fn getBufferCount() : int { return this.core.getBufferCount(); }
+    fn getPlayCount() : int { return this.core.getPlayCount(); }
+    fn name() : String { return "OpenSL"; }
 }

@@ -11,17 +11,17 @@
 
 class Hex {
 
-    private static int dig(int n) {
+    fn dig(int n) : int {
         if (n < 10) return 48 + n;              /* '0'+n */
         return 87 + n;                          /* 'a'+n-10 */
     }
 
-    private static int digUp(int n) {
+    fn digUp(int n) : int {
         if (n < 10) return 48 + n;
         return 55 + n;                          /* 'A'+n-10 */
     }
 
-    private static String encWith(int[] data, int upper) {
+    fn encWith(int[] data, int upper) : String {
         int[] out = new int[data.length * 2];
         int o = 0;
         for (int i = 0; i < data.length; i++) {
@@ -34,22 +34,22 @@ class Hex {
         return Net.mkstr(out);
     }
 
-    static String enc(int[] data) {
+    fn enc(int[] data) : String {
         return encWith(data, 0);
     }
 
-    static String encUpper(int[] data) {
+    fn encUpper(int[] data) : String {
         return encWith(data, 1);
     }
 
-    static int val(int c) {
+    fn val(int c) : int {
         if (c >= 48 && c <= 57)  return c - 48;
         if (c >= 65 && c <= 70)  return c - 55;   /* 'A'..'F' */
         if (c >= 97 && c <= 102) return c - 87;   /* 'a'..'f' */
         return -1;
     }
 
-    static int valid(String txt) {
+    fn valid(String txt) : int {
         if (txt.length % 2 != 0) return 0;
         for (int i = 0; i < txt.length; i++)
             if (val(txt[i] & 255) < 0) return 0;

@@ -30,14 +30,14 @@ class Base58 {
         return t;
     }
 
-    private static int val(int c) {
+    fn val(int c) : int {
         int[] t = tab();
         for (int i = 0; i < 58; i++)
             if (t[i] == c) return i;
         return -1;
     }
 
-    static String enc(int[] data) {
+    fn enc(int[] data) : String {
         int n = data.length;
         int zeros = 0;
         while (zeros < n && (data[zeros] & 255) == 0) zeros++;

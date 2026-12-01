@@ -23,7 +23,7 @@
  *   count(pat, txt)      jumlah kecocokan
  */
 
-import Str;
+use Str;
 
 class Regex {
 
@@ -47,7 +47,7 @@ class Regex {
     /* ── utilitas ────────────────────────────────────────────────── */
 
     /* escape kelas: 1 = \d, 2 = \D, 3 = \w, 4 = \W, 5 = \s, 6 = \S */
-    private static int classOf(int c) {
+    fn classOf(int c) : int {
         if (c == 100) return 1;
         if (c == 68) return 2;
         if (c == 119) return 3;
@@ -58,7 +58,7 @@ class Regex {
     }
 
     /* escape literal → nilai karakter */
-    private static int escapeChar(int c) {
+    fn escapeChar(int c) : int {
         if (c == 110) return 10;
         if (c == 116) return 9;
         if (c == 114) return 13;
@@ -66,17 +66,17 @@ class Regex {
         return c;
     }
 
-    private static boolean isWord(int ch) {
+    fn isWord(int ch) : boolean {
         return ch >= 48 && ch <= 57 || ch >= 97 && ch <= 122 ||
                ch >= 65 && ch <= 90 || ch == 95;
     }
 
-    private static boolean isSpace(int ch) {
+    fn isSpace(int ch) : boolean {
         return ch == 32 || ch == 9 || ch == 10 || ch == 13;
     }
 
     /* uji satu karakter terhadap kelas escape */
-    private static boolean inClass(int kind, int ch) {
+    fn inClass(int kind, int ch) : boolean {
         if (kind == 1) return ch >= 48 && ch <= 57;
         if (kind == 2) return isWord(ch);
         if (kind == 3) return isWord(ch);
@@ -87,7 +87,7 @@ class Regex {
     }
 
     /* peta kurung + nomor grup (urutan '(') */
-    private static void parenMaps(String pat, int[] pmap, int[] gno) {
+    fn parenMaps(String pat, int[] pmap, int[] gno)  {
         int[] stack = new int[32];
         int sp = 0;
         int g = 0;
@@ -118,7 +118,7 @@ class Regex {
     }
 
     /* akhir posisi atom */
-    private int atomEnd(int pstart) {
+    fn atomEnd(int pstart) : int {
         int c = this.pat.charAt(pstart);
         if (c == 40) {
             int depth = 0;
@@ -216,7 +216,7 @@ class Regex {
 
     /* coba cabang-cabang alternasi satu per satu (kiri ke kanan).
      * isGroup: true → grup (akhir = akhir kecocokan subjek). */
-    private int tryBranches(int spos, int pstart, int pend, int g, boolean isGroup) {
+    fn tryBranches(int spos, int pstart, int pend, int g, boolean isGroup) : int {
         int bStart = pstart;
         while (bStart <= pend) {
             int bEnd = pend;
@@ -252,7 +252,7 @@ class Regex {
     }
 
     /* cocokkan satu atom; hasil posisi baru atau -1 */
-    private int atom(int spos, int pstart, int pend) {
+    fn atom(int spos, int pstart, int pend) : int {
         int c = this.pat.charAt(pstart);
         if (c == 40) {
             int close = this.pmap[pstart];
@@ -359,7 +359,7 @@ class Regex {
     }
 
     /* satu cabang alternasi: dari pstart sampai pend ("|" atau ")") */
-    private int altBranch(int spos, int pstart, int pend) {
+    fn altBranch(int spos, int pstart, int pend) : int {
         int p = pstart;
         while (p < pend) {
             if (this.pat.charAt(p) == 124) break;      /* '|' */
@@ -394,7 +394,7 @@ class Regex {
     }
 
     /* pengulangan atom dengan backtracking */
-    private int rep(int spos, int aStart, int aEnd, int next, int pend, int count, int[] q) {
+    fn rep(int spos, int aStart, int aEnd, int next, int pend, int count, int[] q) : int {
         int min = q[0];
         int max = q[1];
         boolean lazy = q[2] != 0;
@@ -426,7 +426,7 @@ class Regex {
     }
 
     /* siapkan state untuk satu pencocokan */
-    private void prep(String pattern, String text) {
+    fn prep(String pattern, String text)  {
         this.pat = pattern;
         this.sub = Net.strbytes(text);
         this.pmap = new int[pattern.length + 1];
@@ -442,7 +442,7 @@ class Regex {
     /* ── API statis ───────────────────────────────────────────────── */
 
     /* true bila ada kecocokan di mana saja dalam teks */
-    static boolean search(String pat, String txt) {
+    fn search(String pat, String txt) : boolean {
         Regex r = new Regex();
         r.prep(pat, txt);
         int start = 0;
@@ -455,7 +455,7 @@ class Regex {
     }
 
     /* true bila seluruh teks cocok dengan pola */
-    static boolean matches(String pat, String txt) {
+    fn matches(String pat, String txt) : boolean {
         Regex r = new Regex();
         r.prep(pat, txt);
         int e = r.tryBranches(0, 0, pat.length, 0, false);
@@ -518,7 +518,7 @@ class Regex {
     }
 
     /* ganti semua kecocokan dengan teks pengganti */
-    static String replaceAll(String pat, String txt, String rep) {
+    fn replaceAll(String pat, String txt, String rep) : String {
         Regex r = new Regex();
         r.prep(pat, txt);
         int[] out = new int[r.sub.length + 16];
@@ -551,7 +551,7 @@ class Regex {
     }
 
     /* jumlah kecocokan */
-    static int count(String pat, String txt) {
+    fn count(String pat, String txt) : int {
         return findAll(pat, txt).length;
     }
 }

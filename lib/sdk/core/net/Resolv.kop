@@ -7,16 +7,16 @@
 // Batas: hanya record A (IPv4), satu server dicoba berurutan, tanpa
 // caching dan tanpa pencarian domain (`search`/`ndots`).
 
-import File;
-import Bytes;
-import Str;
-import Dns;
-import Udp;
-import Tcp;
+use File;
+use Bytes;
+use Str;
+use Dns;
+use Udp;
+use Tcp;
 
 class Resolv {
 
-    static int defaultServer() { return 134744072; }    /* 8.8.8.8 */
+    fn defaultServer() : int { return 134744072; }    /* 8.8.8.8 */
 
     /* telaah teks resolv.conf → daftar ip (flat) */
     static int[] parse(String text) {
@@ -68,7 +68,7 @@ class Resolv {
     }
 
     /* satu kueri A lewat UDP; hasil[0]=RCODE, hasil[1..4]=oktet */
-    static int lookupUdp(int serverIp, int port, String name, int timeoutMs, int[] hasil, int cap) {
+    fn lookupUdp(int serverIp, int port, String name, int timeoutMs, int[] hasil, int cap) : int {
         int fd = Udp.open();
         if (fd < 0) return fd;
         Net.settimeout(fd, timeoutMs);
@@ -87,7 +87,7 @@ class Resolv {
     }
 
     /* coba semua server dari resolv.conf */
-    static int lookup(String name, int timeoutMs, int[] hasil, int cap) {
+    fn lookup(String name, int timeoutMs, int[] hasil, int cap) : int {
         int[] srv = servers();
         int last = -1;
         for (int i = 0; i < srv.length; i++) {

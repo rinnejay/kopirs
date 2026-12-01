@@ -8,15 +8,15 @@
  *   SipHash.hashHex(key16, data)      → String 16 digit hex
  */
 
-import Hex;
+use Hex;
 
 class SipHash {
 
-    private static long rotl(long x, int b) {
+    fn rotl(long x, int b) : long {
         return (x << b) | (x >>> (64 - b));
     }
 
-    private static void rounds(long[] v, int n) {
+    fn rounds(long[] v, int n)  {
         for (int i = 0; i < n; i++) {
             v[0] = v[0] + v[1];
             v[1] = rotl(v[1], 13);
@@ -35,7 +35,7 @@ class SipHash {
         }
     }
 
-    static long hash(int[] data, long k0, long k1) {
+    fn hash(int[] data, long k0, long k1) : long {
         long[] v = new long[4];
         v[0] = k0 ^ 0x736f6d6570736575L;
         v[1] = k1 ^ 0x646f72616e646f6dL;
@@ -81,7 +81,7 @@ class SipHash {
         return out;
     }
 
-    static String hashHex(int[] key, int[] data) {
+    fn hashHex(int[] key, int[] data) : String {
         return Hex.enc(hashBytes(key, data));
     }
 }

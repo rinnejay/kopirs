@@ -16,7 +16,7 @@
 //   int[] out = Lzma2.decode(data, status);      // status[0]: 0 ok,
 //                                                //  -1 data rusak, -2 terpotong
 
-import Lzma;
+use Lzma;
 
 class Lzma2 {
 
@@ -33,7 +33,7 @@ class Lzma2 {
 
     /* Panjang stream LZMA2 (termasuk control 0x00), -1 bila rusak/terpotong;
      * state[0] = -1 rusak, -2 terpotong. */
-    static int streamSizeStatus(int[] data, int off, int[] state) {
+    fn streamSizeStatus(int[] data, int off, int[] state) : int {
         state[0] = 0;
         int p = off;
         while (p < data.length) {
@@ -62,7 +62,7 @@ class Lzma2 {
         return -1;
     }
 
-    static int streamSize(int[] data, int off) {
+    fn streamSize(int[] data, int off) : int {
         int[] st = new int[1];
         return Lzma2.streamSizeStatus(data, off, st);
     }
@@ -73,8 +73,8 @@ class Lzma2 {
      * memakai reset penuh (control 0xE0) atau chunk mentah 0x01.
      * ═══════════════════════════════════════════════════════════════ */
 
-    static int maxChunkSize() { return 1 << 20; }
-    static int minChunkSize() { return 4096; }
+    fn maxChunkSize() : int { return 1 << 20; }
+    fn minChunkSize() : int { return 4096; }
 
     static int[] slice(int[] data, int off, int n) {
         int[] r = new int[n];
@@ -82,7 +82,7 @@ class Lzma2 {
         return r;
     }
 
-    static void emitComp(int[] out, int[] p, int[] part, int[] comp, int props) {
+    fn emitComp(int[] out, int[] p, int[] part, int[] comp, int props)  {
         int u1 = part.length - 1;
         int c1 = comp.length - 1;
         out[p[0]] = 0xE0 | ((u1 >>> 16) & 31); p[0] = p[0] + 1;
@@ -97,7 +97,7 @@ class Lzma2 {
         }
     }
 
-    static void emitRaw(int[] out, int[] p, int[] part) {
+    fn emitRaw(int[] out, int[] p, int[] part)  {
         int u1 = part.length - 1;
         out[p[0]] = 0x01; p[0] = p[0] + 1;
         out[p[0]] = (u1 >>> 8) & 255; p[0] = p[0] + 1;
@@ -110,8 +110,8 @@ class Lzma2 {
 
     /* Enkode satu chunk dari data[off..off+avail); kembalikan panjang
      * chunk yang dipakai (bisa lebih kecil dari avail). */
-    static int encAdaptive(int[] out, int[] p, int[] data, int off,
-                           int avail, int props, int dictSize) {
+    fn encAdaptive(int[] out, int[] p, int[] data, int off,
+                           int avail, int props, int dictSize) : int {
         int chunk = avail;
         if (chunk > Lzma2.maxChunkSize()) chunk = Lzma2.maxChunkSize();
         int[] part = Lzma2.slice(data, off, chunk);
@@ -287,7 +287,7 @@ class Lzma2DecStream {
         this.done = 0;
     }
 
-    void ensureIn(int need) {
+    fn ensureIn(int need)  {
         if (this.inLen + need <= this.in.length) return;
         int cap = this.in.length * 2;
         while (cap < this.inLen + need) cap = cap * 2;
@@ -296,7 +296,7 @@ class Lzma2DecStream {
         this.in = n;
     }
 
-    void appendIn(int[] data) {
+    fn appendIn(int[] data)  {
         if (data.length == 0) return;
         this.ensureIn(data.length);
         for (int i = 0; i < data.length; i++) {
@@ -305,14 +305,14 @@ class Lzma2DecStream {
         }
     }
 
-    void ensureOut() {
+    fn ensureOut()  {
         if (this.outLen < this.out.length) return;
         int[] n = new int[this.out.length * 2];
         for (int i = 0; i < this.out.length; i++) n[i] = this.out[i];
         this.out = n;
     }
 
-    void putOut(int v) {
+    fn putOut(int v)  {
         this.ensureOut();
         this.out[this.outLen] = v & 255;
         this.outLen = this.outLen + 1;
@@ -328,7 +328,7 @@ class Lzma2DecStream {
         return r;
     }
 
-    void process() {
+    fn process()  {
         LzmaDec dc = this.dec;
         int pos = 0;
         while (pos < this.inLen && this.done == 0 && this.error == 0) {
@@ -403,8 +403,8 @@ class Lzma2DecStream {
         }
     }
 
-    boolean isFinished() { return this.done != 0; }
-    int status() { return this.error; }
+    fn isFinished() : boolean { return this.done != 0; }
+    fn status() : int { return this.error; }
 }
 
 class Lzma2EncStream {
@@ -432,7 +432,7 @@ class Lzma2EncStream {
         this.finished = 0;
     }
 
-    void ensureBuf(int need) {
+    fn ensureBuf(int need)  {
         if (this.len + need <= this.buf.length) return;
         int cap = this.buf.length * 2;
         while (cap < this.len + need) cap = cap * 2;
@@ -441,7 +441,7 @@ class Lzma2EncStream {
         this.buf = n;
     }
 
-    void ensureOut(int need) {
+    fn ensureOut(int need)  {
         if (this.outLen + need <= this.out.length) return;
         int cap = this.out.length * 2;
         while (cap < this.outLen + need) cap = cap * 2;
@@ -457,7 +457,7 @@ class Lzma2EncStream {
         return r;
     }
 
-    void shift(int k) {
+    fn shift(int k)  {
         this.len = this.len - k;
         for (int i = 0; i < this.len; i++) this.buf[i] = this.buf[i + k];
     }

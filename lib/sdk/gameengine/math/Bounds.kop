@@ -1,7 +1,7 @@
-import F;
-import Vec2;
-import Vec3;
-import Rect;
+use F;
+use Vec2;
+use Vec3;
+use Rect;
 
 // Bounds.kop — AABB (Axis-Aligned Bounding Box) 2D & 3D.
 
@@ -54,17 +54,17 @@ class Bounds2D {
         return Bounds2D.fromMinMax(min, max);
     }
 
-    boolean contains(Vec2 p) {
+    fn contains(Vec2 p) : boolean {
         return p.x >= this.min.x && p.x <= this.max.x &&
                p.y >= this.min.y && p.y <= this.max.y;
     }
 
-    boolean containsBounds(Bounds2D b) {
+    fn containsBounds(Bounds2D b) : boolean {
         return b.min.x >= this.min.x && b.max.x <= this.max.x &&
                b.min.y >= this.min.y && b.max.y <= this.max.y;
     }
 
-    boolean intersects(Bounds2D b) {
+    fn intersects(Bounds2D b) : boolean {
         return this.min.x <= b.max.x && this.max.x >= b.min.x &&
                this.min.y <= b.max.y && this.max.y >= b.min.y;
     }
@@ -102,14 +102,14 @@ class Bounds2D {
         return s.mul(0.5f);
     }
 
-    float width()  { return this.max.x - this.min.x; }
-    float height() { return this.max.y - this.min.y; }
-    float area()   { return this.width() * this.height(); }
-    boolean isEmpty() { return this.min.x >= this.max.x || this.min.y >= this.max.y; }
+    fn width()  : float { return this.max.x - this.min.x; }
+    fn height() : float { return this.max.y - this.min.y; }
+    fn area()   : float { return this.width() * this.height(); }
+    fn isEmpty() : boolean { return this.min.x >= this.max.x || this.min.y >= this.max.y; }
 
     Rect toRect() { return Rect.from(this.min.x, this.min.y, this.width(), this.height()); }
 
-    boolean equals(Bounds2D b) { return this.min.equals(b.min) && this.max.equals(b.max); }
+    fn equals(Bounds2D b) : boolean { return this.min.equals(b.min) && this.max.equals(b.max); }
 }
 
 class Bounds3D {
@@ -157,19 +157,19 @@ class Bounds3D {
         return Bounds3D.fromMinMax(min, max);
     }
 
-    boolean contains(Vec3 p) {
+    fn contains(Vec3 p) : boolean {
         return p.x >= this.min.x && p.x <= this.max.x &&
                p.y >= this.min.y && p.y <= this.max.y &&
                p.z >= this.min.z && p.z <= this.max.z;
     }
 
-    boolean containsBounds(Bounds3D b) {
+    fn containsBounds(Bounds3D b) : boolean {
         return b.min.x >= this.min.x && b.max.x <= this.max.x &&
                b.min.y >= this.min.y && b.max.y <= this.max.y &&
                b.min.z >= this.min.z && b.max.z <= this.max.z;
     }
 
-    boolean intersects(Bounds3D b) {
+    fn intersects(Bounds3D b) : boolean {
         return this.min.x <= b.max.x && this.max.x >= b.min.x &&
                this.min.y <= b.max.y && this.max.y >= b.min.y &&
                this.min.z <= b.max.z && this.max.z >= b.min.z;
@@ -208,14 +208,14 @@ class Bounds3D {
         return s.mul(0.5f);
     }
 
-    float width()  { return this.max.x - this.min.x; }
-    float height() { return this.max.y - this.min.y; }
-    float depth()  { return this.max.z - this.min.z; }
-    float volume() { return this.width() * this.height() * this.depth(); }
-    boolean isEmpty() { return this.min.x >= this.max.x || this.min.y >= this.max.y || this.min.z >= this.max.z; }
+    fn width()  : float { return this.max.x - this.min.x; }
+    fn height() : float { return this.max.y - this.min.y; }
+    fn depth()  : float { return this.max.z - this.min.z; }
+    fn volume() : float { return this.width() * this.height() * this.depth(); }
+    fn isEmpty() : boolean { return this.min.x >= this.max.x || this.min.y >= this.max.y || this.min.z >= this.max.z; }
 
     /* ray intersection (slab method) */
-    boolean intersectsRay(Vec3 origin, Vec3 dir) {
+    fn intersectsRay(Vec3 origin, Vec3 dir) : boolean {
         Vec3 invDir = Vec3.from(1.0f / dir.x, 1.0f / dir.y, 1.0f / dir.z);
         float t1 = (this.min.x - origin.x) * invDir.x;
         float t2 = (this.max.x - origin.x) * invDir.x;
@@ -232,5 +232,5 @@ class Bounds3D {
         return tmax >= tmin && tmax >= 0.0f;
     }
 
-    boolean equals(Bounds3D b) { return this.min.equals(b.min) && this.max.equals(b.max); }
+    fn equals(Bounds3D b) : boolean { return this.min.equals(b.min) && this.max.equals(b.max); }
 }

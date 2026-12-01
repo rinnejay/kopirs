@@ -15,6 +15,8 @@ use crate::diag;
 use crate::diag::die;
 use crate::token::*;
 use crate::ty::*;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// One entry of the variable scope stack (C `SVar`).
 pub(crate) struct SVar {
@@ -48,6 +50,10 @@ pub struct Parser {
     /// `true` saat mem-parsing file `.kit` (header/abstract): hanya `trait` dan
     /// `enum` yang diizinkan, tidak ada class/struct/impl konkret.
     header_mode: bool,
+    /// Fungsi standalone yang sedang di-parse (bukan di dalam class).
+    curfn: Option<String>,
+    /// Counter untuk anonymous class dari lambda-to-trait.
+    lam_class_counter: i32,
 }
 
 /// Converts a token payload to a `String`.
@@ -76,6 +82,8 @@ impl Parser {
             loop_depth: 0,
             swtmp_n: 0,
             header_mode: false,
+            curfn: None,
+            lam_class_counter: 0,
         }
     }
 
@@ -1366,11 +1374,56 @@ impl Parser {
                 self.parse_class(true, false);
             } else if self.at(KW_NAMESPACE) {
                 self.parse_class(false, true);
+            } else if self.at(KW_FN) {
+                self.parse_fn_def();
             } else {
                 self.parse_class(false, false);
             }
         }
         self.resolve();
+    }
+
+    /// Parses a standalone function definition at the top level:
+    /// `fn name(params) : ret { body }` or `fn name(params) { body }`.
+    fn parse_fn_def(&mut self) {
+        self.advance(); // consume 'fn'
+        let line = self.peek_line();
+        let name = self.peek_text();
+        self.expect(T_ID, "nama fungsi");
+        
+        // Check for trait-typed return: `fn name() : TraitName { }`
+        let (ret, retcls) = if self.at(u16::from(b':')) || self.at(T_ARROW) {
+            self.advance();
+            self.parse_fn_ret()
+        } else {
+            (T_VOID, None)
+        };
+        
+        self.expect(u16::from(b'('), "'(' setelah nama fungsi");
+        let mut params = self.parse_params(None);
+        self.expect(u16::from(b')'), "')' setelah parameter");
+        
+        let body = self.stmt_or_block();
+        
+        let m = Method {
+            cls: String::new(), // standalone function has no class
+            name: name.clone(),
+            ret,
+            retcls,
+            params,
+            body,
+            is_inst: false,
+            ..Method::default()
+        };
+        let m = Rc::new(RefCell::new(m));
+        self.prog.fns.insert(0, m.clone());
+        // Also add to methods so codegen can find it (mainidx, etc.)
+        self.prog.methods.insert(0, m.clone());
+        
+        // Set main index if this is main
+        if name == "main" {
+            self.prog.mainidx = self.prog.fns.len() as i32 - 1;
+        }
     }
 }
 

@@ -26,21 +26,21 @@ class List {
         return xs;
     }
 
-    static int size(int[] xs) { return xs[0]; }
-    static int cap(int[] xs) { return xs[1]; }
-    static boolean isEmpty(int[] xs) { return xs[0] == 0; }
+    fn size(int[] xs) : int { return xs[0]; }
+    fn cap(int[] xs) : int { return xs[1]; }
+    fn isEmpty(int[] xs) : boolean { return xs[0] == 0; }
 
-    static int get(int[] xs, int i) {
+    fn get(int[] xs, int i) : int {
         if (i < 0 || i >= xs[0]) return 0;
         return xs[2 + i];
     }
 
-    static int getOr(int[] xs, int i, int def) {
+    fn getOr(int[] xs, int i, int def) : int {
         if (i < 0 || i >= xs[0]) return def;
         return xs[2 + i];
     }
 
-    static boolean setAt(int[] xs, int i, int v) {
+    fn setAt(int[] xs, int i, int v) : boolean {
         if (i < 0 || i >= xs[0]) return false;
         xs[2 + i] = v;
         return true;
@@ -95,25 +95,25 @@ class List {
         return removeAt(xs, i);
     }
 
-    static int indexOf(int[] xs, int v) {
+    fn indexOf(int[] xs, int v) : int {
         for (int i = 0; i < xs[0]; i++) if (xs[2 + i] == v) return i;
         return -1;
     }
 
-    static int lastIndexOf(int[] xs, int v) {
+    fn lastIndexOf(int[] xs, int v) : int {
         for (int i = xs[0] - 1; i >= 0; i--) if (xs[2 + i] == v) return i;
         return -1;
     }
 
-    static boolean contains(int[] xs, int v) { return indexOf(xs, v) >= 0; }
+    fn contains(int[] xs, int v) : boolean { return indexOf(xs, v) >= 0; }
 
-    static int count(int[] xs, int v) {
+    fn count(int[] xs, int v) : int {
         int n = 0;
         for (int i = 0; i < xs[0]; i++) if (xs[2 + i] == v) n++;
         return n;
     }
 
-    static void clear(int[] xs) { xs[0] = 0; }
+    fn clear(int[] xs)  { xs[0] = 0; }
 
     static int[] copy(int[] xs) { return from(toArray(xs)); }
 
@@ -134,20 +134,20 @@ class List {
         return out;
     }
 
-    static int sum(int[] xs) {
+    fn sum(int[] xs) : int {
         int s = 0;
         for (int i = 0; i < xs[0]; i++) s = s + xs[2 + i];
         return s;
     }
 
-    static int max(int[] xs) {
+    fn max(int[] xs) : int {
         if (xs[0] == 0) return 0;
         int m = xs[2];
         for (int i = 1; i < xs[0]; i++) if (xs[2 + i] > m) m = xs[2 + i];
         return m;
     }
 
-    static int min(int[] xs) {
+    fn min(int[] xs) : int {
         if (xs[0] == 0) return 0;
         int m = xs[2];
         for (int i = 1; i < xs[0]; i++) if (xs[2 + i] < m) m = xs[2 + i];

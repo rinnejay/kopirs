@@ -10,7 +10,7 @@
 //
 // Implementasi mengikuti LZMA SDK (Igor Pavlov, public domain).
 
-import Str;
+use Str;
 
 class LzmaDec {
 
@@ -96,12 +96,12 @@ class LzmaDec {
         return p;
     }
 
-    static void fill(int[] p) {
+    fn fill(int[] p)  {
         for (int i = 0; i < p.length; i++) p[i] = 1024;
     }
 
     /* reset model (probabilitas + state + rep) tanpa menyentuh kamus */
-    void resetProbs() {
+    fn resetProbs()  {
         LzmaDec.fill(this.isMatch);
         LzmaDec.fill(this.isRep);
         LzmaDec.fill(this.isRepG0);
@@ -124,11 +124,11 @@ class LzmaDec {
     }
 
     /* LZMA2 "state reset": model saja, byte sebelumnya dipertahankan */
-    void resetState() {
+    fn resetState()  {
         this.resetProbs();
     }
 
-    void resetModel() {
+    fn resetModel()  {
         this.resetProbs();
         this.prevByte = 0;
         this.dictPos = 0;
@@ -136,14 +136,14 @@ class LzmaDec {
 
     /* LZMA2 "dictionary reset": posisi & konteks mulai dari nol,
      * tetapi keluaran total (this.out) tidak dibuang. */
-    void resetDict() {
+    fn resetDict()  {
         this.dictPos = 0;
         this.prevByte = 0;
         this.resetProbs();
     }
 
     /* ganti properti lc/lp/pb; alokasi tabel menyesuaikan */
-    void setProps(int props) {
+    fn setProps(int props)  {
         if (props < 0 || props >= 225) return;
         int nlc = props % 9;
         int r = props / 9;
@@ -176,7 +176,7 @@ class LzmaDec {
     }
 
     /* tambahkan byte mentah (chunk tak terkompresi LZMA2) */
-    void appendBytes(int[] data, int off, int count) {
+    fn appendBytes(int[] data, int off, int count)  {
         for (int i = 0; i < count; i++) {
             this.ensure();
             int v = data[off + i] & 255;
@@ -187,7 +187,7 @@ class LzmaDec {
         }
     }
 
-    void ensure() {
+    fn ensure()  {
         if (this.outLen >= this.out.length) {
             int[] n = new int[this.out.length * 2];
             for (int i = 0; i < this.out.length; i++) n[i] = this.out[i];
@@ -203,14 +203,14 @@ class LzmaDec {
 
     /* ══ range decoder (static, state eksplisit) ═══════════════════ */
 
-    static boolean ult(int a, int b) {
+    fn ult(int a, int b) : boolean {
         int ah = a >>> 24;
         int bh = b >>> 24;
         if (ah != bh) return ah < bh;
         return (a & 0xFFFFFF) < (b & 0xFFFFFF);
     }
 
-    static int rInit(int[] b, int off, int[] r) {
+    fn rInit(int[] b, int off, int[] r) : int {
         if (b.length < off + 5) return -1;
         if ((b[off] & 255) != 0) return -1;
         r[0] = -1;
@@ -220,7 +220,7 @@ class LzmaDec {
         return 0;
     }
 
-    static int rNorm(int[] b, int[] r) {
+    fn rNorm(int[] b, int[] r) : int {
         int pos = r[1];
         int range = r[0];
         int code = r[2];
@@ -236,7 +236,7 @@ class LzmaDec {
         return 0;
     }
 
-    static int rBit(int[] b, int[] r, int[] probs, int idx) {
+    fn rBit(int[] b, int[] r, int[] probs, int idx) : int {
         if (LzmaDec.rNorm(b, r) != 0) return -1;
         int prob = probs[idx];
         int range = r[0];
@@ -252,7 +252,7 @@ class LzmaDec {
         return 1;
     }
 
-    static int rDirect(int[] b, int[] r, int n) {
+    fn rDirect(int[] b, int[] r, int n) : int {
         int v = 0;
         for (int i = 0; i < n; i++) {
             if (LzmaDec.rNorm(b, r) != 0) return -1;
@@ -266,7 +266,7 @@ class LzmaDec {
         return v;
     }
 
-    static int treeDec(int[] b, int[] r, int[] probs, int base, int nbits) {
+    fn treeDec(int[] b, int[] r, int[] probs, int base, int nbits) : int {
         int m = 1;
         for (int i = 0; i < nbits; i++) {
             int v = LzmaDec.rBit(b, r, probs, base + m);
@@ -278,7 +278,7 @@ class LzmaDec {
 
     /* ══ length / distance ═════════════════════════════════════════ */
 
-    int lenDecode(int[] lp2, int posState) {
+    fn lenDecode(int[] lp2, int posState) : int {
         int b = LzmaDec.rBit(this.buf, this.rc, lp2, 0);
         if (b < 0) return -1;
         if (b == 0) {
@@ -300,7 +300,7 @@ class LzmaDec {
     }
 
     /* return jarak 0-based, -1 galat, -2 end marker */
-    int distDecode(int slot) {
+    fn distDecode(int slot) : int {
         if (slot < 4) return slot;
         int n = (slot >>> 1) - 1;
         if (slot < 14) {
@@ -342,7 +342,7 @@ class LzmaDec {
      * return 0 sukses, -1 data rusak, -2 input terpotong
      */
 
-    int decodeChunk(int[] b, int off, int count) {
+    fn decodeChunk(int[] b, int off, int count) : int {
         this.buf = b;
         this.bad = 0;
         this.eofMark = 0;
@@ -611,7 +611,7 @@ class LzmaEnc {
 
     /* ── output ──────────────────────────────────────────────────── */
 
-    void ensureOut() {
+    fn ensureOut()  {
         if (this.outLen >= this.out.length) {
             int[] q = new int[this.out.length * 2];
             for (int i = 0; i < this.out.length; i++) q[i] = this.out[i];
@@ -619,7 +619,7 @@ class LzmaEnc {
         }
     }
 
-    void emit(int b) {
+    fn emit(int b)  {
         this.ensureOut();
         this.out[this.outLen] = b & 255;
         this.outLen = this.outLen + 1;
@@ -633,7 +633,7 @@ class LzmaEnc {
 
     /* ── range encoder ───────────────────────────────────────────── */
 
-    void shiftLow() {
+    fn shiftLow()  {
         long hi = this.low >>> 32;
         if (hi != 0L || (this.low & 4278190080L) != 4278190080L) {
             int temp = this.cache;
@@ -649,7 +649,7 @@ class LzmaEnc {
         this.low = (this.low & 16777215L) << 8;
     }
 
-    void encBit(int[] probs, int i, int bit) {
+    fn encBit(int[] probs, int i, int bit)  {
         int p = probs[i];
         long bound = (this.range >>> 11) * (long) p;
         if (bit == 0) {
@@ -666,7 +666,7 @@ class LzmaEnc {
         }
     }
 
-    void encDirect(int value, int nbits) {
+    fn encDirect(int value, int nbits)  {
         for (int i = nbits - 1; i >= 0; i--) {
             this.range = this.range >>> 1;
             if (((value >>> i) & 1) != 0) this.low = this.low + this.range;
@@ -677,11 +677,11 @@ class LzmaEnc {
         }
     }
 
-    void flush() {
+    fn flush()  {
         for (int i = 0; i < 5; i++) this.shiftLow();
     }
 
-    void tree(int[] probs, int base, int nbits, int value) {
+    fn tree(int[] probs, int base, int nbits, int value)  {
         int m = 1;
         for (int i = nbits - 1; i >= 0; i--) {
             int b = (value >>> i) & 1;
@@ -692,7 +692,7 @@ class LzmaEnc {
 
     /* ── match finder ────────────────────────────────────────────── */
 
-    int hash3(int p) {
+    fn hash3(int p) : int {
         int a = this.data[p] & 255;
         int b = 0;
         int c = 0;
@@ -701,14 +701,14 @@ class LzmaEnc {
         return ((a << 16) ^ (b << 8) ^ c) & ((1 << this.hbits) - 1);
     }
 
-    void insert(int p) {
+    fn insert(int p)  {
         if (p + 2 >= this.n) return;
         int h = this.hash3(p);
         this.prevPos[p] = this.head[h];
         this.head[h] = p;
     }
 
-    void find() {
+    fn find()  {
         int p = this.pos;
         int maxlen = 273;
         if (this.n - p < maxlen) maxlen = this.n - p;
@@ -756,7 +756,7 @@ class LzmaEnc {
 
     /* ── token encoder ───────────────────────────────────────────── */
 
-    void encodeLen(int[] probs, int length, int posState) {
+    fn encodeLen(int[] probs, int length, int posState)  {
         if (length < 10) {
             this.encBit(probs, 0, 0);
             this.tree(probs, 2 + posState * 8, 3, length - 2);
@@ -771,7 +771,7 @@ class LzmaEnc {
         }
     }
 
-    void encodeMatch(int length, int dist, int posState) {
+    fn encodeMatch(int length, int dist, int posState)  {
         this.encBit(this.isMatch, (this.state << 4) | posState, 1);
         this.encBit(this.isRep, this.state, 0);
         this.encodeLen(this.matchLen, length, posState);
@@ -827,7 +827,7 @@ class LzmaEnc {
         this.state = this.state < 7 ? 7 : 10;
     }
 
-    void encodeRep(int length, int idx, int posState) {
+    fn encodeRep(int length, int idx, int posState)  {
         this.encBit(this.isMatch, (this.state << 4) | posState, 1);
         this.encBit(this.isRep, this.state, 1);
         if (idx == 0) {
@@ -870,7 +870,7 @@ class LzmaEnc {
         this.state = this.state < 7 ? 8 : 11;
     }
 
-    void encodeShortRep(int posState) {
+    fn encodeShortRep(int posState)  {
         this.encBit(this.isMatch, (this.state << 4) | posState, 1);
         this.encBit(this.isRep, this.state, 1);
         this.encBit(this.isRepG0, this.state, 0);
@@ -878,7 +878,7 @@ class LzmaEnc {
         this.state = this.state < 7 ? 9 : 11;
     }
 
-    void encodeLiteral(int posState) {
+    fn encodeLiteral(int posState)  {
         this.encBit(this.isMatch, (this.state << 4) | posState, 0);
         int p = this.pos;
         int byteVal = this.data[p] & 255;
@@ -913,7 +913,7 @@ class LzmaEnc {
         this.prev = byteVal;
     }
 
-    void endMarker(int posState) {
+    fn endMarker(int posState)  {
         this.encBit(this.isMatch, (this.state << 4) | posState, 1);
         this.encBit(this.isRep, this.state, 0);
         this.encodeLen(this.matchLen, 2, posState);
@@ -926,7 +926,7 @@ class LzmaEnc {
         }
     }
 
-    void encodeTokens() {
+    fn encodeTokens()  {
         while (this.pos < this.n) {
             int posState = this.pos & (this.posStates - 1);
             this.find();
@@ -1013,7 +1013,7 @@ class Lzma {
 
     /* ══ preset (kompatibel dengan skala 0–9 Python/liblzma) ════════ */
 
-    static int presetDict(int preset) {
+    fn presetDict(int preset) : int {
         int p = preset;
         if (p < 0) p = 0;
         if (p > 9) p = 9;
@@ -1051,7 +1051,7 @@ class Lzma {
         return d.takeResult();
     }
 
-    static int propsOf(int lc, int lp, int pb) {
+    fn propsOf(int lc, int lp, int pb) : int {
         if (lc < 0 || lc > 8 || lp < 0 || lp > 4 || pb < 0 || pb > 4) return -1;
         return (pb * 5 + lp) * 9 + lc;
     }
@@ -1087,7 +1087,7 @@ class Lzma {
         return Lzma.compressWith(data, 3, 0, 2, 1 << 16);
     }
 
-    static String decompressText(int[] data) {
+    fn decompressText(int[] data) : String {
         return Net.mkstr(decompress(data));
     }
 }

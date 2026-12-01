@@ -63,7 +63,7 @@ class Big {
     }
 
     /* bandingkan dua magnitudo (semua limb < 2^15): 1 x>y, -1 x<y, 0 sama */
-    static int cmp(int[] x, int[] y) {
+    fn cmp(int[] x, int[] y) : int {
         int i = 16;
         while (i >= 0 && x[i] == y[i]) i--;
         if (i < 0) return 0;
@@ -76,7 +76,7 @@ class Big {
     /* ── inti medan ─────────────────────────────────────────────── */
 
     /* car + cap limb (nilai invarian < 2^256), lalu csub 2x */
-    static void reduce(int[] v) {
+    fn reduce(int[] v)  {
         int c = 0;
         carPass(v);
         c = v[16] >> 15;
@@ -94,7 +94,7 @@ class Big {
         csub2(v);
     }
 
-    static void carPass(int[] v) {
+    fn carPass(int[] v)  {
         int c = 0;
         for (int i = 0; i < 16; i++) {
             int s = v[i] + c;
@@ -104,7 +104,7 @@ class Big {
         v[16] = v[16] + c;
     }
 
-    static void csub2(int[] v) {
+    fn csub2(int[] v)  {
         int[] pp = pans();
         int[] t = bigsubRaw(v, pp);
         if (cmp(v, pp) >= 0) copy(t, v);   /* v >= p: pakai hasil kurang */
@@ -112,7 +112,7 @@ class Big {
         if (cmp(v, pp) >= 0) copy(t, v);
     }
 
-    static void copy(int[] s, int[] d) {
+    fn copy(int[] s, int[] d)  {
         for (int i = 0; i < s.length && i < d.length; i++) d[i] = s[i];
     }
 
@@ -182,7 +182,7 @@ class Big {
     }
 
     /* kondisional swap constant-time: 17 limb pada dua basis eksplisit */
-    static void cswap17(int[] pair, int bx, int by, int swap) {
+    fn cswap17(int[] pair, int bx, int by, int swap)  {
         int mask = 0 - swap;
         for (int i = 0; i < 17; i++) {
             int d = mask & (pair[bx + i] ^ pair[by + i]);
@@ -192,7 +192,7 @@ class Big {
     }
 
     /* inventory bit de eksponen 17-limb */
-    static int bitOf(int[] v, int t) {
+    fn bitOf(int[] v, int t) : int {
         return (v[t / 15] >> (t % 15)) & 1;
     }
 

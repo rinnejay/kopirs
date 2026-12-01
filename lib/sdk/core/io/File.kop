@@ -9,17 +9,17 @@ class File {
     static int O_APPEND = 1024;
     static int MODE_0644 = 420;
 
-    static int openRead(String path)  { return Net.openb(path, 0, 0); }
-    static int create(String path)    { return Net.openb(path, 577, 420); }
-    static int append(String path)    { return Net.openb(path, 1089, 420); }
-    static int close(int fd)         { return Net.close(fd); }
+    fn openRead(String path)  : int { return Net.openb(path, 0, 0); }
+    fn create(String path)    : int { return Net.openb(path, 577, 420); }
+    fn append(String path)    : int { return Net.openb(path, 1089, 420); }
+    fn close(int fd)         : int { return Net.close(fd); }
 
-    static int writeAll(int fd, int[] data) { return Net.sendb(fd, data); }
-    static int readInto(int fd, int[] buf)  { return Net.recvb(fd, buf); }
+    fn writeAll(int fd, int[] data) : int { return Net.sendb(fd, data); }
+    fn readInto(int fd, int[] buf)  : int { return Net.recvb(fd, buf); }
 
     /* v1.44: varian buffer packed `byte[]`/`uint8[]` (1 byte/elemen). */
-    static int writeAllB(int fd, uint8[] data) { return Net.sendb(fd, data); }
-    static int readIntoB(int fd, uint8[] buf)  { return Net.recvb(fd, buf); }
+    fn writeAllB(int fd, uint8[] data) : int { return Net.sendb(fd, data); }
+    fn readIntoB(int fd, uint8[] buf)  : int { return Net.recvb(fd, buf); }
 
     static uint8[] readAllB(String path) {
         int fd = openRead(path);
@@ -36,23 +36,23 @@ class File {
         return out;
     }
 
-    static int seekSet(int fd, int off) { return Net.seek(fd, off, 0); }
-    static int seekCur(int fd, int off) { return Net.seek(fd, off, 1); }
-    static int seekEnd(int fd, int off) { return Net.seek(fd, off, 2); }
+    fn seekSet(int fd, int off) : int { return Net.seek(fd, off, 0); }
+    fn seekCur(int fd, int off) : int { return Net.seek(fd, off, 1); }
+    fn seekEnd(int fd, int off) : int { return Net.seek(fd, off, 2); }
 
-    static int size(int fd) {
+    fn size(int fd) : int {
         int cur = Net.seek(fd, 0, 1);
         int end = Net.seek(fd, 0, 2);
         Net.seek(fd, cur, 0);
         return end;
     }
 
-    static int remove(String path) { return Net.unlinkb(path); }
-    static int renameTo(String oldp, String newp) { return Net.renameb(oldp, newp); }
-    static int mkdir(String path) { return Net.mkdirb(path); }
+    fn remove(String path) : int { return Net.unlinkb(path); }
+    fn renameTo(String oldp, String newp) : int { return Net.renameb(oldp, newp); }
+    fn mkdir(String path) : int { return Net.mkdirb(path); }
 
     /* v1.17.1: I/O teks langsung — kode biasa tak perlu sentuh int[] */
-    static String readText(String path) {
+    fn readText(String path) : String {
         int fd = openRead(path);
         if (fd < 0) return Net.mkstr(new int[0]);
         int n = size(fd);
@@ -66,7 +66,7 @@ class File {
         return Net.mkstr(out);
     }
 
-    static boolean writeText(String path, String text) {
+    fn writeText(String path, String text) : boolean {
         int fd = create(path);
         if (fd < 0) return false;
         writeAll(fd, text);

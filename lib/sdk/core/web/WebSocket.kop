@@ -8,22 +8,22 @@
 //
 // Contoh server gema: examples/ws/WsEcho.kop
 
-import Bytes;
-import Str;
-import Hash;
-import Cipher;
-import HttpServer;
+use Bytes;
+use Str;
+use Hash;
+use Cipher;
+use HttpServer;
 
 class WebSocket {
 
     static String GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
     /* Sec-WebSocket-Accept = base64(SHA1(key + GUID)) */
-    static String accept(String key) {
+    fn accept(String key) : String {
         return Cipher.b64enc(Hash.sha1(key + GUID()));
     }
 
-    static boolean isUpgrade(int[] req) {
+    fn isUpgrade(int[] req) : boolean {
         String up = HttpServer.headerValue(req, "Upgrade");
         String key = HttpServer.headerValue(req, "Sec-WebSocket-Key");
         return Str.equalsIgnoreCase(up, "websocket") && key.length > 0;
@@ -108,6 +108,6 @@ class WebSocket {
         return out;
     }
 
-    static int opcode(int[] f) { return f[0]; }
+    fn opcode(int[] f) : int { return f[0]; }
     static int[] payload(int[] f) { return Bytes.slice(f, 2, f[1]); }
 }

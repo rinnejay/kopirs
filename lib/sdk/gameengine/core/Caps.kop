@@ -7,25 +7,25 @@
 //   64 socket.
 
 class Caps {
-    static int AUDIO() { return 1; }
-    static int VK() { return 2; }
-    static int GL() { return 4; }
-    static int ASSET() { return 8; }
-    static int INPUT() { return 16; }
-    static int TIME() { return 32; }
-    static int SOCKET() { return 64; }
+    fn AUDIO() : int { return 1; }
+    fn VK() : int { return 2; }
+    fn GL() : int { return 4; }
+    fn ASSET() : int { return 8; }
+    fn INPUT() : int { return 16; }
+    fn TIME() : int { return 32; }
+    fn SOCKET() : int { return 64; }
 
-    static int bits() { return Net.caps(); }
+    fn bits() : int { return Net.caps(); }
 
-    static boolean has(int bit) {
+    fn has(int bit) : boolean {
         return (Net.caps() & bit) != 0;
     }
 
-    static boolean hasAudio() { return (Net.caps() & 1) != 0; }
-    static boolean hasVk() { return (Net.caps() & 2) != 0; }
-    static boolean hasGl() { return (Net.caps() & 4) != 0; }
-    static boolean hasAsset() { return (Net.caps() & 8) != 0; }
-    static boolean hasInput() { return (Net.caps() & 16) != 0; }
-    static boolean hasTime() { return (Net.caps() & 32) != 0; }
-    static boolean hasSocket() { return (Net.caps() & 64) != 0; }
+    fn hasAudio() : boolean { return (Net.caps() & 1) != 0; }
+    fn hasVk() : boolean { return (Net.caps() & 2) != 0; }
+    fn hasGl() : boolean { return (Net.caps() & 4) != 0; }
+    fn hasAsset() : boolean { return (Net.caps() & 8) != 0; }
+    fn hasInput() : boolean { return (Net.caps() & 16) != 0; }
+    fn hasTime() : boolean { return (Net.caps() & 32) != 0; }
+    fn hasSocket() : boolean { return (Net.caps() & 64) != 0; }
 }

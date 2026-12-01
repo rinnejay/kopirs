@@ -1,12 +1,12 @@
 // Time.kop — waktu & tanggal (UTC + offset zona) v1.24.
 // epoch = detik Unix (int; batas 2038), monoMs = milidetik monotonik (long).
 // Semua fungsi menerima offset zona dalam detik (mis. +7*3600 untuk WIB).
-import Str;
+use Str;
 
 class Time {
-    static int epoch() { return Net.time(); }
-    static long monoMs() { return Net.mono(); }
-    static int sleepMs(int ms) { return Net.sleep(ms); }
+    fn epoch() : int { return Net.time(); }
+    fn monoMs() : long { return Net.mono(); }
+    fn sleepMs(int ms) : int { return Net.sleep(ms); }
 
     /* [tahun, bulan(1..12), hari(1..31), jam, menit, detik] UTC */
     static int[] civil(int sec) {
@@ -35,14 +35,14 @@ class Time {
         return o;
     }
 
-    static int weekday(int sec) {
+    fn weekday(int sec) : int {
         int days = sec / 86400;
         int w = (days + 4) % 7;
         if (w < 0) w = w + 7;
         return w;                       /* 0=Minggu ... 6=Sabtu */
     }
 
-    static String format(int sec) {
+    fn format(int sec) : String {
         int[] c = civil(sec);
         String o = Str.padLeft(Str.fromInt(c[0]), 4, 48);
         o = o + "-" + Str.padLeft(Str.fromInt(c[1]), 2, 48);
@@ -55,13 +55,13 @@ class Time {
 
     /* ── kalender ──────────────────────────────────────────────── */
 
-    static boolean isLeap(int y) {
+    fn isLeap(int y) : boolean {
         if (y % 4 != 0) return false;
         if (y % 100 != 0) return true;
         return y % 400 == 0;
     }
 
-    static int daysInMonth(int y, int m) {
+    fn daysInMonth(int y, int m) : int {
         if (m == 2) { if (isLeap(y)) return 29; return 28; }
         if (m == 4 || m == 6 || m == 9 || m == 11) return 30;
         if (m >= 1 && m <= 12) return 31;
@@ -69,7 +69,7 @@ class Time {
     }
 
     /* tanggal → jumlah hari sejak 1970-01-01 (algoritma Hinnant) */
-    static int daysFromCivil(int y, int m, int d) {
+    fn daysFromCivil(int y, int m, int d) : int {
         int yy = y;
         if (m <= 2) yy = yy - 1;
         int era = yy / 400;
@@ -83,7 +83,7 @@ class Time {
     }
 
     /* epoch dari komponen UTC; -1 bila komponen tidak valid */
-    static int fromCivil(int y, int m, int d, int hh, int mm, int ss) {
+    fn fromCivil(int y, int m, int d, int hh, int mm, int ss) : int {
         if (m < 1 || m > 12) return -1;
         if (d < 1 || d > daysInMonth(y, m)) return -1;
         if (hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59) return -1;
@@ -94,20 +94,20 @@ class Time {
 
     static int[] civilZone(int sec, int off) { return civil(sec + off); }
 
-    static int startOfDay(int sec, int off) {
+    fn startOfDay(int sec, int off) : int {
         int local = sec + off;
         int day = local / 86400;
         if (local < 0 && local % 86400 != 0) day = day - 1;
         return day * 86400 - off;
     }
 
-    static int startOfMonth(int sec, int off) {
+    fn startOfMonth(int sec, int off) : int {
         int[] c = civilZone(sec, off);
         return fromCivil(c[0], c[1], 1, 0, 0, 0) - off;
     }
 
     /* "+07:00" / "-0530" → detik; 0 bila polos/Z */
-    static int parseOffset(String s, int at) {
+    fn parseOffset(String s, int at) : int {
         if (at >= s.length) return 0;
         int c = s[at];
         if (c == 90 || c == 122) return 0;              /* Z / z */
@@ -133,7 +133,7 @@ class Time {
     /* ── ISO-8601 ──────────────────────────────────────────────── */
 
     /* "2026-11-12", "2026-11-12T08:30:00", "...Z", "...+07:00" */
-    static int parseISO(String s) {
+    fn parseISO(String s) : int {
         if (s.length < 10) return -1;
         if (s[4] != 45 || s[7] != 45) return -1;
         String ys = Str.sub(s, 0, 4);
@@ -182,29 +182,29 @@ class Time {
         return base - off;
     }
 
-    static int parseISOOr(String s, int def) {
+    fn parseISOOr(String s, int def) : int {
         int v = parseISO(s);
         if (v < 0) return def;
         return v;
     }
 
-    static String isoDate(int sec) {
+    fn isoDate(int sec) : String {
         int[] c = civil(sec);
         return Str.padLeft(Str.fromInt(c[0]), 4, 48)
              + "-" + Str.padLeft(Str.fromInt(c[1]), 2, 48)
              + "-" + Str.padLeft(Str.fromInt(c[2]), 2, 48);
     }
 
-    static String isoTime(int sec) {
+    fn isoTime(int sec) : String {
         int[] c = civil(sec);
         return Str.padLeft(Str.fromInt(c[3]), 2, 48)
              + ":" + Str.padLeft(Str.fromInt(c[4]), 2, 48)
              + ":" + Str.padLeft(Str.fromInt(c[5]), 2, 48);
     }
 
-    static String formatISO(int sec) { return isoDate(sec) + "T" + isoTime(sec) + "Z"; }
+    fn formatISO(int sec) : String { return isoDate(sec) + "T" + isoTime(sec) + "Z"; }
 
-    static String formatISOZone(int sec, int off) {
+    fn formatISOZone(int sec, int off) : String {
         if (off == 0) return formatISO(sec);
         int[] c = civil(sec + off);
         int a = off;
@@ -222,7 +222,7 @@ class Time {
              + ":" + Str.padLeft(Str.fromInt(mm), 2, 48);
     }
 
-    static String formatZone(int sec, int off) {
+    fn formatZone(int sec, int off) : String {
         int[] c = civil(sec + off);
         String o = Str.padLeft(Str.fromInt(c[0]), 4, 48)
                  + "-" + Str.padLeft(Str.fromInt(c[1]), 2, 48)
@@ -235,13 +235,13 @@ class Time {
 
     /* ── aritmetika ────────────────────────────────────────────── */
 
-    static int addSeconds(int sec, int n) { return sec + n; }
-    static int addMinutes(int sec, int n) { return sec + n * 60; }
-    static int addHours(int sec, int n) { return sec + n * 3600; }
-    static int addDays(int sec, int n) { return sec + n * 86400; }
+    fn addSeconds(int sec, int n) : int { return sec + n; }
+    fn addMinutes(int sec, int n) : int { return sec + n * 60; }
+    fn addHours(int sec, int n) : int { return sec + n * 3600; }
+    fn addDays(int sec, int n) : int { return sec + n * 86400; }
 
     /* tambah bulan kalender dengan clamp akhir bulan */
-    static int addMonths(int sec, int n) {
+    fn addMonths(int sec, int n) : int {
         int[] c = civil(sec);
         int total = (c[0] * 12) + (c[1] - 1) + n;
         int y = total / 12;
@@ -253,12 +253,12 @@ class Time {
         return fromCivil(y, m, d, c[3], c[4], c[5]);
     }
 
-    static int diffSeconds(int a, int b) { return a - b; }
-    static int diffDays(int a, int b) { return (a - b) / 86400; }
-    static int diffMinutes(int a, int b) { return (a - b) / 60; }
-    static int diffHours(int a, int b) { return (a - b) / 3600; }
+    fn diffSeconds(int a, int b) : int { return a - b; }
+    fn diffDays(int a, int b) : int { return (a - b) / 86400; }
+    fn diffMinutes(int a, int b) : int { return (a - b) / 60; }
+    fn diffHours(int a, int b) : int { return (a - b) / 3600; }
 
-    static String duration(int sec) {
+    fn duration(int sec) : String {
         int s = sec;
         if (s < 0) s = -s;
         int d = s / 86400;
@@ -274,5 +274,5 @@ class Time {
         return o;
     }
 
-    static String nowISO() { return formatISO(epoch()); }
+    fn nowISO() : String { return formatISO(epoch()); }
 }

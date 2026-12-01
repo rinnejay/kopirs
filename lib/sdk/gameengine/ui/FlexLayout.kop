@@ -5,8 +5,8 @@
 //          5=space-evenly. align: 0=stretch 1=start 2=center 3=end.
 // flexGrow/flexShrink/flexBasis + gap + wrap didukung.
 
-import Widget;
-import Layout;
+use Widget;
+use Layout;
 
 class FlexLayout {
     int direction;
@@ -38,7 +38,7 @@ class FlexLayout {
     }
 
     // salin konfigurasi ke container lalu jalankan layout
-    void applyTo(Widget c) {
+    fn applyTo(Widget c)  {
         c.layoutKind = 0;
         c.flexDirection = this.direction;
         c.justifyContent = this.justifyContent;
@@ -48,11 +48,11 @@ class FlexLayout {
         FlexLayout.arrange(c);
     }
 
-    static boolean isRow(Widget c) {
+    fn isRow(Widget c) : boolean {
         return c.flexDirection == 0 || c.flexDirection == 2;
     }
 
-    static float mainPref(Widget ch, boolean row) {
+    fn mainPref(Widget ch, boolean row) : float {
         float v = 0.0f;
         if (ch.flexMain >= 0.0f) {
             v = ch.flexMain;
@@ -73,22 +73,22 @@ class FlexLayout {
         return v;
     }
 
-    static float mainMargin(Widget ch, boolean row) {
+    fn mainMargin(Widget ch, boolean row) : float {
         if (row) return ch.marginL + ch.marginR;
         return ch.marginT + ch.marginB;
     }
 
-    static float crossMargin(Widget ch, boolean row) {
+    fn crossMargin(Widget ch, boolean row) : float {
         if (row) return ch.marginT + ch.marginB;
         return ch.marginL + ch.marginR;
     }
 
-    static float crossPref(Widget ch, boolean row) {
+    fn crossPref(Widget ch, boolean row) : float {
         if (row) return ch.height;
         return ch.width;
     }
 
-    static void arrange(Widget c) {
+    fn arrange(Widget c)  {
         if (c.childCount == 0) return;
         boolean row = FlexLayout.isRow(c);
         boolean rev = c.flexDirection == 2 || c.flexDirection == 3;
@@ -160,14 +160,14 @@ class FlexLayout {
         }
     }
 
-    static void placeLine(Widget c, int[] vis, int s, int e,
+    fn placeLine(Widget c, int[] vis, int s, int e,
                           float availMain, float availCross) {
         FlexLayout.placeLineAt(c, vis, s, e, availMain, availCross,
                                c.paddingT, c.paddingL);
     }
 
     // xCross/yCross = posisi awal sumbu silang (tergantung arah)
-    static void placeLineAt(Widget c, int[] vis, int s, int e,
+    fn placeLineAt(Widget c, int[] vis, int s, int e,
                             float availMain, float availCross,
                             float yCross, float xCross) {
         boolean row = FlexLayout.isRow(c);
@@ -294,7 +294,7 @@ class FlexLayout {
         }
     }
 
-    static void setMain(Widget ch, boolean row, float v) {
+    fn setMain(Widget ch, boolean row, float v)  {
         ch.flexMain = v;
         if (row) {
             ch.lw = v;

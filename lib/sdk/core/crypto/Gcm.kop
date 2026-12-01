@@ -15,8 +15,8 @@
  *   open(key, nonce, aad, ctTag) → plaintext; array kosong bila tag salah
  */
 
-import Aes;
-import Subtle;
+use Aes;
+use Subtle;
 
 class Gcm {
 
@@ -50,7 +50,7 @@ class Gcm {
     }
 
     /* banding dua array byte (constant-time, v1.52) */
-    static boolean eq(int[] a, int[] b) {
+    fn eq(int[] a, int[] b) : boolean {
         return Subtle.eq(a, b) == 1;
     }
 

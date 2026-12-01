@@ -22,7 +22,7 @@ class Filter {
         return b;
     }
 
-    static boolean msByte(int b) {
+    fn msByte(int b) : boolean {
         return b == 0 || b == 255;
     }
 

@@ -7,16 +7,16 @@
 //
 // Ambang (ms / piksel) bisa diubah lewat field publik.
 
-import Touch;
+use Touch;
 
 class Gesture {
-    static int NONE() { return 0; }
-    static int TAP() { return 1; }
-    static int DOUBLE_TAP() { return 2; }
-    static int DRAG() { return 4; }
-    static int PINCH() { return 8; }
-    static int SWIPE() { return 16; }
-    static int LONG_PRESS() { return 32; }
+    fn NONE() : int { return 0; }
+    fn TAP() : int { return 1; }
+    fn DOUBLE_TAP() : int { return 2; }
+    fn DRAG() : int { return 4; }
+    fn PINCH() : int { return 8; }
+    fn SWIPE() : int { return 16; }
+    fn LONG_PRESS() : int { return 32; }
 }
 
 class GestureRecognizer {
@@ -94,13 +94,13 @@ class GestureRecognizer {
         this.pinchActive = 0;
     }
 
-    static float absf(float v) { return v < 0.0f ? (0.0f - v) : v; }
-    static float dist(float ax, float ay, float bx, float by) {
+    fn absf(float v) : float { return v < 0.0f ? (0.0f - v) : v; }
+    fn dist(float ax, float ay, float bx, float by) : float {
         float dx = bx - ax;
         float dy = by - ay;
         return sqrtf2(dx * dx + dy * dy);
     }
-    static float sqrtf2(float x) {
+    fn sqrtf2(float x) : float {
         if (x <= 0.0f) return 0.0f;
         float g = x;
         int i = 0;
@@ -108,7 +108,7 @@ class GestureRecognizer {
         return g;
     }
 
-    void beginFrame() {
+    fn beginFrame()  {
         this.flags = 0;
         this.dragDX = 0.0f;
         this.dragDY = 0.0f;
@@ -116,7 +116,7 @@ class GestureRecognizer {
     }
 
     // perbarui gesture dari state Touch
-    void update(Touch t, int dtMs) {
+    fn update(Touch t, int dtMs)  {
         this.timeMs = this.timeMs + dtMs;
         int i = 0;
         while (i < 10) {
@@ -213,7 +213,7 @@ class GestureRecognizer {
         }
     }
 
-    int firstActive(Touch t) {
+    fn firstActive(Touch t) : int {
         int i = 0;
         while (i < 10) {
             if (t.slotId(i) != -1) return i;
@@ -222,7 +222,7 @@ class GestureRecognizer {
         return -1;
     }
 
-    int secondActive(Touch t, int after) {
+    fn secondActive(Touch t, int after) : int {
         int i = after + 1;
         while (i < 10) {
             if (t.slotId(i) != -1) return i;
@@ -232,6 +232,6 @@ class GestureRecognizer {
     }
 
     // query
-    boolean has(int flag) { return (this.flags & flag) != 0; }
-    int getFlags() { return this.flags; }
+    fn has(int flag) : boolean { return (this.flags & flag) != 0; }
+    fn getFlags() : int { return this.flags; }
 }

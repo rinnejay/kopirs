@@ -3,7 +3,7 @@
 // Joint disimpan SOA di PhysicsWorld2D. Anchor dalam koordinat lokal
 // body A/B; untuk revolute kedua anchor menunjuk titik dunia yang sama.
 
-import JointType;
+use JointType;
 
 class Joint2D {
     int type;

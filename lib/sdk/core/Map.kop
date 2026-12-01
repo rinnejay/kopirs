@@ -17,17 +17,17 @@ class Map {
         return m;
     }
 
-    static int cap(int[] m) { return m[0]; }
-    static int size(int[] m) { return m[1]; }
+    fn cap(int[] m) : int { return m[0]; }
+    fn size(int[] m) : int { return m[1]; }
 
-    static int slot(int[] m, int k) {
+    fn slot(int[] m, int k) : int {
         int c = m[0];
         int h = k * (int)2654435761L;
         h = h ^ (h >>> 16);
         return h & (c - 1);
     }
 
-    static int find(int[] m, int k) {
+    fn find(int[] m, int k) : int {
         int c = m[0];
         int i = slot(m, k);
         for (int n = 0; n < c; n++) {
@@ -39,21 +39,21 @@ class Map {
         return -1;
     }
 
-    static boolean has(int[] m, int k) { return find(m, k) >= 0; }
+    fn has(int[] m, int k) : boolean { return find(m, k) >= 0; }
 
-    static int get(int[] m, int k) {
+    fn get(int[] m, int k) : int {
         int i = find(m, k);
         if (i < 0) return EMPTY();
         return m[2 + m[0] + i];
     }
 
-    static int getOr(int[] m, int k, int def) {
+    fn getOr(int[] m, int k, int def) : int {
         int i = find(m, k);
         if (i < 0) return def;
         return m[2 + m[0] + i];
     }
 
-    static boolean put(int[] m, int k, int v) {
+    fn put(int[] m, int k, int v) : boolean {
         int c = m[0];
         int i = slot(m, k);
         int tomb = -1;
@@ -78,7 +78,7 @@ class Map {
         return false;
     }
 
-    static boolean remove(int[] m, int k) {
+    fn remove(int[] m, int k) : boolean {
         int i = find(m, k);
         if (i < 0) return false;
         m[2 + i] = TOMB();
@@ -86,7 +86,7 @@ class Map {
         return true;
     }
 
-    static void clear(int[] m) {
+    fn clear(int[] m)  {
         int c = m[0];
         for (int i = 0; i < c; i++) m[2 + i] = EMPTY();
         m[1] = 0;
@@ -104,7 +104,7 @@ class Map {
     }
 
     /* iterasi semua pasangan: f(key, value) */
-    static void forEach(int[] m, fn f) {
+    fn forEach(int[] m, fn f)  {
         int c = m[0];
         for (int i = 0; i < c; i++) {
             int k = m[2 + i];

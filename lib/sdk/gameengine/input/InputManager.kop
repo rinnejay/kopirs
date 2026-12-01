@@ -10,14 +10,14 @@
 //   ... game logic ...
 //   im.endFrame();        // bebaskan pointer yang berakhir
 
-import Keyboard;
-import Mouse;
-import Touch;
-import Gamepad;
-import GestureRecognizer;
-import InputMapper;
-import InputAction;
-import Vec2;
+use Keyboard;
+use Mouse;
+use Touch;
+use Gamepad;
+use GestureRecognizer;
+use InputMapper;
+use InputAction;
+use Vec2;
 
 class InputManager {
     Keyboard keyboard;
@@ -38,7 +38,7 @@ class InputManager {
 
     // ── lifecycle ────────────────────────────────────────────────
 
-    void pollEvents() {
+    fn pollEvents()  {
         Keyboard kb = this.keyboard;
         Mouse ms = this.mouse;
         Touch tc = this.touch;
@@ -51,20 +51,20 @@ class InputManager {
         gs.beginFrame();
     }
 
-    void fixedUpdate(int dtMs) {
+    fn fixedUpdate(int dtMs)  {
         Touch tc = this.touch;
         GestureRecognizer gs = this.gesture;
         gs.update(tc, dtMs);
     }
 
-    void endFrame() {
+    fn endFrame()  {
         Touch tc = this.touch;
         tc.endFrame();
     }
 
     // ── query aksi ───────────────────────────────────────────────
 
-    boolean isActionPressed(String action) {
+    fn isActionPressed(String action) : boolean {
         InputMapper mp = this.mapper;
         int n = mp.bindingCount(action);
         int k = 0;
@@ -75,7 +75,7 @@ class InputManager {
         return false;
     }
 
-    boolean isActionJustPressed(String action) {
+    fn isActionJustPressed(String action) : boolean {
         InputMapper mp = this.mapper;
         int n = mp.bindingCount(action);
         int k = 0;
@@ -86,7 +86,7 @@ class InputManager {
         return false;
     }
 
-    boolean isActionJustReleased(String action) {
+    fn isActionJustReleased(String action) : boolean {
         InputMapper mp = this.mapper;
         int n = mp.bindingCount(action);
         int k = 0;
@@ -98,7 +98,7 @@ class InputManager {
     }
 
     // nilai analog 0..1 (tombol = 1.0 bila ditekan)
-    float getActionValue(String action) {
+    fn getActionValue(String action) : float {
         InputMapper mp = this.mapper;
         float best = 0.0f;
         int n = mp.bindingCount(action);
@@ -145,7 +145,7 @@ class InputManager {
 
     // ── evaluasi satu binding ────────────────────────────────────
 
-    boolean bindingDown(String action, int k) {
+    fn bindingDown(String action, int k) : boolean {
         InputMapper mp = this.mapper;
         Keyboard kb = this.keyboard;
         Mouse ms = this.mouse;
@@ -163,7 +163,7 @@ class InputManager {
         return false;
     }
 
-    boolean bindingJustPressed(String action, int k) {
+    fn bindingJustPressed(String action, int k) : boolean {
         InputMapper mp = this.mapper;
         Keyboard kb = this.keyboard;
         Mouse ms = this.mouse;
@@ -179,7 +179,7 @@ class InputManager {
         return false;
     }
 
-    boolean bindingJustReleased(String action, int k) {
+    fn bindingJustReleased(String action, int k) : boolean {
         InputMapper mp = this.mapper;
         Keyboard kb = this.keyboard;
         Mouse ms = this.mouse;
@@ -193,7 +193,7 @@ class InputManager {
         return false;
     }
 
-    float bindingValue(String action, int k) {
+    fn bindingValue(String action, int k) : float {
         InputMapper mp = this.mapper;
         Keyboard kb = this.keyboard;
         Mouse ms = this.mouse;
@@ -217,7 +217,7 @@ class InputManager {
     }
 
     // terapkan zona mati pada nilai analog
-    float deadzone(float v, float dz) {
+    fn deadzone(float v, float dz) : float {
         if (v > 0.0f - dz && v < dz) return 0.0f;
         if (v >= dz) return (v - dz) / (1.0f - dz);
         return (v + dz) / (1.0f - dz);

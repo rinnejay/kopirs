@@ -4,19 +4,19 @@
 // (determinisme broad phase/solver). Akurasi ~1e-6 untuk |x| < 100.
 
 class Math2D {
-    static float PI() { return 3.14159265f; }
-    static float TAU() { return 6.28318531f; }
+    fn PI() : float { return 3.14159265f; }
+    fn TAU() : float { return 6.28318531f; }
 
-    static float abs(float v) { return v < 0.0f ? 0.0f - v : v; }
-    static float min(float a, float b) { return a < b ? a : b; }
-    static float max(float a, float b) { return a > b ? a : b; }
-    static float clamp(float v, float lo, float hi) {
+    fn abs(float v) : float { return v < 0.0f ? 0.0f - v : v; }
+    fn min(float a, float b) : float { return a < b ? a : b; }
+    fn max(float a, float b) : float { return a > b ? a : b; }
+    fn clamp(float v, float lo, float hi) : float {
         if (v < lo) return lo;
         if (v > hi) return hi;
         return v;
     }
 
-    static float sqrt(float x) {
+    fn sqrt(float x) : float {
         if (x <= 0.0f) return 0.0f;
         float g = x;
         int i = 0;
@@ -24,7 +24,7 @@ class Math2D {
         return g;
     }
 
-    static float sin(float v) {
+    fn sin(float v) : float {
         while (v > PI()) v = v - TAU();
         while (v < 0.0f - PI()) v = v + TAU();
         float v2 = v * v;
@@ -32,12 +32,12 @@ class Math2D {
                     + v2 * v2 * v2 * v2 / 362880.0f);
     }
 
-    static float cos(float v) { return sin(v + PI() * 0.5f); }
+    fn cos(float v) : float { return sin(v + PI() * 0.5f); }
 
-    static float tan(float v) { return sin(v) / cos(v); }
+    fn tan(float v) : float { return sin(v) / cos(v); }
 
     // atan2 dengan rentang [-pi, pi] (aproksimasi polynomial)
-    static float atan2(float y, float x) {
+    fn atan2(float y, float x) : float {
         if (x == 0.0f && y == 0.0f) return 0.0f;
         float ax = abs(x);
         float ay = abs(y);
@@ -50,15 +50,15 @@ class Math2D {
         return r;
     }
 
-    static float wrapAngle(float a) {
+    fn wrapAngle(float a) : float {
         while (a > PI()) a = a - TAU();
         while (a < 0.0f - PI()) a = a + TAU();
         return a;
     }
 
-    static float lerp(float a, float b, float t) { return a + (b - a) * t; }
+    fn lerp(float a, float b, float t) : float { return a + (b - a) * t; }
 
-    static float distSq(float ax, float ay, float bx, float by) {
+    fn distSq(float ax, float ay, float bx, float by) : float {
         float dx = bx - ax;
         float dy = by - ay;
         return dx * dx + dy * dy;

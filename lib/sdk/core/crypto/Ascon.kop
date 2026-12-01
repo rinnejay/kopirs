@@ -15,42 +15,42 @@
  * Vektor uji: LWC_AEAD_KAT_128_128.txt resmi dari repositori ascon-c.
  */
 
-import Subtle;
-import Rand;
+use Subtle;
+use Rand;
 
 class Ascon {
 
     /* ── konstanta ──────────────────────────────────────────────── */
 
     /* ASCON_128A_IV = variant 1 | p12<<16 | p8<<20 | tagbits<<24 | rate<<40 */
-    private static long iv() {
+    fn iv() : long {
         return 1L | (12L << 16) | (8L << 20) | (128L << 24) | (16L << 40);
     }
 
     /* domain separation: 0x80 pada byte ke-7 */
-    private static long dsep() {
+    fn dsep() : long {
         return -9223372036854775807L - 1L;
     }
 
     /* padding 10*: 0x01 pada byte ke-i */
-    private static long pad(int i) {
+    fn pad(int i) : long {
         return 1L << (8 * i);
     }
 
     /* CLEARBYTES: nol-kan n byte rendah (n=0 → tidak berubah) */
-    private static long clearLow(long x, int n) {
+    fn clearLow(long x, int n) : long {
         if (n == 0) return x;
         return x & (-1L ^ ((1L << (8 * n)) - 1L));
     }
 
     /* ── util lane 64-bit ───────────────────────────────────────── */
 
-    private static long ror(long x, int n) {
+    fn ror(long x, int n) : long {
         return (x >>> n) | (x << (64 - n));
     }
 
     /* muat n byte little-endian dari b[off..] */
-    private static long load(int[] b, int off, int n) {
+    fn load(int[] b, int off, int n) : long {
         long x = 0L;
         for (int i = 0; i < n; i++)
             x = x | ((long)(b[off + i] & 255) << (8 * i));
@@ -58,7 +58,7 @@ class Ascon {
     }
 
     /* simpan n byte little-endian ke b[off..] */
-    private static void store(int[] b, int off, long x, int n) {
+    fn store(int[] b, int off, long x, int n)  {
         for (int i = 0; i < n; i++)
             b[off + i] = (int)((x >>> (8 * i)) & 255L);
     }
@@ -73,7 +73,7 @@ class Ascon {
 
     /* ── permutasi ──────────────────────────────────────────────── */
 
-    private static void round(long[] s, int c) {
+    fn round(long[] s, int c)  {
         long t0 = 0L;
         long t1 = 0L;
         long t2 = 0L;
@@ -107,13 +107,13 @@ class Ascon {
     }
 
     /* 12 putaran penuh: inisialisasi & finalisasi */
-    private static void p12(long[] s) {
+    fn p12(long[] s)  {
         int[] c = rc();
         for (int i = 0; i < 12; i++) round(s, c[i]);
     }
 
     /* 8 putaran: setiap blok data (rate 16 byte) */
-    private static void p8(long[] s) {
+    fn p8(long[] s)  {
         int[] c = rc();
         for (int i = 4; i < 12; i++) round(s, c[i]);
     }
@@ -136,7 +136,7 @@ class Ascon {
     }
 
     /* serap associated data; padding selalu diterapkan bila aad tidak kosong */
-    private static void absorbAd(long[] s, int[] aad) {
+    fn absorbAd(long[] s, int[] aad)  {
         int n = aad.length;
         if (n == 0) return;
         int i = 0;
@@ -158,7 +158,7 @@ class Ascon {
         p8(s);
     }
 
-    private static void finalize(long[] s, long k0, long k1) {
+    fn finalize(long[] s, long k0, long k1)  {
         s[2] = s[2] ^ k0;
         s[3] = s[3] ^ k1;
         p12(s);
@@ -213,7 +213,7 @@ class Ascon {
         return out;
     }
 
-    static int verify(int[] key, int[] nonce, int[] aad, int[] ctTag) {
+    fn verify(int[] key, int[] nonce, int[] aad, int[] ctTag) : int {
         if (ctTag.length < 16) return 0;
         int n = ctTag.length - 16;
         int[] ct = slice(ctTag, 0, n);
