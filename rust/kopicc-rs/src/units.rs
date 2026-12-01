@@ -12,7 +12,7 @@ use std::sync::Mutex;
 
 use crate::diag::die;
 use crate::lexer::lex_file;
-use crate::token::{Tok, KW_IMPORT, KW_USE, T_EOF, T_ID, TK_STR};
+use crate::token::{Tok, KW_IMPORT, KW_USE, KW_KIT, T_EOF, T_ID, TK_STR};
 
 const MAX_DEPTH: u32 = 6;
 const MAX_FILES: usize = 256;
@@ -245,7 +245,11 @@ fn splice_dir(out: &mut Vec<Tok>, dir: &Path, visited: &mut HashSet<PathBuf>) {
     }
 }
 
-/// Appends `path`, expanding `use`/`import` into the loaded tokens.
+/// Appends `path`, expanding `use`/`import`/`kit` into the loaded tokens.
+///
+/// - `use Name` → hanya lib (`lib/sdk/core`, `lib/sdk/gameengine`, `lib`).
+/// - `kit Name` → file lokal di direktori yang sama (`Name.kit` atau `Name.kop`, tanpa ekstensi).
+/// - `import "file.kop"` → path relatif ke file asal (tidak berubah).
 fn splice_file(out: &mut Vec<Tok>, path: &str, visited: &mut HashSet<PathBuf>) {
     let toks = lex_file(path).unwrap_or_else(|e| die(e.0));
     let dir = dir_of(path);
@@ -256,22 +260,67 @@ fn splice_file(out: &mut Vec<Tok>, path: &str, visited: &mut HashSet<PathBuf>) {
             break;
         }
         let stmt_ty = toks[i].ty;
-        if stmt_ty != KW_IMPORT && stmt_ty != KW_USE {
+        if stmt_ty != KW_IMPORT && stmt_ty != KW_USE && stmt_ty != KW_KIT {
             out.push(toks[i].clone());
             i += 1;
             continue;
         }
         let is_use = stmt_ty == KW_USE;
+        let is_kit = stmt_ty == KW_KIT;
         i += 1;
 
+        if is_kit {
+            // `kit Math;` — sertakan file lokal Math.kit atau Math.kop dari direktori yang sama.
+            if i < n && toks[i].ty == T_ID {
+                let name = String::from_utf8_lossy(toks[i].text_bytes()).into_owned();
+                let line = toks[i].line;
+                i += 1;
+                let low = name_lower(&name);
+                let mut found = false;
+                for ext in ["kit", "kop"] {
+                    let cand = format!("{dir}{name}.{ext}");
+                    if existing_file(&PathBuf::from(&cand)) {
+                        splice_path(out, &PathBuf::from(&cand), visited);
+                        found = true;
+                        break;
+                    }
+                    let cand = format!("{dir}{low}.{ext}");
+                    if existing_file(&PathBuf::from(&cand)) {
+                        splice_path(out, &PathBuf::from(&cand), visited);
+                        found = true;
+                        break;
+                    }
+                }
+                if !found {
+                    die(format!(
+                        "baris {line}: file kit '{name}.kit' atau '{name}.kop' tidak ada di direktori yang sama"
+                    ));
+                }
+            } else {
+                let line = if i < n { toks[i].line } else { toks[n - 1].line };
+                die(format!(
+                    "baris {line}: setelah 'kit' harus ada nama modul (tanpa ekstensi)"
+                ));
+            }
+            if i >= n || toks[i].ty != u16::from(b';') {
+                let line = if i < n { toks[i].line } else { toks[n - 1].line };
+                die(format!("baris {line}: ';' setelah pernyataan kit"));
+            }
+            i += 1;
+            continue;
+        }
+
         if is_use {
-            // `use Math, Crypto;` — one or more module names per statement.
+            // `use Math, Crypto;` — satu atau lebih nama modul per pernyataan, hanya lib.
             loop {
                 if i < n && toks[i].ty == TK_STR {
+                    // `use "file.kop"` — resolves relatif ke root lib, bukan direktori asal.
                     let text = String::from_utf8_lossy(toks[i].text_bytes()).into_owned();
                     i += 1;
-                    let modpath = PathBuf::from(format!("{dir}{text}"));
-                    splice_path(out, &modpath, visited);
+                    let ld = libdir();
+                    let lib_root = if ld.is_empty() { "./lib".to_string() } else { ld };
+                    let modpath = format!("{lib_root}/{text}");
+                    splice_path(out, &PathBuf::from(&modpath), visited);
                 } else if i < n && (toks[i].ty == T_ID || toks[i].ty >= 256 && toks[i].ty < 302)
                 {
                     let name = String::from_utf8_lossy(toks[i].text_bytes()).into_owned();
@@ -303,6 +352,7 @@ fn splice_file(out: &mut Vec<Tok>, path: &str, visited: &mut HashSet<PathBuf>) {
             continue;
         }
 
+        // import (tidak diubah — kompatibel dengan perilaku lama)
         let mut modpath: Option<String> = None;
         if i < n && toks[i].ty == TK_STR {
             let text = String::from_utf8_lossy(toks[i].text_bytes()).into_owned();

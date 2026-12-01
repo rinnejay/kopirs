@@ -21,7 +21,7 @@ import Camera3D;
 import Mat4;
 import GlesSubmit;
 import Renderer3D;
-import FxMath;
+use FxMath;
 
 class Particle3D {
     int capacity;

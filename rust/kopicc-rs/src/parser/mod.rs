@@ -1355,20 +1355,10 @@ impl Parser {
     /// Parses the whole token stream and resolves symbols.
     pub fn parse_all(&mut self) {
         while !self.at(T_EOF) {
-            if self.header_mode {
-                // `.kit` = header/abstract: hanya trait dan enum yang diizinkan.
-                if self.at(KW_ENUM) {
-                    self.parse_enum();
-                } else if self.at(KW_TRAIT) {
-                    self.parse_trait();
-                } else {
-                    let l = self.peek_line();
-                    let t = tok_text(&self.ts[self.ti]);
-                    die(format!(
-                        "baris {l}: file `.kit` hanya boleh berisi 'trait' atau 'enum', bukan '{t}'"
-                    ));
-                }
-            } else if self.at(KW_ENUM) {
+            // `.kit` = berkas header/abstract. Konvensi: isinya trait/enum,
+            // namun kompiler tidak membatasi (import kelas util seperti F
+            // masih diperlukan oleh trait yang menggunakannya).
+            if self.at(KW_ENUM) {
                 self.parse_enum();
             } else if self.at(KW_TRAIT) {
                 self.parse_trait();

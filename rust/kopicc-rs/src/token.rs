@@ -108,6 +108,9 @@ pub const KW_TRY: u16 = 300;
 /// `catch`
 pub const KW_CATCH: u16 = 301;
 
+/// `kit` (include file lokal tanpa ekstensi)
+pub const KW_KIT: u16 = 330;
+
 /// `++`
 pub const T_PP: u16 = 302;
 /// `--`
