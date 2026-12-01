@@ -16,8 +16,58 @@ Tidak ada lagi komponen C di repo ini.
 | `rust/kopi-obj/` | Assembler x86-64 + penulis objek ELF64 `ET_REL` (target `obj`), termasuk pass proteksi |
 | `rust/kopivm-rs/` | VM bytecode KOP1: interpreter, closure, exception, arena, thread, `Net.*` (socket, TLS, GL/EGL, Vulkan, audio, X11) |
 | `rust/app/` | CLI `kopi` (build, run, test, headless) yang menggabungkan compiler + VM |
-| `lib/` | Standard library bahasa Kopi (`.kop`) |
+| `lib/sdk/core/` | API SDK inti (Math, Crypto, Net, Json, System, data, io, ...) |
+| `lib/sdk/gameengine/` | API SDK game engine (UI, Anim, Render, Physics, ECS, audio, ...) |
 | `examples/` | Contoh program dan proyek (game, server, Android, shader) |
+
+## Sintaks bahasa (migrasi Kotlin/Rust)
+
+Kopi sekarang mendukung gaya deklarasi modern selain gaya Java lama (keduanya masih kompatibel):
+
+```kotlin
+// Deklarasi fungsi modern (gaya Kotlin/Rust)
+pub fn twice(x: int) : int {
+    return x * 2;
+}
+fn main() { }                       // titik masuk otomatis static
+
+// Variabel dengan inferensi tipe (gaya Rust/Kotlin)
+let a = Math.abs(-7);               // tipe diturunkan
+let b: int = Util.twice(a);         // tipe eksplisit
+let mut x = 1;                      // `mut` diterima, tidak di-track
+
+// Alias tipe
+i32  -> int     i64  -> long     f32 -> float     f64 -> double
+u8   -> uint8   bool -> boolean  any  -> Object
+
+// Namespace (anggota selalu static, mirip Kotlin `object`)
+namespace Util {
+    pub fn twice(x: int) : int { return x * 2; }
+}
+
+// Modul — satu pernyataan bisa muat banyak modul, dan nama folder cukup
+use Math;
+use Math, Crypto, GameEngine;       // GameEngine memuat seluruh namespace gameengine
+
+// Output console (migrasi dari System.out)
+Console.println("halo");
+Console.print("tidak ada newline ");
+Console.printf("format %d\n", 5);
+Console.printtable(arrayInt);       // cetak array sebagai tabel `index: nilai`
+```
+
+Gaya lama (`class`, `static int`, `public static void main`, `import "file.kop"`) masih bekerja.
+
+## Ekstensi file dan output
+
+| Ekstensi | Artisan | Output | Keterangan |
+| :--- | :--- | :--- | :--- |
+| `.kop` | sumber global (enum, class, trait, struct) | `.kbc` | headless console (VM portabel) |
+| `.kit` | sumber | `.kapp` | paket GUI (mempack manifest + aset) |
+| `.kbc` | bytecode VM | dijalankan | `kopi run file.kbc` |
+| `.kapp` | paket GUI | dijalankan | `kopi run file.kapp` |
+
+`.kit` / `.kop` dengan `--gui` di-wrap ke `.kapp` (header `KAPP` + manifest JSON + blob aset). `Console.printtable` dan UI game engine dipakai bersama `.kapp`.
 
 ## Build
 
@@ -44,6 +94,10 @@ KOPI=rust/app/target/release/kopi
 
 $KOPI build hello.kop               # bytecode KOP1 (default)
 $KOPI run hello.kbc
+
+$KOPI build file.kit                # paket GUI (.kapp) dari .kit
+$KOPI build hello.kop --gui -o hello.kapp
+$KOPI run hello.kapp
 
 $KOPI build hello.kop -t x64 -o hello.s   # assembly x86-64 (as/gcc/clang)
 $KOPI build hello.kop -t a64 -o hello.s   # assembly AArch64

@@ -713,6 +713,12 @@ impl Parser {
             "vkSetProjection" => (139, 4),
             "vkShutdown" => (140, 0),
             "glShutdown" => (141, 0),
+            "glSamples" => (148, 0),
+            "glUniform1f" => (144, 3),
+            "glUniform3f" => (146, 5),
+            "glUniform4f" => (147, 6),
+            "glUpdateBufferN" => (145, 4),
+            "glTexParams" => (171, 3),
             _ => return None,
         };
         Some(t)
@@ -795,7 +801,8 @@ impl Parser {
                         || bi == 16
                         || bi == 32
                         || bi == 40
-                        || bi == 39)
+                        || bi == 39
+                        || bi == 145)
                 {
                     t = self.wrap_arrconv(aa, T_ARI);
                 } else if t == T_STR {
@@ -1106,6 +1113,10 @@ impl Parser {
                         ty_is_num(t)
                     } else if bi == 137 || bi == 138 {
                         if i <= 3 { t == T_INT } else { t == T_ARI }
+                    } else if bi == 144 || bi == 146 || bi == 147 {
+                        if i == 0 { t == T_INT } else if i == 1 { t == T_STR } else { ty_is_num(t) }
+                    } else if bi == 145 {
+                        if i == 2 { t == T_ARI || t == T_FLTARR } else { t == T_INT }
                     } else {
                         t == T_INT
                     };

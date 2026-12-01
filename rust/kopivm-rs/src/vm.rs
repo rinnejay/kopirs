@@ -265,6 +265,8 @@ pub mod op {
     pub const THROW: u8 = 109;
     /// Unused bounds check.
     pub const BOUNDS_CHECK: u8 = 110;
+    /// `Console.printtable`: cetak array sebagai tabel `index: nilai`.
+    pub const PRINTTBL: u8 = 111;
 }
 
 // Type tags (`Ty` in `src/ast.h`).
@@ -360,6 +362,9 @@ impl Vm {
     /// Creates a VM for `prog`; `argv` is what `Net.argv` sees.
     #[must_use]
     pub fn new(prog: Program, argv: Vec<Vec<u8>>) -> Self {
+        if !prog.assets.is_empty() {
+            gfx::install_assets(&prog.assets);
+        }
         Self::with_shared(
             Arc::new(Shared {
                 prog: Arc::new(prog),
@@ -1446,6 +1451,23 @@ impl Vm {
                         continue 'reload;
                     }
                     op::BOUNDS_CHECK => return err("operasi tidak dikenal"),
+                    op::PRINTTBL => {
+                        let handle = self.pop()?;
+                        let heap = self.shared.heap.lock().unwrap();
+                        let base =
+                            self.array_base(&heap, handle, "Console.printtable: array tidak valid")?;
+                        let len = heap[base].max(0) as usize;
+                        let mut out = String::new();
+                        for i in 0..len {
+                            let v = heap
+                                .get(base + 1 + i)
+                                .copied()
+                                .unwrap_or(0);
+                            out.push_str(&format!("{i}: {v}\n"));
+                        }
+                        drop(heap);
+                        self.emit(out.as_bytes());
+                    }
                     other => {
                         let _ = other;
                         return Err(VmError("operasi tidak dikenal".to_string()));
@@ -2857,6 +2879,18 @@ impl Vm {
                 let hh = self.pop()? as i32;
                 let ww = self.pop()? as i32;
                 self.push(i64::from(gl::create_fbo_hdr(ww, hh)))?;
+            }
+            171 => {
+                let mag = self.pop()? as i32;
+                let mn = self.pop()? as i32;
+                let id = self.pop()? as i32;
+                self.push(i64::from(gl::tex_params(id, mn, mag)))?;
+            }
+            171 => {
+                let mag = self.pop()? as i32;
+                let mn = self.pop()? as i32;
+                let id = self.pop()? as i32;
+                self.push(i64::from(gl::tex_params(id, mn, mag)))?;
             }
             143 => {
                 let handle = self.pop()?;

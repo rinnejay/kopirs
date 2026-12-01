@@ -418,6 +418,13 @@ impl Parser {
             n.a = Some(self.primary());
             return n;
         }
+        if t.ty == T_ID && tok_text(&t) == "null" {
+            let mut n = self.newnode(ex::INT, line);
+            n.ival = 0;
+            n.dty = T_ARI;
+            self.advance();
+            return n;
+        }
         if t.ty == TK_STR {
             let mut n = self.newnode(ex::STRLIT, line);
             n.str_ = Some(tok_text(&t));
@@ -453,6 +460,20 @@ impl Parser {
                 n.dty = aty;
                 n.a = Some(self.expr());
                 self.expect(u16::from(b']'), "']' pada new <tipe>[n]");
+                return n;
+            }
+            // Class array: new MtlMaterial[n] (reference slots, zeroed).
+            if p2 == T_ID
+                && self.ts[self.ti + 2].ty == u16::from(b'[')
+                && self.prog.find_class(&tok_text(&self.ts[self.ti + 1])).is_some()
+            {
+                self.advance();
+                self.advance();
+                self.expect(u16::from(b'['), "'[' setelah new Class");
+                let mut n = self.newnode(ex::NEWARR, line);
+                n.dty = T_ARI;
+                n.a = Some(self.expr());
+                self.expect(u16::from(b']'), "']' pada new Class[n]");
                 return n;
             }
             if p2 == T_ID && self.ts[self.ti + 2].ty == u16::from(b'<') {

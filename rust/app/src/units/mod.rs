@@ -98,6 +98,8 @@ fn build(args: &[OsString]) -> Option<ExitCode> {
     let mut bounds = false;
     let mut mem_lazy = false;
     let mut protect = false;
+    let mut gui = false;
+    let mut assets: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
@@ -120,6 +122,13 @@ fn build(args: &[OsString]) -> Option<ExitCode> {
             bounds = true;
         } else if a == "--protect" {
             protect = true;
+        } else if a == "--gui" {
+            gui = true;
+        } else if a == "--assets" && i + 1 < args.len() {
+            i += 1;
+            assets = Some(args[i].clone());
+        } else if a == "--headless" {
+            gui = false;
         } else if a == "--mem-lazy" {
             mem_lazy = true;
         } else if a == "--help" || a == "-h" {
@@ -163,6 +172,8 @@ fn build(args: &[OsString]) -> Option<ExitCode> {
         output: out,
         target: target.to_string(),
         protect,
+        gui,
+        assets,
     };
     prepare();
     Some(code(if kopicc::driver::compile(&opts) { 0 } else { 1 }))
@@ -182,7 +193,7 @@ fn test() -> ExitCode {
 fn headless(args: &[OsString]) -> Option<ExitCode> {
     let Some(file) = args.first() else {
         eprintln!("kopi: error: Tidak ada file bytecode");
-        eprintln!("  usage: kopi headless <file.kbc>");
+        eprintln!("  usage: kopi headless <file.kbc|file.kapp>");
         return Some(code(1));
     };
     // The C VM reads KOPPI_HEADLESS to skip window creation; the Rust VM has no
@@ -238,7 +249,7 @@ fn run(args: &[OsString]) -> Option<ExitCode> {
 
     let Some(file) = file else {
         eprintln!("kopi: error: Tidak ada file bytecode");
-        eprintln!("  usage: kopi run <file.kbc> [--bounds-check] [--mem-lazy] [--profile]");
+        eprintln!("  usage: kopi run <file.kbc|file.kapp> [--bounds-check] [--mem-lazy] [--profile]");
         return Some(code(1));
     };
 
@@ -292,7 +303,7 @@ fn run(args: &[OsString]) -> Option<ExitCode> {
 
 fn hint(message: &str) -> Option<&'static str> {
     if message.contains("magic tidak cocok") {
-        Some("file .kbc rusak/versi lain; kompilasi ulang dengan kopicc yang sama.")
+        Some("file .kbc/.kapp rusak atau versi lain; kompilasi ulang dengan kopicc yang sama.")
     } else if message.contains("bukan file KOP1") {
         Some("jalankan `kopicc file.kop -t vm -o file.kbc` lalu `kopivm file.kbc`.")
     } else {

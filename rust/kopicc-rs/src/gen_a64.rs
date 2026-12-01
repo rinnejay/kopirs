@@ -772,6 +772,48 @@ impl<'a> GenA64<'a> {
                 self.emit(&format!("\tb\t.Lret{}", self.cur_ret_label));
             }
             st::PRINT => self.gen_print(m, stmt),
+            st::PRINTTBL => {
+                let a = stmt.a.as_deref().unwrap();
+                self.gen_expr(m, a); // x0 = pointer ke objek array ([0]=panjang)
+                self.emit("\tsub sp, sp, #32");
+                self.emit("\tstr x0, [sp, #16]"); // simpan pointer array
+                self.emit("\tldr x1, [x0]");      // panjang
+                self.emit("\tstr x1, [sp, #24]"); // simpan panjang
+                self.emit("\tmov w1, wzr");       // i = 0
+                self.emit("\tstr w1, [sp, #0]");
+                let ltop = self.newlab();
+                let lend = self.newlab();
+                self.emit(&format!(".L{}:", ltop));
+                self.emit("\tldr w1, [sp, #0]");  // i
+                self.emit("\tldr w2, [sp, #24]"); // panjang
+                self.emit("\tcmp w1, w2");
+                self.emit(&format!("\tb.hs .L{}", lend));
+                // cetak i
+                self.emit("\tldr w1, [sp, #0]");
+                self.emit("\tadrp x0, :got:.Lfmt_i");
+                self.emit("\tldr x0, [x0, :got_lo12:.Lfmt_i]");
+                self.emit("\tbl\tprintf");
+                // cetak ": "
+                self.emit("\tadrp x0, :got:.Lfmt_c");
+                self.emit("\tldr x0, [x0, :got_lo12:.Lfmt_c]");
+                self.emit("\tbl\tprintf");
+                // cetak elemen nilai
+                self.emit("\tldr x0, [sp, #16]");   // pointer array
+                self.emit("\tldr w1, [sp, #0]");    // i
+                self.emit("\tlsl x1, x1, #3");      // i*8
+                self.emit("\tadd x1, x1, #8");      // lewat header panjang
+                self.emit("\tldr x1, [x0, x1]");    // elemen ke-i
+                self.emit("\tadrp x0, :got:.Lfmt_in");
+                self.emit("\tldr x0, [x0, :got_lo12:.Lfmt_in]");
+                self.emit("\tbl\tprintf");
+                // i++
+                self.emit("\tldr w1, [sp, #0]");
+                self.emit("\tadd w1, w1, #1");
+                self.emit("\tstr w1, [sp, #0]");
+                self.emit(&format!("\tb .L{}", ltop));
+                self.emit(&format!(".L{}:", lend));
+                self.emit("\tadd sp, sp, #32");
+            }
             st::EXPR => {
                 if let Some(a) = stmt.a.as_deref() {
                     self.gen_expr(m, a);
@@ -3988,6 +4030,7 @@ impl GenA64<'_> {
         self.emit("\t.section .rodata");
         self.emit(".Lfmt_i: .asciz \"%d\"");
         self.emit(".Lfmt_in: .asciz \"%d\\n\"");
+        self.emit(".Lfmt_c: .asciz \": \"");
         self.emit(".Lfmt_s: .asciz \"%s\"");
         self.emit(".Lmsg_lam: .asciz \"kopi: jumlah argumen lambda tidak cocok\\n\"");
         self.emit(

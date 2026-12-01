@@ -7,7 +7,7 @@ use crate::{parse, Output, Vm};
 /// Runs the VM with `argv` (`argv[0]` is the program name).
 pub fn run_main(argv: Vec<Vec<u8>>) -> i32 {
     if argv.len() < 2 {
-        eprintln!("usage: kopivm <file.kbc>");
+        eprintln!("usage: kopivm <file.kbc|file.kapp>");
         return 2;
     }
     let path = std::ffi::OsStr::from_bytes(&argv[1]);
@@ -101,7 +101,7 @@ pub fn run_program_profiled(program: crate::Program, args: Vec<Vec<u8>>) -> i32 
 
 fn hint(message: &str) -> Option<&'static str> {
     if message.contains("magic tidak cocok") {
-        Some("file .kbc rusak/versi lain; kompilasi ulang dengan kopicc yang sama.")
+        Some("file .kbc/.kapp rusak atau versi lain; kompilasi ulang dengan kopicc yang sama.")
     } else if message.contains("bukan file KOP1") {
         Some("jalankan `kopicc file.kop -t vm -o file.kbc` lalu `kopivm file.kbc`.")
     } else {

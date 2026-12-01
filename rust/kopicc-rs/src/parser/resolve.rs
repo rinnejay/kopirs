@@ -59,12 +59,23 @@ impl Parser {
                             s.line, vc
                         ));
                     }
-                let declslot = self.nextslot_value();
                 let name = s.str_.clone().unwrap_or_default();
-                self.scope_push_public(name, declslot, s.dty, vcls);
-                self.bump_nextslot();
+                // `let name = expr;` infers from the initialiser before the
+                // name enters the scope, so `let x = x + 1;` reads the outer x.
+                let mut inferred = None;
+                if s.dty == T_INFER {
+                    let t = self.type_expr(s.a.as_deref_mut().unwrap());
+                    s.dty = t;
+                    inferred = Some(t);
+                }
                 let dty = s.dty;
-                let mut et = self.type_expr(s.a.as_deref_mut().unwrap());
+                let declslot = self.nextslot_value();
+                self.scope_push_public(name, declslot, dty, vcls);
+                self.bump_nextslot();
+                let mut et = match inferred {
+                    Some(t) => t,
+                    None => self.type_expr(s.a.as_deref_mut().unwrap()),
+                };
                 if dty == T_ARI && et == T_STR {
                     self.wrap_conv(s.a.as_deref_mut().unwrap(), "Net.strbytes");
                     et = T_ARI;
@@ -203,9 +214,9 @@ impl Parser {
                     let Some(cm) = self.cur_method.clone() else {
                         die("internal: return tanpa metode");
                     };
-                    let (mret, is_inst) = {
+                    let (mret, is_inst, mretcls) = {
                         let b = cm.borrow();
-                        (b.ret, b.is_inst)
+                        (b.ret, b.is_inst, b.retcls.clone())
                     };
                     let _ = is_inst;
                     if mret == T_ARI && et == T_STR {
@@ -223,7 +234,8 @@ impl Parser {
                             s.line
                         ));
                     }
-                    if !ty_can_implicit(mret, et)
+                    if mretcls.as_deref() != Some("Object")
+                        && !ty_can_implicit(mret, et)
                         && !self.fits_literal(mret, s.a.as_deref_mut().unwrap())
                     {
                         die(format!(
@@ -249,6 +261,15 @@ impl Parser {
                 if !ty_is_num(et) && et != T_BOOL && et != T_ARI && et != T_STR {
                     die(format!(
                         "baris {}: println/print hanya menerima numerik, boolean, atau teks/string literal",
+                        s.line
+                    ));
+                }
+            }
+            st::PRINTTBL => {
+                let et = self.type_expr(s.a.as_deref_mut().unwrap());
+                if !ty_is_arr(et) {
+                    die(format!(
+                        "baris {}: Console.printtable hanya menerima array",
                         s.line
                     ));
                 }

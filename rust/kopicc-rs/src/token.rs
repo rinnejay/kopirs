@@ -156,6 +156,14 @@ pub const T_LE: u16 = 323;
 pub const T_GE: u16 = 324;
 /// `::` (trait default call, v1.47)
 pub const T_DCOLON: u16 = 325;
+/// `use`
+pub const KW_USE: u16 = 326;
+/// `namespace`
+pub const KW_NAMESPACE: u16 = 327;
+/// `let`
+pub const KW_LET: u16 = 328;
+/// `Object` (akar semua tipe rujukan)
+pub const KW_OBJECT: u16 = 329;
 
 /// One token, mirroring `Tok` in `src/lex.h`.
 #[derive(Debug, Clone, PartialEq)]

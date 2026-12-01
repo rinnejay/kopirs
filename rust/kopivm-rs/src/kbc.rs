@@ -19,6 +19,10 @@ pub struct Program {
     pub methods: Vec<Method>,
     /// Interned strings (NUL-terminated in the C loader).
     pub const_pool: Vec<Vec<u8>>,
+    /// JSON manifest from a `.kapp` package (empty for plain `.kbc`).
+    pub manifest: Vec<u8>,
+    /// Assets packed inside a `.kapp`, by relative path.
+    pub assets: Vec<(String, Vec<u8>)>,
 }
 
 /// One method.
@@ -86,6 +90,10 @@ impl<'a> Reader<'a> {
 /// Returns [`ParseError`] with the reference message for a short image, bad
 /// magic, or any truncated field.
 pub fn parse(bytes: &[u8]) -> Result<Program, ParseError> {
+    // `.kapp` GUI package: manifest + asset blob + KOP1 entry point.
+    if bytes.len() >= 24 && &bytes[0..4] == b"KAPP" {
+        return parse_kapp(bytes);
+    }
     if bytes.len() < 8 || &bytes[0..4] != b"KOP1" {
         return Err(ParseError("magic tidak cocok — bukan file KOP1"));
     }
@@ -134,7 +142,67 @@ pub fn parse(bytes: &[u8]) -> Result<Program, ParseError> {
     Ok(Program {
         methods,
         const_pool,
+        manifest: Vec::new(),
+        assets: Vec::new(),
     })
+}
+
+/// Reads a `.kapp` container:
+/// `KAPP` u16 version u16 flags u32 manifest_len u32 entry_len
+/// u32 asset_count u32 blob_len, then manifest JSON, asset records, KOP1.
+fn parse_kapp(bytes: &[u8]) -> Result<Program, ParseError> {
+    let rd32 = |at: usize| -> usize {
+        u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]) as usize
+    };
+    let manifest_len = rd32(8);
+    let entry_len = rd32(12);
+    let asset_count = rd32(16);
+    let blob_len = rd32(20);
+    let manifest_at: usize = 24;
+    let blob_at = manifest_at
+        .checked_add(manifest_len)
+        .ok_or(ParseError("paket .kapp terpotong"))?;
+    let entry_at = blob_at
+        .checked_add(blob_len)
+        .ok_or(ParseError("paket .kapp terpotong"))?;
+    let entry_end = entry_at
+        .checked_add(entry_len)
+        .filter(|&s| s <= bytes.len())
+        .ok_or(ParseError("paket .kapp terpotong"))?;
+    if entry_at > bytes.len() || blob_at > bytes.len() {
+        return Err(ParseError("paket .kapp terpotong"));
+    }
+    let manifest = bytes[manifest_at..blob_at].to_vec();
+    let mut assets = Vec::with_capacity(asset_count.min(4096));
+    let mut at = blob_at;
+    for _ in 0..asset_count {
+        if at + 2 > blob_at + blob_len {
+            return Err(ParseError("tabel aset .kapp terpotong"));
+        }
+        let name_len = usize::from(u16::from_le_bytes([bytes[at], bytes[at + 1]]));
+        at += 2;
+        if at + name_len + 4 > blob_at + blob_len {
+            return Err(ParseError("tabel aset .kapp terpotong"));
+        }
+        let name = String::from_utf8_lossy(&bytes[at..at + name_len]).into_owned();
+        at += name_len;
+        let data_len = u32::from_le_bytes([
+            bytes[at],
+            bytes[at + 1],
+            bytes[at + 2],
+            bytes[at + 3],
+        ]) as usize;
+        at += 4;
+        if at + data_len > blob_at + blob_len {
+            return Err(ParseError("aset .kapp terpotong"));
+        }
+        assets.push((name, bytes[at..at + data_len].to_vec()));
+        at += data_len;
+    }
+    let mut program = parse(&bytes[entry_at..entry_end])?;
+    program.manifest = manifest;
+    program.assets = assets;
+    Ok(program)
 }
 
 impl Program {

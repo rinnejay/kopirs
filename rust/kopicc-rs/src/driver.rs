@@ -35,6 +35,10 @@ pub struct Options {
     pub target: String,
     /// Apply the object protection pass (`-t obj --protect`).
     pub protect: bool,
+    /// Force a `.kapp` GUI package even for a `.kop` source.
+    pub gui: bool,
+    /// Directory packed as assets into a `.kapp` (`--assets DIR`).
+    pub assets: Option<String>,
 }
 
 /// What the driver should do.
@@ -69,6 +73,8 @@ pub fn parse_args(args: &[String]) -> Result<Action, String> {
     let mut output = None;
     let mut target = default_target().to_string();
     let mut protect = false;
+    let mut gui = false;
+    let mut assets = None;
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
@@ -82,6 +88,11 @@ pub fn parse_args(args: &[String]) -> Result<Action, String> {
             target = arg.to_string();
         } else if arg == "--protect" {
             protect = true;
+        } else if arg == "--gui" || arg == "--headless" {
+            gui = arg == "--gui";
+        } else if arg == "--assets" && i + 1 < args.len() {
+            i += 1;
+            assets = Some(args[i].clone());
         } else if arg == "--version" || arg == "-V" {
             return Ok(Action::Version);
         } else if arg == "-h" || arg == "--help" {
@@ -106,6 +117,8 @@ pub fn parse_args(args: &[String]) -> Result<Action, String> {
         output,
         target,
         protect,
+        gui,
+        assets,
     }))
 }
 
@@ -115,12 +128,21 @@ pub fn compile(opts: &Options) -> bool {
     let mut parser = crate::parse_all(toks);
     match opts.target.as_str() {
         "vm" => {
+            let gui = opts.gui
+                || opts
+                    .sources
+                    .first()
+                    .is_some_and(|p| p.to_ascii_lowercase().ends_with(".kit"));
+            let ext = if gui { ".kapp" } else { ".kbc" };
             let outpath = opts
                 .output
                 .clone()
-                .unwrap_or_else(|| basename_ext(&opts.sources[0], ".kbc"));
+                .unwrap_or_else(|| basename_ext(&opts.sources[0], ext));
             let mut backend = GenVm::new(&mut parser.prog);
             backend.gen_vm(&outpath);
+            if outpath.to_ascii_lowercase().ends_with(".kapp") {
+                pack_kapp(&outpath, &opts.sources[0], opts.assets.as_deref());
+            }
             true
         }
         "a64" => {
@@ -160,6 +182,117 @@ pub fn compile(opts: &Options) -> bool {
             }
         }
         _ => false,
+    }
+}
+
+/// Base name without directory or extension.
+fn stem(path: &str) -> String {
+    let base = path.rsplit('/').next().unwrap_or(path);
+    match base.rfind('.') {
+        Some(i) if i > 0 => base[..i].to_string(),
+        _ => base.to_string(),
+    }
+}
+
+/// Minimal JSON string escape for manifest fields.
+fn json_str(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Recursively collects `(relative name, bytes)` from an asset directory.
+fn collect_assets(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<(String, Vec<u8>)>) {
+    let Ok(reader) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<std::path::PathBuf> = reader.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            collect_assets(root, &path, out);
+        } else if path.is_file() {
+            let Ok(rel) = path.strip_prefix(root) else {
+                continue;
+            };
+            let name = rel.to_string_lossy().replace('\\', "/");
+            if let Ok(bytes) = std::fs::read(&path) {
+                out.push((name, bytes));
+            }
+        }
+    }
+}
+
+/// Packs a KOP1 image into the `.kapp` GUI container:
+/// `KAPP` u16 version u16 flags u32 manifest_len u32 entry_len
+/// u32 asset_count u32 blob_len, then manifest JSON, asset records, KOP1.
+fn pack_kapp(path: &str, source: &str, assets_arg: Option<&str>) {
+    let Ok(payload) = std::fs::read(path) else {
+        return;
+    };
+    let base = stem(source);
+    let src_dir = std::path::Path::new(source)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let candidates = [
+        assets_arg.map(std::path::PathBuf::from),
+        Some(src_dir.join(format!("{base}.assets"))),
+        Some(src_dir.join("assets")),
+    ];
+    let mut assets = Vec::new();
+    if let Some(dir) = candidates.into_iter().flatten().find(|p| p.is_dir()) {
+        collect_assets(&dir, &dir, &mut assets);
+    }
+    let asset_names: Vec<String> = assets
+        .iter()
+        .map(|(name, _)| json_str(name))
+        .collect();
+    let manifest = std::path::Path::new(source)
+        .with_extension("manifest.json");
+    let manifest = if manifest.is_file() {
+        std::fs::read(&manifest).unwrap_or_default()
+    } else {
+        format!(
+            "{{\"name\":{},\"version\":\"2.0.0\",\"entry\":\"main\",\"gui\":true,\"assets\":[{}]}}",
+            json_str(&base),
+            asset_names.join(",")
+        )
+        .into_bytes()
+    };
+    let mut blob = Vec::new();
+    for (name, data) in &assets {
+        let nb = name.as_bytes();
+        blob.extend_from_slice(&(nb.len().min(0xffff) as u16).to_le_bytes());
+        blob.extend_from_slice(&nb[..nb.len().min(0xffff)]);
+        blob.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        blob.extend_from_slice(data);
+    }
+    let mut out = Vec::with_capacity(24 + manifest.len() + blob.len() + payload.len());
+    out.extend_from_slice(b"KAPP");
+    out.extend_from_slice(&2u16.to_le_bytes());
+    out.extend_from_slice(&1u16.to_le_bytes()); // flags: GUI
+    out.extend_from_slice(&(manifest.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(assets.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(blob.len() as u32).to_le_bytes());
+    out.extend_from_slice(&manifest);
+    out.extend_from_slice(&blob);
+    out.extend_from_slice(&payload);
+    if std::fs::write(path, out).is_err() {
+        eprintln!("kopicc: error: tidak bisa menulis {path}");
     }
 }
 

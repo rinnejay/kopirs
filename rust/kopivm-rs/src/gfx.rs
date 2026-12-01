@@ -80,8 +80,46 @@ pub fn input_pop() -> Option<InputEvent> {
 
 // ── assets ────────────────────────────────────────────────────────────
 
+enum AssetData {
+    File(std::fs::File),
+    Memory { data: Vec<u8>, pos: usize },
+}
+
 struct Asset {
-    file: std::fs::File,
+    data: AssetData,
+}
+
+/// Assets packed inside a `.kapp`, available before touching the filesystem.
+fn packed() -> MutexGuard<'static, Vec<(String, Vec<u8>)>> {
+    static PACKED: OnceLock<Mutex<Vec<(String, Vec<u8>)>>> = OnceLock::new();
+    PACKED
+        .get_or_init(|| Mutex::new(Vec::new()))
+        .lock()
+        .unwrap()
+}
+
+fn norm_asset(name: &str) -> &str {
+    name.strip_prefix("./").unwrap_or(name)
+}
+
+/// Registers the assets of a loaded `.kapp`; later `Net.assetOpen` calls see
+/// them before the filesystem.
+pub fn install_assets(list: &[(String, Vec<u8>)]) {
+    let mut table = packed();
+    for (name, data) in list {
+        let name = norm_asset(name).to_string();
+        if !table.iter().any(|(n, _)| *n == name) {
+            table.push((name, data.clone()));
+        }
+    }
+}
+
+fn memory_asset(name: &str) -> Option<Vec<u8>> {
+    let name = norm_asset(name);
+    packed()
+        .iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, data)| data.clone())
 }
 
 fn assets() -> MutexGuard<'static, Vec<Option<Asset>>> {
@@ -98,14 +136,18 @@ pub fn asset_open(path: &[u8]) -> i32 {
         Ok(text) => text,
         Err(_) => return -1,
     };
-    let file = match std::fs::File::open(text) {
-        Ok(file) => file,
-        Err(_) => return -1,
+    let data = if let Some(bytes) = memory_asset(text) {
+        AssetData::Memory { data: bytes, pos: 0 }
+    } else {
+        match std::fs::File::open(text) {
+            Ok(file) => AssetData::File(file),
+            Err(_) => return -1,
+        }
     };
     let mut table = assets();
     for (i, slot) in table.iter_mut().enumerate().skip(1) {
         if slot.is_none() {
-            *slot = Some(Asset { file });
+            *slot = Some(Asset { data });
             return i as i32;
         }
     }
@@ -127,14 +169,24 @@ pub fn asset_read(slot: i32, buf: &mut [i64], len: i32) -> i32 {
         return 0;
     }
     let mut tmp = vec![0u8; len as usize];
-    match asset.file.read(&mut tmp) {
-        Ok(n) => {
-            for (i, byte) in tmp.iter().take(n).enumerate() {
-                buf[i] = i64::from(*byte);
+    match &mut asset.data {
+        AssetData::File(file) => match file.read(&mut tmp) {
+            Ok(n) => {
+                for (i, byte) in tmp.iter().take(n).enumerate() {
+                    buf[i] = i64::from(*byte);
+                }
+                n as i32
             }
+            Err(_) => -1,
+        },
+        AssetData::Memory { data, pos } => {
+            let n = data.len().saturating_sub(*pos).min(len as usize);
+            buf[..n].copy_from_slice(
+                &data[*pos..*pos + n].iter().map(|b| i64::from(*b)).collect::<Vec<_>>(),
+            );
+            *pos += n;
             n as i32
         }
-        Err(_) => -1,
     }
 }
 
@@ -151,9 +203,17 @@ pub fn asset_read_packed(slot: i32, buf: &mut [u8], len: i32) -> i32 {
     if len <= 0 {
         return 0;
     }
-    match asset.file.read(&mut buf[..len as usize]) {
-        Ok(n) => n as i32,
-        Err(_) => -1,
+    match &mut asset.data {
+        AssetData::File(file) => match file.read(&mut buf[..len as usize]) {
+            Ok(n) => n as i32,
+            Err(_) => -1,
+        },
+        AssetData::Memory { data, pos } => {
+            let n = data.len().saturating_sub(*pos).min(len as usize);
+            buf[..n].copy_from_slice(&data[*pos..*pos + n]);
+            *pos += n;
+            n as i32
+        }
     }
 }
 
@@ -173,6 +233,9 @@ pub fn asset_size(path: &[u8]) -> i64 {
     let Ok(text) = std::str::from_utf8(path) else {
         return -1;
     };
+    if let Some(bytes) = memory_asset(text) {
+        return bytes.len() as i64;
+    }
     match std::fs::metadata(text) {
         Ok(meta) => meta.len() as i64,
         Err(_) => -1,

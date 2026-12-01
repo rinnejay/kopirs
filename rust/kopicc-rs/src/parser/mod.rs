@@ -325,6 +325,45 @@ impl Parser {
                     self.advance();
                     return T_TVAR;
                 }
+        if self.at(T_ID) {
+            // Alias modern (Rust/Kotlin): i32, i64, f32, f64, u8..u64, bool.
+            let alias = self.peek_text();
+            let mapped = match alias.as_str() {
+                "i32" => Some(T_INT),
+                "i64" | "isize" => Some(T_LONG),
+                "f32" => Some(T_FLOAT),
+                "f64" => Some(T_DOUBLE),
+                "u8" => Some(T_UINT8),
+                "u16" => Some(T_UINT16),
+                "u32" => Some(T_UINT32),
+                "u64" | "usize" => Some(T_UINT64),
+                "str" => Some(T_STR),
+                "bool" => Some(T_BOOL),
+                "any" => Some(T_ARI),
+                _ => None,
+            };
+            if let Some(ty) = mapped {
+                self.advance();
+                if self.at(u16::from(b'[')) {
+                    self.advance();
+                    self.expect(u16::from(b']'), "']' setelah '[' pada array");
+                    return match ty {
+                        T_LONG => T_LNGARR,
+                        T_STR => T_STRARR,
+                        T_BYTE => T_BYTEARR,
+                        T_UINT8 => T_U8ARR,
+                        T_DOUBLE => T_DBLARR,
+                        T_FLOAT => T_FLTARR,
+                        _ => T_ARI,
+                    };
+                }
+                return ty;
+            }
+        }
+        if self.at(KW_OBJECT) {
+            self.advance();
+            return T_ARI;
+        }
         if self.at(KW_INT) {
             self.advance();
             if self.at(u16::from(b'[')) {
@@ -796,6 +835,34 @@ impl Parser {
                 // Linked chain already assembled; return its head.
                 head.unwrap_or_else(|| self.newnode(st::EXPR, line))
             }
+            KW_LET => {
+                self.advance();
+                // `let mut x = ...` is accepted; mutability is not tracked.
+                if self.at(T_ID) && matches!(self.peek_text().as_str(), "mut" | "var") {
+                    self.advance();
+                }
+                let mut head: Option<Box<Node>> = None;
+                loop {
+                    let mut n = self.newnode(st::VAR, line);
+                    n.dty = T_INFER;
+                    n.str_ = Some(self.peek_text());
+                    self.expect(T_ID, "nama variabel setelah let");
+                    if self.at(u16::from(b':')) {
+                        self.advance();
+                        n.dty = self.type_opt();
+                    }
+                    self.expect(u16::from(b'='), "'=' — `let` wajib punya nilai awal");
+                    n.a = Some(self.expr());
+                    append_chain(&mut head, Some(n));
+                    if self.at(u16::from(b',')) {
+                        self.advance();
+                        continue;
+                    }
+                    break;
+                }
+                self.expect(u16::from(b';'), "';' setelah let");
+                head.unwrap_or_else(|| self.newnode(st::EXPR, line))
+            }
             KW_IF => {
                 let mut n = self.newnode(st::IF, line);
                 self.advance();
@@ -1022,6 +1089,53 @@ impl Parser {
             return n;
         }
 
+        // Console.println / print / printf / printtable
+        if t.ty == T_ID && tok_text(&t) == "Console" {
+            self.advance();
+            self.expect(u16::from(b'.'), "'.' setelah Console");
+            let m = self.peek_text();
+            self.expect(T_ID, "nama method Console");
+            if m == "printtable" {
+                self.expect(u16::from(b'('), "'(' setelah Console.printtable");
+                let a = Some(self.expr());
+                self.expect(u16::from(b')'), "')' setelah argumen printtable");
+                self.expect(u16::from(b';'), "';'");
+                let mut n = self.newnode(st::PRINTTBL, line);
+                n.a = a;
+                return n;
+            }
+            let mut isln = false;
+            if m == "println" {
+                isln = true;
+            } else if m == "print" || m == "printf" {
+                isln = false;
+            } else {
+                let l = self.peek_line();
+                die(format!(
+                    "baris {l}: method Console.{m} tidak dikenal (pakai println/print/printf/printtable)"
+                ));
+            }
+            self.expect(u16::from(b'('), "'('");
+            let mut n = self.newnode(st::PRINT, line);
+            n.ival = i64::from(isln);
+            if self.at(TK_STR) && self.tokat(1, u16::from(b')')) {
+                n.str_ = Some(self.peek_text());
+                self.advance();
+            } else {
+                n.a = Some(self.expr());
+            }
+            // `Console.printf("fmt", a, b)` — argumen tambahan diabaikan.
+            if m == "printf" {
+                while self.at(u16::from(b',')) {
+                    self.advance();
+                    let _ = self.expr();
+                }
+            }
+            self.expect(u16::from(b')'), "')' setelah pernyataan print");
+            self.expect(u16::from(b';'), "';'");
+            return n;
+        }
+
         // `wait h;`
         if t.ty == KW_WAIT {
             let mut n = self.newnode(st::EXPR, line);
@@ -1064,6 +1178,28 @@ impl Parser {
                     ));
                 }
             }
+        }
+
+        // class array: MtlMaterial[] mats = new MtlMaterial[n];
+        if t.ty == T_ID
+            && self.tokat(1, u16::from(b'['))
+            && self.tokat(2, u16::from(b']'))
+            && self.tokat(3, T_ID)
+            && self.tokat(4, u16::from(b'='))
+            && self.prog.find_class(&tok_text(&t)).is_some()
+        {
+            let mut n = self.newnode(st::VAR, line);
+            n.dty = T_ARI;
+            n.cls = Some(tok_text(&t));
+            self.advance();
+            self.expect(u16::from(b'['), "'[' pada tipe array class");
+            self.expect(u16::from(b']'), "']' pada tipe array class");
+            n.str_ = Some(self.peek_text());
+            self.expect(T_ID, "nama variabel array");
+            self.expect(u16::from(b'='), "'=' setelah nama variabel array");
+            n.a = Some(self.expr());
+            self.expect(u16::from(b';'), "';' setelah deklarasi array");
+            return n;
         }
 
         // object declaration: P p = new P(); / P p = method();
@@ -1215,9 +1351,11 @@ impl Parser {
             } else if self.at(KW_TRAIT) {
                 self.parse_trait();
             } else if self.at(KW_STRUCT) {
-                self.parse_class(true);
+                self.parse_class(true, false);
+            } else if self.at(KW_NAMESPACE) {
+                self.parse_class(false, true);
             } else {
-                self.parse_class(false);
+                self.parse_class(false, false);
             }
         }
         self.resolve();

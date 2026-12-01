@@ -12,7 +12,7 @@ use std::sync::Mutex;
 
 use crate::diag::die;
 use crate::lexer::lex_file;
-use crate::token::{Tok, KW_IMPORT, T_EOF, T_ID, TK_STR};
+use crate::token::{Tok, KW_IMPORT, KW_USE, T_EOF, T_ID, TK_STR};
 
 const MAX_DEPTH: u32 = 6;
 const MAX_FILES: usize = 256;
@@ -139,6 +139,72 @@ fn is_builtin_ns(name: &str) -> bool {
     name == "Net" || name == "Arrays"
 }
 
+/// Where a `use Name;` module lives.
+enum UseTarget {
+    /// A single `.kop` file.
+    File(PathBuf),
+    /// A directory of `.kop` files (a whole SDK namespace).
+    Dir(PathBuf),
+}
+
+fn existing_file(path: &Path) -> bool {
+    path.is_file()
+}
+
+/// Resolves `use Name;` through the new SDK layout.
+///
+/// Search order: `lib/sdk/core`, `lib/sdk/gameengine`, then the legacy
+/// `lib/` tree. A directory match loads every `.kop` below it, so
+/// `use GameEngine;` can pull a whole SDK namespace.
+fn find_use_module(name: &str, line: u32) -> UseTarget {
+    let low = name_lower(name);
+    let ld = libdir();
+    let lib = if ld.is_empty() { "./lib".to_string() } else { ld };
+    let roots = [
+        PathBuf::from(&lib).join("sdk/core"),
+        PathBuf::from(&lib).join("sdk/gameengine"),
+        PathBuf::from(&lib),
+    ];
+    for root in &roots {
+        for cand in [root.join(format!("{name}.kop")), root.join(format!("{low}.kop"))] {
+            if existing_file(&cand) {
+                return UseTarget::File(cand);
+            }
+        }
+        for cand in [root.join(name), root.join(&low)] {
+            if cand.is_dir() {
+                return UseTarget::Dir(cand);
+            }
+        }
+    }
+    for root in &roots {
+        if let Some(hit) = find_rec(root, name, &low, 0) {
+            return UseTarget::File(hit);
+        }
+    }
+    die(format!(
+        "baris {line}: modul '{name}' tidak ditemukan — taruh {name}.kop di          lib/sdk/core/ atau lib/sdk/gameengine/ (atau folder {name}/)"
+    ));
+}
+
+/// Sorts directory entries so a directory module always loads in one order.
+fn kop_files(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let Ok(reader) = std::fs::read_dir(dir) else {
+        return files;
+    };
+    let mut entries: Vec<PathBuf> = reader.flatten().map(|e| e.path()).collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            files.extend(kop_files(&path));
+        } else if path.extension().is_some_and(|e| e == "kop") {
+            files.push(path);
+        }
+    }
+    files
+}
+
 /// Directory part of `path`, including the trailing slash.
 fn dir_of(path: &str) -> String {
     match path.rfind('/') {
@@ -147,7 +213,32 @@ fn dir_of(path: &str) -> String {
     }
 }
 
-/// Appends `path`, replacing every `import` with the imported file's tokens.
+/// Splices one resolved path, deduplicated by canonical path.
+fn splice_path(out: &mut Vec<Tok>, path: &Path, visited: &mut HashSet<PathBuf>) {
+    if visited.len() >= MAX_FILES {
+        die("terlalu banyak file yang diimpor (maks 256)");
+    }
+    match std::fs::canonicalize(path) {
+        Ok(real) => {
+            if visited.insert(real) {
+                splice_file(out, &path.to_string_lossy(), visited);
+            }
+        }
+        Err(_) => {
+            // Let the lexer report the missing file, like C.
+            splice_file(out, &path.to_string_lossy(), visited);
+        }
+    }
+}
+
+/// Splices every `.kop` below a directory module (`use GameEngine;`).
+fn splice_dir(out: &mut Vec<Tok>, dir: &Path, visited: &mut HashSet<PathBuf>) {
+    for file in kop_files(dir) {
+        splice_path(out, &file, visited);
+    }
+}
+
+/// Appends `path`, expanding `use`/`import` into the loaded tokens.
 fn splice_file(out: &mut Vec<Tok>, path: &str, visited: &mut HashSet<PathBuf>) {
     let toks = lex_file(path).unwrap_or_else(|e| die(e.0));
     let dir = dir_of(path);
@@ -157,12 +248,54 @@ fn splice_file(out: &mut Vec<Tok>, path: &str, visited: &mut HashSet<PathBuf>) {
         if toks[i].ty == T_EOF {
             break;
         }
-        if toks[i].ty != KW_IMPORT {
+        let stmt_ty = toks[i].ty;
+        if stmt_ty != KW_IMPORT && stmt_ty != KW_USE {
             out.push(toks[i].clone());
             i += 1;
             continue;
         }
+        let is_use = stmt_ty == KW_USE;
         i += 1;
+
+        if is_use {
+            // `use Math, Crypto;` — one or more module names per statement.
+            loop {
+                if i < n && toks[i].ty == TK_STR {
+                    let text = String::from_utf8_lossy(toks[i].text_bytes()).into_owned();
+                    i += 1;
+                    let modpath = PathBuf::from(format!("{dir}{text}"));
+                    splice_path(out, &modpath, visited);
+                } else if i < n && (toks[i].ty == T_ID || toks[i].ty >= 256 && toks[i].ty < 302)
+                {
+                    let name = String::from_utf8_lossy(toks[i].text_bytes()).into_owned();
+                    let line = toks[i].line;
+                    i += 1;
+                    if !is_builtin_ns(&name) {
+                        match find_use_module(&name, line) {
+                            UseTarget::File(p) => splice_path(out, &p, visited),
+                            UseTarget::Dir(d) => splice_dir(out, &d, visited),
+                        }
+                    }
+                } else {
+                    let line = if i < n { toks[i].line } else { toks[n - 1].line };
+                    die(format!(
+                        "baris {line}: setelah 'use' harus ada nama modul atau \"file.kop\""
+                    ));
+                }
+                if i < n && toks[i].ty == u16::from(b',') {
+                    i += 1;
+                    continue;
+                }
+                break;
+            }
+            if i >= n || toks[i].ty != u16::from(b';') {
+                let line = if i < n { toks[i].line } else { toks[n - 1].line };
+                die(format!("baris {line}: ';' setelah pernyataan use"));
+            }
+            i += 1;
+            continue;
+        }
+
         let mut modpath: Option<String> = None;
         if i < n && toks[i].ty == TK_STR {
             let text = String::from_utf8_lossy(toks[i].text_bytes()).into_owned();
@@ -180,7 +313,7 @@ fn splice_file(out: &mut Vec<Tok>, path: &str, visited: &mut HashSet<PathBuf>) {
             }
             if dotted {
                 die(format!(
-                    "baris {}: import library eksternal belum didukung — gunakan import \"file.kop\"",
+                    "baris {}: import library eksternal belum didukung — gunakan use \"file.kop\"",
                     toks[i].line
                 ));
             }
@@ -203,20 +336,7 @@ fn splice_file(out: &mut Vec<Tok>, path: &str, visited: &mut HashSet<PathBuf>) {
         i += 1;
 
         if let Some(modpath) = modpath {
-            match std::fs::canonicalize(&modpath) {
-                Ok(real) => {
-                    if visited.len() >= MAX_FILES {
-                        die("terlalu banyak file yang diimpor (maks 256)");
-                    }
-                    if visited.insert(real) {
-                        splice_file(out, &modpath, visited);
-                    }
-                }
-                Err(_) => {
-                    // Let the lexer report the missing file, like C.
-                    splice_file(out, &modpath, visited);
-                }
-            }
+            splice_path(out, Path::new(&modpath), visited);
         }
     }
 }

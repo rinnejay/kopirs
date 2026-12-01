@@ -122,6 +122,8 @@ mod op {
     pub const TRYENTER: u8 = 107;
     pub const TRYLEAVE: u8 = 108;
     pub const THROW: u8 = 109;
+    /// `Console.printtable`: cetak array sebagai tabel `index: nilai`.
+    pub const PRINTTBL: u8 = 111;
 }
 
 /// Largest bytecode buffer accepted, matching `MAXBUF`.
@@ -571,6 +573,13 @@ impl<'a> GenVm<'a> {
                         self.emit8(i32::from(pt));
                         self.emit8(ln);
                     }
+                }
+            }
+            st::PRINTTBL => {
+                if let Some(a) = stmt.a.as_deref() {
+                    self.gen_expr(a);
+                    // arrref di tumpukan; opcode PRINTTBL mencetak tabel `index: nilai`.
+                    self.emit8(i32::from(op::PRINTTBL));
                 }
             }
             st::EXPR => {

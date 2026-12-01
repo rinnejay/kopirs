@@ -1,0 +1,203 @@
+// render/2d/TextRenderer.kop — bitmap font + word wrap (Fase 6).
+//
+// Font bitmap monospace: setiap glyph = satu quad dari atlas font.
+// Di VM quad dicatat SpriteBatch (cukup untuk menguji metrik + wrap);
+// backend nyata memakai atlas yang sama di GPU.
+//
+// Alignment: 0=kiri, 1=tengah, 2=kanan.
+
+import SpriteBatch;
+import Vec2;
+import Rect;
+import Str;
+import FontAtlas;
+
+class TextRenderer {
+    float charWidth;
+    float charHeight;
+    float advance;
+    float lineHeight;
+    int spaceWidth;
+    int glyphCount;
+
+    FontAtlas atlas;
+
+    TextRenderer() {
+        this.charWidth = 8.0f;
+        this.charHeight = 12.0f;
+        this.advance = 8.0f;
+        this.lineHeight = 14.0f;
+        this.spaceWidth = 8;
+        this.glyphCount = 0;
+    }
+
+    void setAtlas(FontAtlas a) { this.atlas = a; }
+
+    static TextRenderer withMetrics(float cw, float ch, float adv, float lh) {
+        TextRenderer t = new TextRenderer();
+        t.charWidth = cw;
+        t.charHeight = ch;
+        t.advance = adv;
+        t.lineHeight = lh;
+        t.spaceWidth = (int)adv;
+        return t;
+    }
+
+    Vec2 measure(String text, float scale) {
+        int n = text.length;
+        int lines = 1;
+        int longest = 0;
+        int cur = 0;
+        int i = 0;
+        while (i < n) {
+            int c = text.charAt(i);
+            if (c == 10) {
+                if (cur > longest) longest = cur;
+                lines = lines + 1;
+                cur = 0;
+            } else {
+                cur = cur + 1;
+            }
+            i = i + 1;
+        }
+        if (cur > longest) longest = cur;
+        return Vec2.from((float)longest * this.advance * scale,
+                         (float)lines * this.lineHeight * scale);
+    }
+
+    // gambar teks satu baris; return jumlah quad glyph
+    int draw(SpriteBatch b, String text, float x, float y, int color, float scale) {
+        float cx = x;
+        float cy = y;
+        int n = 0;
+        int i = 0;
+        while (i < text.length) {
+            int c = text.charAt(i);
+            if (c == 10) {
+                cx = x;
+                cy = cy + this.lineHeight * scale;
+            } else if (c != 32) {
+                b.drawQuad(cx, cy, this.charWidth * scale, this.charHeight * scale, color);
+                cx = cx + this.advance * scale;
+                n = n + 1;
+            } else {
+                cx = cx + this.advance * scale;
+            }
+            i = i + 1;
+        }
+        return n;
+    }
+
+    int drawAligned(SpriteBatch b, String text, float x, float y, int color,
+                    float scale, int align) {
+        Vec2 m = this.measure(text, scale);
+        float dx = 0.0f;
+        if (align == 1) dx = 0.0f - m.x * 0.5f;
+        if (align == 2) dx = 0.0f - m.x;
+        return this.draw(b, text, x + dx, y, color, scale);
+    }
+
+    // lebar maksimum → bungkus per kata; return tinggi total
+    float drawWrapped(SpriteBatch b, String text, float x, float y, float maxWidth,
+                      int color, float scale) {
+        float adv = this.advance * scale;
+        int perLine = (int)(maxWidth / adv);
+        if (perLine < 1) perLine = 1;
+        int len = text.length;
+        int i = 0;
+        int col = 0;
+        float cy = y;
+        while (i < len) {
+            int c = text.charAt(i);
+            if (c == 10) {
+                cy = cy + this.lineHeight * scale;
+                col = 0;
+                i = i + 1;
+                continue;
+            }
+            int j = i;
+            while (j < len) {
+                int cj = text.charAt(j);
+                if (cj == 32 || cj == 10) break;
+                j = j + 1;
+            }
+            int wl = j - i;
+            if (col > 0 && col + wl > perLine) {
+                cy = cy + this.lineHeight * scale;
+                col = 0;
+            }
+            int k = i;
+            while (k < j) {
+                b.drawQuad(x + (float)col * adv, cy,
+                           this.charWidth * scale, this.charHeight * scale, color);
+                col = col + 1;
+                if (col >= perLine) {
+                    col = 0;
+                    cy = cy + this.lineHeight * scale;
+                }
+                k = k + 1;
+            }
+            if (j < len && text.charAt(j) == 32) {
+                col = col + 1;
+                if (col >= perLine) { col = 0; cy = cy + this.lineHeight * scale; }
+                j = j + 1;
+            }
+            i = j;
+        }
+        return cy - y + this.lineHeight * scale;
+    }
+
+    Vec2 measureWrapped(String text, float maxWidth, float scale) {
+        float adv = this.advance * scale;
+        int perLine = (int)(maxWidth / adv);
+        if (perLine < 1) perLine = 1;
+        int len = text.length;
+        int i = 0;
+        int col = 0;
+        int lines = 1;
+        int longest = 0;
+        while (i < len) {
+            int c = text.charAt(i);
+            if (c == 10) { lines = lines + 1; col = 0; i = i + 1; continue; }
+            int j = i;
+            while (j < len) {
+                int cj = text.charAt(j);
+                if (cj == 32 || cj == 10) break;
+                j = j + 1;
+            }
+            int wl = j - i;
+            if (col > 0 && col + wl > perLine) { lines = lines + 1; col = 0; }
+            int k = i;
+            while (k < j) {
+                col = col + 1;
+                if (col > longest) longest = col;
+                if (col >= perLine) { lines = lines + 1; col = 0; }
+                k = k + 1;
+            }
+            if (j < len && text.charAt(j) == 32) {
+                col = col + 1;
+                if (col >= perLine) { lines = lines + 1; col = 0; }
+                j = j + 1;
+            }
+            i = j;
+        }
+        return Vec2.from((float)longest * adv, (float)lines * this.lineHeight * scale);
+    }
+
+    // posisi baseline baris ke-`line`
+    float lineY(float y, int line, float scale) {
+        return y + (float)line * this.lineHeight * scale;
+    }
+
+    // glyph count untuk statistik
+    int glyphsIn(String text) {
+        int n = 0;
+        int i = 0;
+        while (i < text.length) {
+            int c = text.charAt(i);
+            if (c != 32 && c != 10) n = n + 1;
+            i = i + 1;
+        }
+        return n;
+    }
+}

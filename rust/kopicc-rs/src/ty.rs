@@ -44,6 +44,8 @@ pub const T_DBLARR: u8 = 19;
 pub const T_FLTARR: u8 = 20;
 /// Generic type parameter inside a template class.
 pub const T_TVAR: u8 = 21;
+/// Inferred local (`let x = ...`); resolved before code generation.
+pub const T_INFER: u8 = 0xFF;
 
 /// `T_FLOAT` or `T_DOUBLE`.
 #[must_use]

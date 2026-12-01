@@ -709,6 +709,46 @@ impl<'a> GenX64<'a> {
                 }
                 self.emit("\tcall printf@PLT");
             }
+            st::PRINTTBL => {
+                let a = s.a.as_deref().unwrap();
+                self.gen_expr(m, a); // rax = pointer ke objek array ([0]=panjang, [8..]=elemen)
+                self.emit("\tsubq $32, %rsp");
+                self.emit("\tmovq %rax, 16(%rsp)"); // simpan pointer array
+                self.emit("\tmovq (%rax), %rax");   // rax = panjang
+                self.emit("\tmovq %rax, 24(%rsp)"); // simpan panjang
+                self.emit("\tmovq $0, 8(%rsp)");    // i = 0
+                let ltop = self.nlab;
+                self.nlab += 1;
+                let lend = self.nlab;
+                self.nlab += 1;
+                self.emit(&format!(".L{}:", ltop));
+                self.emit("\tmovq 8(%rsp), %rax");       // i
+                self.emit("\tcmpq 24(%rsp), %rax");      // i vs panjang
+                self.emit(&format!("\tjge .L{}", lend));
+                // cetak i
+                self.emit("\tmovq 8(%rsp), %rax");
+                self.emit("\tmovl %eax, %esi");
+                self.emit("\tleaq .Lfmt_i(%rip), %rdi");
+                self.emit("\txorl %eax, %eax");
+                self.emit("\tcall printf@PLT");
+                // cetak ": "
+                self.emit("\tleaq .Lfmt_c(%rip), %rdi");
+                self.emit("\txorl %eax, %eax");
+                self.emit("\tcall printf@PLT");
+                // cetak elemen nilai
+                self.emit("\tmovq 16(%rsp), %r10");      // pointer array (printf menimpa register)
+                self.emit("\tmovq 8(%rsp), %rax");       // i
+                self.emit("\tshlq $3, %rax");            // i*8
+                self.emit("\taddq $8, %rax");            // lewat header panjang
+                self.emit("\tmovq 8(%r10,%rax), %rsi");  // elemen ke-i
+                self.emit("\tleaq .Lfmt_in(%rip), %rdi");// "%d\n"
+                self.emit("\txorl %eax, %eax");
+                self.emit("\tcall printf@PLT");
+                self.emit("\taddq $1, 8(%rsp)");         // i++
+                self.emit(&format!("\tjmp .L{}", ltop));
+                self.emit(&format!(".L{}:", lend));
+                self.emit("\taddq $16, %rsp");
+            }
             st::EXPR => {
                 if s.a.is_some() {
                     self.gen_expr(m, s.a.as_ref().unwrap());
@@ -1592,6 +1632,7 @@ impl<'a> GenX64<'a> {
         ));
         self.emit(&format!(".Lfmt_i: .asciz \"{}\"", "%d"));
         self.emit(&format!(".Lfmt_in: .asciz \"{}\"", "%d\\n"));
+        self.emit(&format!(".Lfmt_c: .asciz \"{}\"", ": "));
         self.emit(&format!(".Lfmt_s: .asciz \"{}\"", "%s"));
         self.emit(&format!(".Lfmt_sn: .asciz \"{}\"", "%s\\n"));
         self.emit(&format!(".Lfmt_ld: .asciz \"{}\"", "%ld"));

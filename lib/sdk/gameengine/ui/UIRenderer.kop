@@ -1,0 +1,257 @@
+// ui/UIRenderer.kop — display list UI (Fase 8).
+//
+// Kopi tidak punya array-of-class, jadi perintah gambar disimpan di
+// array paralel. `flush` menerjemahkannya ke RenderBackend.
+
+import Widget;
+import RenderBackend;
+
+class UIRenderer {
+    static int CMD_RECT() { return 0; }
+    static int CMD_TEXT() { return 1; }
+
+    int cap;
+    int count;
+    int[] ckind;
+    float[] cx;
+    float[] cy;
+    float[] cw;
+    float[] ch;
+    int[] ccolor;
+    String[] ctext;
+    float[] cfont;
+
+    UIRenderer() {
+        this.cap = 256;
+        this.count = 0;
+        this.ckind = new int[this.cap + 1];
+        this.cx = new float[this.cap + 1];
+        this.cy = new float[this.cap + 1];
+        this.cw = new float[this.cap + 1];
+        this.ch = new float[this.cap + 1];
+        this.ccolor = new int[this.cap + 1];
+        this.ctext = new String[this.cap + 1];
+        this.cfont = new float[this.cap + 1];
+        int i = 0;
+        while (i <= this.cap) {
+            this.ctext[i] = "";
+            i = i + 1;
+        }
+    }
+
+    void reset() { this.count = 0; }
+
+    int styledAt(int i) { return 0; }
+
+    float radiusAt(int i) { return 0.0f; }
+
+    float borderWidthAt(int i) { return 0.0f; }
+
+    int shadowColorAt(int i) { return 0; }
+
+    float shadowSizeAt(int i) { return 0.0f; }
+
+    float shadowDxAt(int i) { return 0.0f; }
+
+    float shadowDyAt(int i) { return 0.0f; }
+
+    int gradientColorAt(int i) { return 0; }
+
+    int gradientDirAt(int i) { return 0; }
+
+    void grow() {
+        int nc = this.cap * 2;
+        int[] nk = new int[nc + 1];
+        float[] nx = new float[nc + 1];
+        float[] ny = new float[nc + 1];
+        float[] nw = new float[nc + 1];
+        float[] nh = new float[nc + 1];
+        int[] ncol = new int[nc + 1];
+        String[] ntx = new String[nc + 1];
+        float[] nf = new float[nc + 1];
+        int i = 0;
+        while (i <= this.cap) {
+            nk[i] = this.ckind[i];
+            nx[i] = this.cx[i];
+            ny[i] = this.cy[i];
+            nw[i] = this.cw[i];
+            nh[i] = this.ch[i];
+            ncol[i] = this.ccolor[i];
+            ntx[i] = this.ctext[i];
+            nf[i] = this.cfont[i];
+            i = i + 1;
+        }
+        i = this.cap + 1;
+        while (i <= nc) {
+            ntx[i] = "";
+            i = i + 1;
+        }
+        this.cap = nc;
+        this.ckind = nk;
+        this.cx = nx;
+        this.cy = ny;
+        this.cw = nw;
+        this.ch = nh;
+        this.ccolor = ncol;
+        this.ctext = ntx;
+        this.cfont = nf;
+    }
+
+    void addRect(float x, float y, float w, float h, int color) {
+        if (this.count >= this.cap) this.grow();
+        int i = this.count;
+        this.ckind[i] = 0;
+        this.cx[i] = x;
+        this.cy[i] = y;
+        this.cw[i] = w;
+        this.ch[i] = h;
+        this.ccolor[i] = color;
+        this.ctext[i] = "";
+        this.cfont[i] = 0.0f;
+        this.count = i + 1;
+    }
+
+    void addText(float x, float y, String text, int color, float font) {
+        if (this.count >= this.cap) this.grow();
+        int i = this.count;
+        this.ckind[i] = 1;
+        this.cx[i] = x;
+        this.cy[i] = y;
+        this.cw[i] = 0.0f;
+        this.ch[i] = 0.0f;
+        this.ccolor[i] = color;
+        this.ctext[i] = text;
+        this.cfont[i] = font;
+        this.count = i + 1;
+    }
+
+    void addBorder(float x, float y, float w, float h, int color, float t) {
+        if (t <= 0.0f) t = 1.0f;
+        this.addRect(x, y, w, t, color);
+        this.addRect(x, y + h - t, w, t, color);
+        this.addRect(x, y, t, h, color);
+        this.addRect(x + w - t, y, t, h, color);
+    }
+
+    int commandCount() { return this.count; }
+    int kindAt(int i) { return this.ckind[i]; }
+
+    int borderColorAt(int i) { return 0; }
+
+    int alignAt(int i) { return 0; }
+
+    float boxWidthAt(int i) { return 0.0f; }
+    float xAt(int i) { return this.cx[i]; }
+    float yAt(int i) { return this.cy[i]; }
+    float wAt(int i) { return this.cw[i]; }
+    float hAt(int i) { return this.ch[i]; }
+    int colorAt(int i) { return this.ccolor[i]; }
+    String textAt(int i) { return this.ctext[i]; }
+    float fontAt(int i) { return this.cfont[i]; }
+
+    int rectCount() {
+        int n = 0;
+        int i = 0;
+        while (i < this.count) {
+            if (this.ckind[i] == 0) n = n + 1;
+            i = i + 1;
+        }
+        return n;
+    }
+
+    int textCount() {
+        int n = 0;
+        int i = 0;
+        while (i < this.count) {
+            if (this.ckind[i] == 1) n = n + 1;
+            i = i + 1;
+        }
+        return n;
+    }
+
+    // gambar satu node + keturunannya; ox/oy = offset gulir
+    void drawNode(Widget w, float ox, float oy) {
+        if (w.visible == false) return;
+        float ax = w.absX() + ox;
+        float ay = w.absY() + oy;
+        float aw = w.lw;
+        float ah = w.lh;
+        int k = w.kind;
+
+        if (w.bgColor != 0) this.addRect(ax, ay, aw, ah, w.bgColor);
+        if (w.borderColor != 0) this.addBorder(ax, ay, aw, ah, w.borderColor, 1.0f);
+
+        if (k == Widget.TEXT() || k == Widget.BUTTON() ||
+            k == Widget.INPUT() || k == Widget.LIST()) {
+            if (w.text.length > 0) {
+                this.addText(ax + w.paddingL, ay + w.paddingT,
+                             w.text, w.textColor, w.fontSize);
+            }
+        } else if (k == Widget.IMAGE()) {
+            int c = w.bgColor == 0 ? w.borderColor : w.bgColor;
+            this.addRect(ax, ay, aw, ah, c);
+        } else if (k == Widget.SLIDER()) {
+            float span = w.maxValue - w.minValue;
+            float t = 0.0f;
+            if (span > 0.0f) t = (w.value - w.minValue) / span;
+            float ty = ay + ah * 0.5f - 3.0f;
+            this.addRect(ax, ty, aw, 6.0f, w.bgColor);
+            this.addRect(ax, ty, aw * t, 6.0f, w.textColor);
+            float th = ah;
+            if (th < 8.0f) th = 8.0f;
+            if (th > 20.0f) th = 20.0f;
+            this.addRect(ax + t * (aw - th), ay, th, ah, w.textColor);
+        } else if (k == Widget.TOGGLE()) {
+            int c = w.checked != 0 ? w.textColor : w.bgColor;
+            this.addRect(ax + aw - 20.0f, ay + 4.0f, 16.0f, ah - 8.0f, c);
+            if (w.text.length > 0) {
+                this.addText(ax + w.paddingL, ay + w.paddingT,
+                             w.text, w.textColor, w.fontSize);
+            }
+        } else if (k == Widget.TOOLTIP()) {
+            if (w.text.length > 0) {
+                this.addText(ax + w.paddingL, ay + w.paddingT,
+                             w.text, w.textColor, w.fontSize);
+            }
+        }
+
+        float cox = ox;
+        float coy = oy;
+        if (k == Widget.SCROLL() || k == Widget.LIST()) {
+            cox = ox - w.scrollX;
+            coy = oy - w.scrollY;
+        }
+        Widget c = w.firstChild;
+        while (c != w) {
+            this.drawNode(c, cox, coy);
+            c = c.nextSibling;
+        }
+    }
+
+    void draw(Widget root) {
+        this.reset();
+        this.drawNode(root, 0.0f, 0.0f);
+    }
+
+    int flush(RenderBackend b) {
+        RenderBackend rb = b;
+        int n = 0;
+        int i = 0;
+        while (i < this.count) {
+            int x = (int)this.cx[i];
+            int y = (int)this.cy[i];
+            if (this.ckind[i] == 0) {
+                int w = (int)this.cw[i];
+                int h = (int)this.ch[i];
+                if (w < 0) w = 0;
+                if (h < 0) h = 0;
+                rb.drawRect(x, y, w, h, this.ccolor[i]);
+            } else {
+                rb.drawText(x, y, this.ctext[i], this.ccolor[i]);
+            }
+            n = n + 1;
+            i = i + 1;
+        }
+        return n;
+    }
+}

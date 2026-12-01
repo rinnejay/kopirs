@@ -516,6 +516,36 @@ impl Parser {
         }
     }
 
+    /// Parses the return annotation of `fn`: `: Type` or `-> Type`.
+    fn parse_fn_ret(&mut self) -> (u8, Option<String>) {
+        if self.at(KW_OBJECT) {
+            self.advance();
+            return (T_ARI, Some("Object".into()));
+        }
+        if self.at(KW_STRING) {
+            return (self.type_opt(), None);
+        }
+        if self.at(T_ID) {
+            let name = self.peek_text();
+            if self.tokat(1, u16::from(b'<'))
+                && self
+                    .prog
+                    .find_class(&name)
+                    .is_some_and(|g| g.borrow().tparam.is_some())
+            {
+                self.advance();
+                let l = self.peek_line();
+                let cls = self.parse_generic_ref(&name, l);
+                return (T_ARI, Some(cls));
+            }
+            if self.prog.find_class(&name).is_some() {
+                self.advance();
+                return (T_ARI, Some(name));
+            }
+        }
+        (self.type_opt(), None)
+    }
+
     /// Parses `(` params `)` after a method/constructor name was consumed.
     /// `this_cls` adds the implicit receiver parameter.
     fn parse_params(&mut self, this_cls: Option<String>) -> Vec<Param> {
@@ -529,6 +559,39 @@ impl Parser {
         }
         if !self.at(u16::from(b')')) {
             loop {
+                // Rust/Kotlin parameter style: `name: Type`.
+                if self.at(T_ID) && self.tokat(1, u16::from(b':')) {
+                    let pn = self.peek_text();
+                    self.advance();
+                    self.advance();
+                    let (pt, pcls) = if self.at(T_ID) {
+                        let cname = self.peek_text();
+                        if self.prog.find_class(&cname).is_some()
+                            && !self.tokat(1, u16::from(b'<'))
+                        {
+                            self.advance();
+                            (T_ARI, Some(cname))
+                        } else {
+                            (self.type_opt(), None)
+                        }
+                    } else {
+                        (self.type_opt(), None)
+                    };
+                    if pt == T_VOID {
+                        let l = self.peek_line();
+                        die(format!("baris {l}: tipe parameter void"));
+                    }
+                    params.push(Param {
+                        name: pn,
+                        ty: pt,
+                        cls: pcls,
+                    });
+                    if self.at(u16::from(b',')) {
+                        self.advance();
+                        continue;
+                    }
+                    break;
+                }
                 let cur = if self.at(T_ID) {
                     Some(self.peek_text())
                 } else {
@@ -577,18 +640,26 @@ impl Parser {
         params
     }
 
-    pub(crate) fn parse_class(&mut self, is_struct: bool) {
-        let kw = if is_struct { "struct" } else { "class" };
-        if is_struct {
+    pub(crate) fn parse_class(&mut self, is_struct: bool, is_namespace: bool) {
+        let kw = if is_namespace {
+            "namespace"
+        } else if is_struct {
+            "struct"
+        } else {
+            "class"
+        };
+        if is_namespace || is_struct {
             self.advance();
         } else {
             self.skip_mods();
         }
         let mut is_impl = false;
-        if !is_struct && self.at(KW_IMPL) {
+        if is_namespace || is_struct {
+            // `namespace`/`struct` already consumed their keyword.
+        } else if self.at(KW_IMPL) {
             self.advance();
             is_impl = true;
-        } else if !is_struct {
+        } else {
             self.expect(KW_CLASS, "'class'");
         }
         let idline = self.peek_line();
@@ -628,7 +699,7 @@ impl Parser {
             nc
         };
 
-        if !is_struct && self.at(u16::from(b'<')) {
+        if !is_struct && !is_namespace && self.at(u16::from(b'<')) {
             self.advance();
             let tp = self.peek_text();
             self.expect(T_ID, "nama parameter tipe generik");
@@ -639,6 +710,12 @@ impl Parser {
         self.prog.curcls = Some(cname.clone());
 
         let mut trait_list: Vec<TraitRef> = Vec::new();
+        if is_namespace && self.at(u16::from(b':')) {
+            let l = self.peek_line();
+            die(format!(
+                "baris {l}: namespace tidak memakai trait — pakai class"
+            ));
+        }
         if self.at(u16::from(b':')) {
             if is_struct {
                 let l = self.peek_line();
@@ -699,6 +776,11 @@ impl Parser {
                         "baris {l}: struct tidak mendukung field/metode static"
                     ));
                 }
+            } else if is_namespace {
+                // Members of a namespace are always static, like a Kotlin
+                // `object`; `pub`/`private` still parse and are ignored here.
+                self.skip_mods();
+                was_static = true;
             } else {
                 was_static = self.mods_static();
             }
@@ -707,6 +789,11 @@ impl Parser {
 
             // constructor
             if self.at(T_ID) && rt_text == cname && self.tokat(1, u16::from(b'(')) {
+                if is_namespace {
+                    die(format!(
+                        "baris {rt_line}: namespace tidak punya constructor — tulis `pub fn {cname}(...)` sebagai fungsi biasa"
+                    ));
+                }
                 if is_struct {
                     die(format!(
                         "baris {rt_line}: struct tidak punya constructor — pakai `new {cname}()` lalu set field-nya"
@@ -832,6 +919,84 @@ impl Parser {
                 die(format!(
                     "baris {rt_line}: static field bertipe class belum didukung — pakai static method yang mengembalikan objek"
                 ));
+            }
+
+            // ── modern method syntax: `pub fn name(a: int) : int { }` ──
+            if self.at(KW_FN) {
+                self.advance();
+                let mn_line = self.peek_line();
+                let mn = self.peek_text();
+                self.expect(T_ID, "nama fungsi setelah fn");
+                if is_struct {
+                    die(format!(
+                        "baris {mn_line}: struct tidak punya metode — pakai class"
+                    ));
+                }
+                if mn == "new" {
+                    if is_impl || is_namespace {
+                        die(format!(
+                            "baris {mn_line}: constructor hanya boleh di dalam class"
+                        ));
+                    }
+                    if was_static {
+                        die(format!(
+                            "baris {mn_line}: constructor tidak boleh static"
+                        ));
+                    }
+                    if self.prog.find_method(&cname, "__ctor").is_some() {
+                        die(format!(
+                            "baris {mn_line}: class {cname} sudah punya constructor (overload belum didukung)"
+                        ));
+                    }
+                    self.expect(u16::from(b'('), "'(' setelah new");
+                    let params = self.parse_params(Some(cname.clone()));
+                    self.expect(u16::from(b')'), "')' setelah parameter constructor");
+                    let body = self.stmt_or_block();
+                    let m = Method {
+                        cls: cname.clone(),
+                        name: "__ctor".into(),
+                        ret: T_VOID,
+                        params,
+                        body,
+                        is_inst: true,
+                        ..Method::default()
+                    };
+                    self.prog.methods.insert(0, Rc::new(RefCell::new(m)));
+                    continue;
+                }
+                // Kotlin-style entry point: `fn main()` in a class is static.
+                let is_static = was_static || is_namespace || mn == "main";
+                self.expect(u16::from(b'('), "'(' setelah nama fungsi");
+                let mut params = self.parse_params(if is_static {
+                    None
+                } else {
+                    Some(cname.clone())
+                });
+                if params.first().is_some_and(|p| p.name == "this") {
+                    params[0].ty = T_ARI;
+                }
+                self.expect(u16::from(b')'), "')' setelah parameter");
+                let (ret, retcls) = if self.at(u16::from(b':'))
+                    || self.at(T_ARROW)
+                {
+                    self.advance();
+                    self.parse_fn_ret()
+                } else {
+                    (T_VOID, None)
+                };
+                let body = self.stmt_or_block();
+                let m = Method {
+                    cls: cname.clone(),
+                    name: mn,
+                    ret,
+                    retcls,
+                    params,
+                    body,
+                    is_inst: !is_static,
+                    ..Method::default()
+                };
+                self.prog.methods.insert(0, Rc::new(RefCell::new(m)));
+                continue;
             }
 
             let ret;

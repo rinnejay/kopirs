@@ -1,0 +1,35 @@
+// GameEngine.kop — pintu masuk SDK GameEngine.
+//
+// `use GameEngine;` memuat seluruh namespace game di bawah
+// lib/sdk/gameengine/. Setiap baris `use` di bawah adalah satu direktori
+// subsistem; semua .kop di dalamnya ikut dikompilasi sekali (dedup by path).
+//
+// Contoh:
+//   use GameEngine;
+//
+//   fn main() {
+//       let e = Engine();
+//       ...
+//   }
+
+use animation;
+use audio;
+use core;
+use ecs;
+use fx;
+use input;
+use math;
+use net;
+use obj;
+use particles;
+use physics;
+use render;
+use scene;
+use ui;
+use util;
+use utils;
+
+namespace GameEngine {
+    // Namespace penanda. Semua class dari subsistem di atas tetap dapat
+    // dipakai langsung (Engine, World, Mat3, Button, ...).
+}

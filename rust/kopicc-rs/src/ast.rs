@@ -90,6 +90,8 @@ pub mod st {
     pub const THROW: u8 = 36;
     /// `try { } catch (T e) { }`.
     pub const TRY: u8 = 37;
+    /// `Console.printtable(arr)` — cetak isi array sebagai tabel `index: nilai`.
+    pub const PRINTTBL: u8 = 38;
 }
 
 /// One AST node; a generic four-child node like the C `Node`.
