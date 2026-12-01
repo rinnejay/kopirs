@@ -89,7 +89,8 @@ fn find_rec(dir: &Path, name: &str, low: &str, depth: u32) -> Option<PathBuf> {
     names.sort();
 
     for n in &names {
-        if !n.ends_with(".kop") || n.len() < 5 {
+        let ext = n.rsplit('.').next().unwrap_or("");
+        if !(ext == "kop" || ext == "kit") || n.len() < 5 {
             continue;
         }
         let base = &n[..n.len() - 4];
@@ -166,7 +167,13 @@ fn find_use_module(name: &str, line: u32) -> UseTarget {
         PathBuf::from(&lib),
     ];
     for root in &roots {
-        for cand in [root.join(format!("{name}.kop")), root.join(format!("{low}.kop"))] {
+        // `.kit` = file header/abstract (trait & enum), dicoba sebelum `.kop`.
+        for cand in [
+            root.join(format!("{name}.kit")),
+            root.join(format!("{low}.kit")),
+            root.join(format!("{name}.kop")),
+            root.join(format!("{low}.kop")),
+        ] {
             if existing_file(&cand) {
                 return UseTarget::File(cand);
             }
@@ -198,7 +205,7 @@ fn kop_files(dir: &Path) -> Vec<PathBuf> {
     for path in entries {
         if path.is_dir() {
             files.extend(kop_files(&path));
-        } else if path.extension().is_some_and(|e| e == "kop") {
+        } else if path.extension().is_some_and(|e| e == "kop" || e == "kit") {
             files.push(path);
         }
     }

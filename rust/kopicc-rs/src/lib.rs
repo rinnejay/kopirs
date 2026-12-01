@@ -23,6 +23,7 @@ pub use driver::Options;
 pub use gen_vm::GenVm;
 pub use lexer::{lex_file, lex_text, LexError};
 pub use parser::parse_all;
+pub use parser::parse_all_header;
 pub use token::{Tok, T_EOF, T_ID, T_NUM, TK_STR, TK_TSTR};
 pub use units::units_load_many;
 

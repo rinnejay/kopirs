@@ -45,6 +45,9 @@ pub struct Parser {
     lam_counter: i32,
     loop_depth: i32,
     swtmp_n: i32,
+    /// `true` saat mem-parsing file `.kit` (header/abstract): hanya `trait` dan
+    /// `enum` yang diizinkan, tidak ada class/struct/impl konkret.
+    header_mode: bool,
 }
 
 /// Converts a token payload to a `String`.
@@ -72,7 +75,13 @@ impl Parser {
             lam_counter: 0,
             loop_depth: 0,
             swtmp_n: 0,
+            header_mode: false,
         }
+    }
+
+    /// Mengaktifkan mode header (`.kit`): hanya deklarasi `trait`/`enum` abstrak.
+    pub(crate) fn set_header_mode(&mut self) {
+        self.header_mode = true;
     }
 
     // ── token helpers ────────────────────────────────────────────────
@@ -1346,7 +1355,20 @@ impl Parser {
     /// Parses the whole token stream and resolves symbols.
     pub fn parse_all(&mut self) {
         while !self.at(T_EOF) {
-            if self.at(KW_ENUM) {
+            if self.header_mode {
+                // `.kit` = header/abstract: hanya trait dan enum yang diizinkan.
+                if self.at(KW_ENUM) {
+                    self.parse_enum();
+                } else if self.at(KW_TRAIT) {
+                    self.parse_trait();
+                } else {
+                    let l = self.peek_line();
+                    let t = tok_text(&self.ts[self.ti]);
+                    die(format!(
+                        "baris {l}: file `.kit` hanya boleh berisi 'trait' atau 'enum', bukan '{t}'"
+                    ));
+                }
+            } else if self.at(KW_ENUM) {
                 self.parse_enum();
             } else if self.at(KW_TRAIT) {
                 self.parse_trait();
@@ -1387,6 +1409,16 @@ pub(crate) fn list_from(items: Vec<Box<Node>>) -> Option<Box<Node>> {
 #[must_use]
 pub fn parse_all(ts: Vec<Tok>) -> Parser {
     let mut p = Parser::new(ts);
+    p.parse_all();
+    p
+}
+
+/// Builds a parser in *header mode* (`.kit`): hanya `trait`/`enum` yang diizinkan,
+/// lalu menjalankannya.
+#[must_use]
+pub fn parse_all_header(ts: Vec<Tok>) -> Parser {
+    let mut p = Parser::new(ts);
+    p.set_header_mode();
     p.parse_all();
     p
 }

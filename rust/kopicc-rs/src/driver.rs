@@ -125,15 +125,18 @@ pub fn parse_args(args: &[String]) -> Result<Action, String> {
 /// Compiles `opts`. Returns `false` when the target has no Rust back end yet.
 pub fn compile(opts: &Options) -> bool {
     let toks = units_load_many(&opts.sources);
-    let mut parser = crate::parse_all(toks);
+    let is_kit = opts
+        .sources
+        .first()
+        .is_some_and(|p| p.to_ascii_lowercase().ends_with(".kit"));
+    let mut parser = if is_kit {
+        crate::parse_all_header(toks)
+    } else {
+        crate::parse_all(toks)
+    };
     match opts.target.as_str() {
         "vm" => {
-            let gui = opts.gui
-                || opts
-                    .sources
-                    .first()
-                    .is_some_and(|p| p.to_ascii_lowercase().ends_with(".kit"));
-            let ext = if gui { ".kapp" } else { ".kbc" };
+            let ext = ".kbc";
             let outpath = opts
                 .output
                 .clone()
