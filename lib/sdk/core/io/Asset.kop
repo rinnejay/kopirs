@@ -20,7 +20,7 @@ class Asset {
     fn size(String path) : int { return (int)Net.assetSize(path); }
 
     // ── convenience: baca seluruh aset sebagai byte array ──
-    static uint8[] readAllB(String path) { return File.readAssetB(path); }
+    fn readAllB(String path) : uint8[] { return File.readAssetB(path); }
 
     // baca seluruh aset sebagai String (UTF-8)
     fn readText(String path) : String {
@@ -32,7 +32,7 @@ class Asset {
     }
 
     // baca seluruh aset ke int[] (untuk parser yang butuh int[])
-    static int[] readAllInt(String path) {
+    fn readAllInt(String path) : int[] {
         uint8[] b = readAllB(path);
         int n = b.length;
         int[] out = new int[n];

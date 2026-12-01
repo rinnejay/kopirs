@@ -54,7 +54,7 @@ class Arrays {
     }
 
     /* salin balik n elemen pertama ke array baru */
-    static int[] take(int[] xs, int n) {
+    fn take(int[] xs, int n) : int[] {
         if (n < 0) n = 0;
         if (n > xs.length) n = xs.length;
         int[] out = new int[n];
@@ -63,7 +63,7 @@ class Arrays {
     }
 
     /* buang n elemen pertama */
-    static int[] drop(int[] xs, int n) {
+    fn drop(int[] xs, int n) : int[] {
         if (n < 0) n = 0;
         if (n > xs.length) n = xs.length;
         int k = xs.length - n;
@@ -73,7 +73,7 @@ class Arrays {
     }
 
     /* gabungan a lalu b */
-    static int[] merge(int[] a, int[] b) {
+    fn merge(int[] a, int[] b) : int[] {
         int[] out = new int[a.length + b.length];
         int i = 0;
         for (int k = 0; k < a.length; k++) { out[i] = a[k]; i++; }
@@ -82,7 +82,7 @@ class Arrays {
     }
 
     /* urut naik (merge sort, tak mengubah elemen masukan) */
-    static int[] sort(int[] xs) {
+    fn sort(int[] xs) : int[] {
         if (xs.length <= 1) return xs;
         int m = xs.length / 2;
         int[] l = take(xs, m);
@@ -90,7 +90,7 @@ class Arrays {
         return msort(sort(l), sort(r));
     }
 
-    private static int[] msort(int[] a, int[] b) {
+    fn msort(int[] a, int[] b) : int[] {
         int[] out = new int[a.length + b.length];
         int i = 0;
         int j = 0;
@@ -120,13 +120,13 @@ class Arrays {
 
     /* ── salinan & urutan (v1.6.3) ───────────────────────────────── */
 
-    static int[] copy(int[] xs) {
+    fn copy(int[] xs) : int[] {
         int[] out = new int[xs.length];
         for (int i = 0; i < xs.length; i++) out[i] = xs[i];
         return out;
     }
 
-    static int[] reverse(int[] xs) {
+    fn reverse(int[] xs) : int[] {
         int[] out = new int[xs.length];
         for (int i = 0; i < xs.length; i++) out[i] = xs[xs.length - 1 - i];
         return out;
@@ -149,14 +149,14 @@ class Arrays {
     }
 
     /* array baru: out[i] = f(xs[i]) */
-    static int[] map(int[] xs, fn f) {
+    fn map(int[] xs, fn f) : int[] {
         int[] out = new int[xs.length];
         for (int i = 0; i < xs.length; i++) out[i] = f(xs[i]);
         return out;
     }
 
     /* array baru berisi elemen yang pred(x) != 0 */
-    static int[] filter(int[] xs, fn pred) {
+    fn filter(int[] xs, fn pred) : int[] {
         int n = 0;
         for (int i = 0; i < xs.length; i++) {
             if (pred(xs[i]) != 0) n++;

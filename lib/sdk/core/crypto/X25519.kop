@@ -15,7 +15,7 @@ use Big;
 class X25519 {
 
     /* X25519(k, u) — kedua arg byte-as-int 32 (scalar, u-coord) */
-    static int[] x25519(int[] k32, int[] u32) {
+    fn x25519(int[] k32, int[] u32) : int[] {
         int[] k = Big.scalarFromBytes(k32);
         int[] x1 = Big.fromBytes(u32);
         int[] pp = new int[68];       /* x2,z2,x3,z3 berdampingan 17 limb */
@@ -92,7 +92,7 @@ class X25519 {
     }
 
     /* kunci publik: u = 9 (little-endian: byte[0] = 9) */
-    static int[] pk(int[] sk) {
+    fn pk(int[] sk) : int[] {
         int[] u = new int[32];
         u[0] = 9;
         return x25519(sk, u);

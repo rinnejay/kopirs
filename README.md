@@ -110,6 +110,37 @@ class Person : Greet {
 }
 ```
 
+## Namespace (C++-style)
+
+Namespace digunakan untuk mengelompokkan class, trait, enum, struct, dan fungsi
+ke dalam scope terpisah, menghindari konflik nama (mirip C++):
+
+```kotlin
+namespace MyApp {
+    class Database {
+        fn connect() : void { Console.println("DB connected"); }
+    }
+    class User {
+        fn login() : void { Console.println("User logged in"); }
+    }
+}
+
+namespace MyApp2 {
+    class Database {
+        fn connect() : void { Console.println("DB2 connected"); }
+    }
+}
+
+fn main() {
+    MyApp::Database().connect();   // DB connected
+    MyApp::User().login();         // User logged in
+    MyApp2::Database().connect();  // DB2 connected
+}
+```
+
+Akses ke anggota namespace menggunakan `NamaNamespace::NamaAnggota()`.
+Nested namespace didukung pada tingkat satu (`NS::Class()`).
+
 Lambda dapat digunakan sebagai implementasi trait (memerlukan `new` yang sedang dalam tahap pengembangan):
 
 ```kotlin

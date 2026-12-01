@@ -18,7 +18,7 @@ class Aes {
     /* ── tabel & aritmetika GF(2^8) ─────────────────────────────── */
 
     /* Tabel S-box AES (FIPS-197 §5.1). */
-    private static int[] SBOX() {
+    fn SBOX() : int[] {
         int[] t = new int[256];
         t[0] = 99; t[1] = 124; t[2] = 119; t[3] = 123; t[4] = 242; t[5] = 107; t[6] = 111; t[7] = 197;
         t[8] = 48; t[9] = 1; t[10] = 103; t[11] = 43; t[12] = 254; t[13] = 215; t[14] = 171; t[15] = 118;
@@ -56,7 +56,7 @@ class Aes {
     }
 
     /* tabel invers S-box (dibangun dari S-box) */
-    private static int[] invBox() {
+    fn invBox() : int[] {
         int[] s = SBOX();
         int[] t = new int[256];
         for (int i = 0; i < 256; i++) t[s[i]] = i;
@@ -86,7 +86,7 @@ class Aes {
     /* ── ekspansi kunci ─────────────────────────────────────────── */
 
     /* kunci → kunci ekspansi (16*(Nr+1) byte, Nr = nk+6) */
-    static int[] expandKey(int[] key) {
+    fn expandKey(int[] key) : int[] {
         int nk = key.length / 4;
         int nr = nk + 6;
         int words = 4 * (nr + 1);
@@ -126,7 +126,7 @@ class Aes {
     /* ── satu blok ──────────────────────────────────────────────── */
 
     /* enkripsi satu blok 16 byte */
-    static int[] encryptBlock(int[] key, int[] block) {
+    fn encryptBlock(int[] key, int[] block) : int[] {
         int[] w = expandKey(key);
         int nr = roundsOf(key);
         int[] s = SBOX();
@@ -158,7 +158,7 @@ class Aes {
     }
 
     /* dekripsi satu blok 16 byte */
-    static int[] decryptBlock(int[] key, int[] block) {
+    fn decryptBlock(int[] key, int[] block) : int[] {
         int[] w = expandKey(key);
         int nr = roundsOf(key);
         int[] s = invBox();
@@ -192,7 +192,7 @@ class Aes {
     /* ── mode CTR (FIPS-198 / SP 800-38A) ───────────────────────── */
 
     /* iv 16 byte; pesan di-XOR dengan keystream blok (counter mulai iv+1) */
-    static int[] ctr(int[] key, int[] iv, int[] msg) {
+    fn ctr(int[] key, int[] iv, int[] msg) : int[] {
         int[] ctr = new int[16];
         for (int i = 0; i < 16; i++) ctr[i] = iv[i] & 255;
         int[] out = new int[msg.length];

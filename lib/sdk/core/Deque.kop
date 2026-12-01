@@ -2,7 +2,7 @@
 // Layout: d[0]=capacity, d[1]=head, d[2]=size; elemen mulai d[3].
 
 class Deque {
-    static int[] make(int cap) {
+    fn make(int cap) : int[] {
         if (cap < 1) cap = 1;
         int[] d = new int[3 + cap];
         d[0] = cap;

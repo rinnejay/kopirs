@@ -9,7 +9,7 @@ class Time {
     fn sleepMs(int ms) : int { return Net.sleep(ms); }
 
     /* [tahun, bulan(1..12), hari(1..31), jam, menit, detik] UTC */
-    static int[] civil(int sec) {
+    fn civil(int sec) : int[] {
         int days = sec / 86400;
         int rem = sec % 86400;
         if (rem < 0) rem = rem + 86400;
@@ -92,7 +92,7 @@ class Time {
 
     /* ── offset zona ───────────────────────────────────────────── */
 
-    static int[] civilZone(int sec, int off) { return civil(sec + off); }
+    fn civilZone(int sec, int off) : int[] { return civil(sec + off); }
 
     fn startOfDay(int sec, int off) : int {
         int local = sec + off;

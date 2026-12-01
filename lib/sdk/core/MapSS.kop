@@ -14,7 +14,7 @@ class MapSS {
 
     static int TOMB = 2147483647;
 
-    static int[] make(int cap, int poolCap) {
+    fn make(int cap, int poolCap) : int[] {
         int c = 2;
         while (c < cap) c = c * 2;
         int[] m = new int[4 + 5 * c + poolCap];
@@ -177,7 +177,7 @@ class MapSS {
     }
 
     /* daftar kunci sesuai urutan slot (melewati tombstone) */
-    static String[] keys(int[] m) {
+    fn keys(int[] m) : String[] {
         String[] out = new String[m[1]];
         int n = 0;
         for (int i = 0; i < m[0]; i++) {
@@ -188,7 +188,7 @@ class MapSS {
         return out;
     }
 
-    static String[] values(int[] m) {
+    fn values(int[] m) : String[] {
         String[] out = new String[m[1]];
         int n = 0;
         for (int i = 0; i < m[0]; i++) {
@@ -200,7 +200,7 @@ class MapSS {
     }
 
     /* salin seluruh pasangan ke peta baru dengan kapasitas lebih besar */
-    static int[] growTo(int[] m, int cap, int poolCap) {
+    fn growTo(int[] m, int cap, int poolCap) : int[] {
         int[] n = make(cap, poolCap);
         for (int i = 0; i < m[0]; i++) {
             if (!used(m, i)) continue;

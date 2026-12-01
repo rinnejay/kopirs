@@ -2,12 +2,12 @@
 use Map;
 
 class Set {
-    static int[] make(int cap) { return Map.make(cap); }
+    fn make(int cap) : int[] { return Map.make(cap); }
     fn add(int[] s, int v) : boolean { return Map.put(s, v, 1); }
     fn has(int[] s, int v) : boolean { return Map.has(s, v); }
     fn remove(int[] s, int v) : boolean { return Map.remove(s, v); }
     fn size(int[] s) : int { return Map.size(s); }
     fn clear(int[] s)  { Map.clear(s); }
-    static int[] grow(int[] s) { return Map.grow(s); }
+    fn grow(int[] s) : int[] { return Map.grow(s); }
     fn forEach(int[] s, fn f)  { Map.forEach(s, (k, v) => f(k)); }
 }

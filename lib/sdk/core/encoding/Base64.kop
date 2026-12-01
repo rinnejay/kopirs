@@ -14,7 +14,7 @@
 
 class Base64 {
 
-    private static int[] tabStd() {
+    fn tabStd() : int[] {
         int[] t = new int[64];
         int i = 0;
         int c = 65;
@@ -28,7 +28,7 @@ class Base64 {
         return t;
     }
 
-    private static int[] tabUrl() {
+    fn tabUrl() : int[] {
         int[] t = tabStd();
         t[62] = 45;                                  /* '-' */
         t[63] = 95;                                  /* '_' */
@@ -90,7 +90,7 @@ class Base64 {
         return -1;
     }
 
-    static int[] dec(String txt) {
+    fn dec(String txt) : int[] {
         int n = txt.length;
         int[] raw = new int[n];
         int nr = 0;

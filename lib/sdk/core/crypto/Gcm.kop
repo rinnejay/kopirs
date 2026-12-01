@@ -22,19 +22,19 @@ class Gcm {
 
     /* ── utilitas byte ──────────────────────────────────────────── */
 
-    static int[] concat(int[] a, int[] b) {
+    fn concat(int[] a, int[] b) : int[] {
         int[] out = new int[a.length + b.length];
         for (int i = 0; i < a.length; i++) out[i] = a[i] & 255;
         for (int i = 0; i < b.length; i++) out[a.length + i] = b[i] & 255;
         return out;
     }
 
-    static int[] zeros(int n) {
+    fn zeros(int n) : int[] {
         return new int[n];
     }
 
     /* panjang 64-bit big-endian (8 byte) — konvensi GHASH SP 800-38D */
-    static int[] be64(long bits) {
+    fn be64(long bits) : int[] {
         int[] b = new int[8];
         for (int i = 0; i < 8; i++) {
             b[i] = (int)((bits >>> (56 - i * 8)) & 255L);
@@ -43,7 +43,7 @@ class Gcm {
     }
 
     /* nol-kan sampai kelipatan 16 */
-    static int[] pad16(int[] a) {
+    fn pad16(int[] a) : int[] {
         int rem = a.length % 16;
         if (rem == 0) return a;
         return concat(a, zeros(16 - rem));
@@ -57,7 +57,7 @@ class Gcm {
     /* ── GHASH: perkalian GF(2^128) ─────────────────────────────── */
 
     /* z = x · y di GF(2^128) (polinomial x^128+x^7+x^2+x+1), byte big-endian */
-    static int[] gfMul(int[] x, int[] y) {
+    fn gfMul(int[] x, int[] y) : int[] {
         int[] z = zeros(16);
         int[] v = new int[16];
         for (int i = 0; i < 16; i++) v[i] = y[i] & 255;
@@ -77,7 +77,7 @@ class Gcm {
     }
 
     /* GHASH_H(data); blok terakhir dinol-kan */
-    static int[] ghash(int[] h, int[] data) {
+    fn ghash(int[] h, int[] data) : int[] {
         int[] y = zeros(16);
         int off = 0;
         while (off < data.length) {
@@ -93,7 +93,7 @@ class Gcm {
     /* ── mode GCTR ──────────────────────────────────────────────── */
 
     /* keystream CTR dengan counter awal icb (counter naik tiap blok) */
-    static int[] gctr(int[] key, int[] icb, int[] data) {
+    fn gctr(int[] key, int[] icb, int[] data) : int[] {
         int[] ctr = new int[16];
         for (int i = 0; i < 16; i++) ctr[i] = icb[i] & 255;
         int[] out = new int[data.length];
@@ -112,7 +112,7 @@ class Gcm {
     }
 
     /* J0 untuk GCM */
-    private static int[] j0Of(int[] h, int[] nonce) {
+    fn j0Of(int[] h, int[] nonce) : int[] {
         if (nonce.length == 12) {
             int[] j0 = new int[16];
             for (int i = 0; i < 12; i++) j0[i] = nonce[i] & 255;
@@ -130,7 +130,7 @@ class Gcm {
     /* ── API ─────────────────────────────────────────────────────── */
 
     /* enkripsi autentik: kembalikan ciphertext || tag(16) */
-    static int[] seal(int[] key, int[] nonce, int[] aad, int[] pt) {
+    fn seal(int[] key, int[] nonce, int[] aad, int[] pt) : int[] {
         int[] h = Aes.encryptBlock(key, zeros(16));
         int[] j0 = j0Of(h, nonce);
         int[] ct = gctr(key, j0, pt);
@@ -145,7 +145,7 @@ class Gcm {
 
     /* dekripsi autentik: ctTag = ciphertext || tag(16).
      * kembalikan plaintext; array kosong (panjang 0) bila tag tidak cocok. */
-    static int[] open(int[] key, int[] nonce, int[] aad, int[] ctTag) {
+    fn open(int[] key, int[] nonce, int[] aad, int[] ctTag) : int[] {
         if (ctTag.length < 16) return new int[0];
         int[] h = Aes.encryptBlock(key, zeros(16));
         int[] j0 = j0Of(h, nonce);

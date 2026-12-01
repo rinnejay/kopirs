@@ -45,7 +45,7 @@ class Xz {
         return v;
     }
 
-    static int[] append(int[] a, int[] b) {
+    fn append(int[] a, int[] b) : int[] {
         int[] r = new int[a.length + b.length];
         for (int i = 0; i < a.length; i++) r[i] = a[i];
         for (int i = 0; i < b.length; i++) r[a.length + i] = b[i];
@@ -99,7 +99,7 @@ class Xz {
         for (int i = 0; i < e.length; i++) Xz.put(out, p, e[i]);
     }
 
-    static int[] compress(int[] data) {
+    fn compress(int[] data) : int[] {
         return Xz.compressCheck(data, 1);
     }
 
@@ -110,18 +110,18 @@ class Xz {
         return p;
     }
 
-    static int[] compressPreset(int[] data, int preset) {
+    fn compressPreset(int[] data, int preset) : int[] {
         return Xz.compressChain(data, 1, new int[0], new int[0],
                                 Lzma.presetDict(preset));
     }
 
-    static int[] compressPresetCheck(int[] data, int preset, int checkType) {
+    fn compressPresetCheck(int[] data, int preset, int checkType) : int[] {
         return Xz.compressChain(data, checkType, new int[0], new int[0],
                                 Lzma.presetDict(preset));
     }
 
     /* Satu filter tambahan: delta (id 0x03, arg jarak 1..256). */
-    static int[] compressDelta(int[] data, int dist, int checkType) {
+    fn compressDelta(int[] data, int dist, int checkType) : int[] {
         int[] ids = new int[1];
         int[] args = new int[1];
         ids[0] = 0x03;
@@ -130,8 +130,8 @@ class Xz {
     }
 
     /* Satu filter BCJ (id 0x04..0x0A, arg startOffset). */
-    static int[] compressBcj(int[] data, int id, int startOffset,
-                             int checkType) {
+    fn compressBcj(int[] data, int id, int startOffset,
+                             int checkType) : int[] {
         int[] ids = new int[1];
         int[] args = new int[1];
         ids[0] = id;
@@ -142,8 +142,8 @@ class Xz {
     /* Filter chain: `ids`/`args` adalah filter pra-LZMA2 (data-first),
      * LZMA2 selalu ditambahkan sebagai filter terakhir.
      * checkType: 0 None, 1 CRC32, 4 CRC64, 10 SHA-256. */
-    static int[] compressChain(int[] data, int checkType, int[] ids,
-                               int[] args, int dictSize) {
+    fn compressChain(int[] data, int checkType, int[] ids,
+                               int[] args, int dictSize) : int[] {
         int clen = Xz.checkLen(checkType);
         if (clen < 0) return new int[0];
         int nf = ids.length + 1;
@@ -279,12 +279,12 @@ class Xz {
         return r;
     }
 
-    static int[] compressCheck(int[] data, int checkType) {
+    fn compressCheck(int[] data, int checkType) : int[] {
         return Xz.compressChain(data, checkType, new int[0], new int[0],
                                 1 << 16);
     }
 
-    static int[] decompress(int[] data) {
+    fn decompress(int[] data) : int[] {
         int[] status = new int[1];
         int[] r = Xz.decode(data, status);
         if (status[0] != 0) return new int[0];
@@ -293,7 +293,7 @@ class Xz {
 
     /* decode satu stream mulai start; state[0] = posisi akhir,
      * state[1] = status. */
-    static int[] decodeStream(int[] data, int start, int[] state) {
+    fn decodeStream(int[] data, int start, int[] state) : int[] {
         state[0] = start;
         state[1] = 0;
 
@@ -483,7 +483,7 @@ class Xz {
         return out;
     }
 
-    static int[] decode(int[] data, int[] status) {
+    fn decode(int[] data, int[] status) : int[] {
         status[0] = 0;
         if (data.length == 0) { status[0] = -1; return new int[0]; }
 

@@ -24,7 +24,7 @@ class Dns {
 
     /* nama "kopi.test" (String, pemisah titik ASCII 46)
      * → QNAME biner: panjang·oktet ... lalu terminator 0 */
-    static int[] qname(String dotted) {
+    fn qname(String dotted) : int[] {
         int[] tmp = new int[dotted.length + 2];
         int o = 0;
         int start = 0;
@@ -43,7 +43,7 @@ class Dns {
     }
 
     /* permintaan penuh: header + QNAME + QTYPE + QCLASS=1 (IN) */
-    static int[] query(String dottedName, int qtype) {
+    fn query(String dottedName, int qtype) : int[] {
         int[] n = qname(dottedName);
         int[] h = new int[12 + n.length + 4];
         h[0] = 0; h[1] = 0;               /* ID = 0 (uji; acak dijadwal) */
@@ -129,7 +129,7 @@ class Dns {
     }
 
     /* posisi awal RDATA record pertama bertipe `want`; {-1} bila tidak ada */
-    static int[] findRR(int[] buf, int want) {
+    fn findRR(int[] buf, int want) : int[] {
         int[] out = new int[2];
         out[0] = -1;
         if (buf.length < 12 || rcodeOf(buf) != 0) return out;
@@ -273,7 +273,7 @@ class Dns {
     }
 
     /* kueri mentah tipe bebas; hasil = payload DNS (tanpa awalan TCP) */
-    static int[] lookupType(int addr, int port, String dottedName, int qtype, int cap) {
+    fn lookupType(int addr, int port, String dottedName, int qtype, int cap) : int[] {
         int fd = Tcp.open(addr, port);
         if (fd < 0) return new int[0];
         int[] q = query(dottedName, qtype);

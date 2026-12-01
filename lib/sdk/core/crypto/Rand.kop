@@ -7,7 +7,7 @@
 
 class Rand {
 
-    static int[] bytes(int n) {
+    fn bytes(int n) : int[] {
         int[] out = new int[n];
         int fd = Net.openr("/dev/urandom");
         if (fd < 0) return out;

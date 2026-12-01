@@ -90,7 +90,7 @@ class Scrypt {
     }
 
     /* BlockMix: masuk 2r blok 64 byte, keluar dengan blok terakhir dipindah ke depan */
-    private static int[] blockMix(int[] b, int r) {
+    fn blockMix(int[] b, int r) : int[] {
         int[] x = new int[64];
         int[] y = new int[128 * r];
         int last = (2 * r - 1) * 64;
@@ -127,7 +127,7 @@ class Scrypt {
     }
 
     /* ROMix: N iterasi BlockMix dengan tabel V */
-    private static int[] romix(int[] b, int n, int r) {
+    fn romix(int[] b, int n, int r) : int[] {
         int[] x = Bytes.copy(b);
         int[] v = new int[n * 128 * r];
         int chunk = 128 * r;
@@ -145,7 +145,7 @@ class Scrypt {
     }
 
     /* derive(pass, salt, N, r, p, dkLen) → dkLen byte */
-    static int[] derive(int[] pass, int[] salt, int n, int r, int p, int dkLen) {
+    fn derive(int[] pass, int[] salt, int n, int r, int p, int dkLen) : int[] {
         if (n < 2) n = 2;
         if (r < 1) r = 1;
         if (p < 1) p = 1;

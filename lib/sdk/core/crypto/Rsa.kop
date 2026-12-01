@@ -29,7 +29,7 @@ class Rsa {
     /* ── DER kecil ──────────────────────────────────────────────── */
 
     /* panjang DER (singkat atau 1-2 byte) */
-    private static int[] derLen(int n) {
+    fn derLen(int n) : int[] {
         if (n < 128) {
             int[] o = new int[1];
             o[0] = n;
@@ -49,7 +49,7 @@ class Rsa {
     }
 
     /* bungkus isi jadi SEQUENCE DER */
-    private static int[] derSeq(int[] body) {
+    fn derSeq(int[] body) : int[] {
         int[] len = derLen(body.length);
         int[] out = new int[1 + len.length + body.length];
         out[0] = 48;
@@ -59,7 +59,7 @@ class Rsa {
     }
 
     /* integer big → INTEGER DER (dengan 0x00 bila bit tertinggi set) */
-    private static int[] derInt(int[] big) {
+    fn derInt(int[] big) : int[] {
         int bits = BigInt.bitLength(big);
         int len = (bits + 7) / 8;
         if (len < 1) len = 1;
@@ -73,7 +73,7 @@ class Rsa {
     }
 
     /* integer big → INTEGER DER lengkap (tag 0x02) */
-    private static int[] derIntFull(int[] big) {
+    fn derIntFull(int[] big) : int[] {
         int[] v = derInt(big);
         int[] len = derLen(v.length);
         int[] out = new int[1 + len.length + v.length];
@@ -86,7 +86,7 @@ class Rsa {
     /* ── baca field INTEGER dari SEQUENCE DER ───────────────────── */
 
     /* integer ke-idx (0-based) di dalam SEQUENCE DER */
-    private static int[] nthInt(int[] der, int idx) {
+    fn nthInt(int[] der, int idx) : int[] {
         int[] o = new int[4];
         Der.tlv(der, 0, o);
         if (o[0] != 48) return new int[0];
@@ -123,24 +123,24 @@ class Rsa {
     }
 
     /* modulus: kunci publik (n=idx0) atau privat (v=0, n=idx1) */
-    static int[] modulusOf(int[] keyDer) {
+    fn modulusOf(int[] keyDer) : int[] {
         if (countInts(keyDer) >= 9) return nthInt(keyDer, 1);
         return nthInt(keyDer, 0);
     }
 
     /* eksponen publik: kunci publik (e=idx1) atau privat (v,n,e → idx2) */
-    static int[] exponentOf(int[] keyDer) {
+    fn exponentOf(int[] keyDer) : int[] {
         if (countInts(keyDer) >= 9) return nthInt(keyDer, 2);
         return nthInt(keyDer, 1);
     }
 
     /* eksponen privat dari kunci privat PKCS#1 */
-    static int[] exponentOf2(int[] privDer) {
+    fn exponentOf2(int[] privDer) : int[] {
         return nthInt(privDer, 3);
     }
 
     /* kunci publik DER dari kunci privat PKCS#1 */
-    static int[] publicKey(int[] privDer) {
+    fn publicKey(int[] privDer) : int[] {
         int[] n = nthInt(privDer, 1);
         int[] e = nthInt(privDer, 2);
         if (n.length == 0 || e.length == 0) return new int[0];
@@ -155,7 +155,7 @@ class Rsa {
     /* ── DigestInfo (PKCS#1 v1.5) ────────────────────────────────── */
 
     /* prefix DigestInfo + penanda panjang digest (alg: "SHA-256" dll) */
-    private static int[] digestInfo(String alg) {
+    fn digestInfo(String alg) : int[] {
         int[] p = new int[0];
         if (alg == "SHA-1") {
             /* 3021300906052b0e03021a05000414 */
@@ -192,7 +192,7 @@ class Rsa {
     }
 
     /* EMSA-PKCS1-v1_5: 0x00 || 0x01 || 0xFF... || 0x00 || T */
-    private static int[] emsa(int[] t, int k) {
+    fn emsa(int[] t, int k) : int[] {
         if (t.length + 11 > k) return new int[0];
         int[] em = new int[k];
         em[0] = 0;
@@ -205,7 +205,7 @@ class Rsa {
     }
 
     /* EMSA-PKCS1-v1_5 untuk enkripsi: 0x00 || 0x02 || PS(nonzero) || 0x00 || M */
-    private static int[] emsaEnc(int[] msg, int k) {
+    fn emsaEnc(int[] msg, int k) : int[] {
         if (msg.length + 11 > k) return new int[0];
         int[] em = new int[k];
         em[0] = 0;
@@ -220,7 +220,7 @@ class Rsa {
     /* ── tanda tangan ────────────────────────────────────────────── */
 
     /* tanda tangan digest dengan kunci privat PKCS#1 */
-    static int[] sign(int[] privDer, int[] digest, String alg) {
+    fn sign(int[] privDer, int[] digest, String alg) : int[] {
         int[] n = nthInt(privDer, 1);
         int[] d = nthInt(privDer, 3);
         if (n.length == 0 || d.length == 0) return new int[0];
@@ -260,7 +260,7 @@ class Rsa {
     /* ── enkripsi / dekripsi PKCS#1 v1.5 ─────────────────────────── */
 
     /* enkripsi pesan dengan kunci publik */
-    static int[] encrypt(int[] pubDer, int[] msg) {
+    fn encrypt(int[] pubDer, int[] msg) : int[] {
         int[] n = nthInt(pubDer, 0);
         int[] e = nthInt(pubDer, 1);
         if (n.length == 0 || e.length == 0) return new int[0];
@@ -272,7 +272,7 @@ class Rsa {
     }
 
     /* dekripsi ciphertext dengan kunci privat */
-    static int[] decrypt(int[] privDer, int[] ct) {
+    fn decrypt(int[] privDer, int[] ct) : int[] {
         int[] n = nthInt(privDer, 1);
         int[] d = nthInt(privDer, 3);
         if (n.length == 0 || d.length == 0) return new int[0];

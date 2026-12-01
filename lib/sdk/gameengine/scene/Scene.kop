@@ -119,7 +119,7 @@ class Scene {
         return 0;
     }
 
-    int[] getEntitiesWithTag(String tag) {
+    fn getEntitiesWithTag(String tag) : int[] {
         int n = 0;
         World w = this.world;
         int i = 0;

@@ -17,7 +17,7 @@ use Time;
 class Cookie {
 
     /* header "Cookie: a=1; b=2" → peta nama→nilai */
-    static int[] parse(String header) {
+    fn parse(String header) : int[] {
         int n = Str.countByte(header, 59) + 4;          /* ';' */
         int[] m = MapSS.make(n, header.length + 16);
         int i = 0;
@@ -47,7 +47,7 @@ class Cookie {
 
     fn has(int[] jar, String name) : boolean { return MapSS.has(jar, name); }
 
-    static String[] names(int[] jar) { return MapSS.keys(jar); }
+    fn names(int[] jar) : String[] { return MapSS.keys(jar); }
 
     /* ── pembentukan ───────────────────────────────────────────── */
 

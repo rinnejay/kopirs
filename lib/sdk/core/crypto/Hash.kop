@@ -12,7 +12,7 @@ use Subtle;
 class Hash {
 
 
-    private static int[] KK() {
+    fn KK() : int[] {
         int[] k = new int[64];
         /* akar kubik 64 prima pertama, pecahan 32-bit (FIPS 180-4 §4.2.2) */
         k[0] = 1116352408;
@@ -81,7 +81,7 @@ class Hash {
         k[63] = -965641998;
         return k;
     }
-    private static int[] HH0() {
+    fn HH0() : int[] {
         int[] k = new int[8];
         /* akar kuadrat 8 prima pertama, pecahan 32-bit (§5.3.3) */
         k[0] = 1779033703;
@@ -116,7 +116,7 @@ class Hash {
     fn maj(int x, int y, int z) : int { return (x & y) ^ (x & z) ^ (y & z); }
 
     /* satu-shot: pesan byte-as-int (0..255) → digest 32 byte-as-int */
-    static int[] sha256(int[] msg) {
+    fn sha256(int[] msg) : int[] {
         int L = msg.length;
         int total = L + 9;
         int nblk = (total + 63) / 64;
@@ -171,7 +171,7 @@ class Hash {
     }
 
     /* HMAC-SHA256 (RFC 2104); key > 64 byte di-hash dulu */
-    static int[] hmac(int[] key, int[] msg) {
+    fn hmac(int[] key, int[] msg) : int[] {
         int[] k = key;
         if (key.length > 64) k = sha256(key);
         int[] ki = new int[64];
@@ -206,7 +206,7 @@ class Hash {
     fn ch64(long x, long y, long z) : long { return (x & y) ^ (~x & z); }
     fn maj64(long x, long y, long z) : long { return (x & y) ^ (x & z) ^ (y & z); }
 
-    private static int[] shaCore(long[] init, long[] k, int[] msg, int outLen) {
+    fn shaCore(long[] init, long[] k, int[] msg, int outLen) : int[] {
         int L = msg.length;
         int total = L + 9;
         int nblk = (total + 127) / 128;
@@ -269,7 +269,7 @@ class Hash {
         return out;
     }
 
-    private static long[] K80() {
+    fn K80() : long[] {
         long[] k = new long[80];
         k[0] = 4794697086780616226L;
         k[1] = 8158064640168781261L;
@@ -354,7 +354,7 @@ class Hash {
         return k;
     }
 
-    static int[] sha512(int[] msg) {
+    fn sha512(int[] msg) : int[] {
         long[] init = new long[8];
         init[0] = 7640891576956012808L;
         init[1] = -4942790177534073029L;
@@ -367,7 +367,7 @@ class Hash {
         return shaCore(init, K80(), msg, 64);
     }
 
-    static int[] sha384(int[] msg) {
+    fn sha384(int[] msg) : int[] {
         long[] init = new long[8];
         init[0] = -3766243637369397544L;
         init[1] = 7105036623409894663L;
@@ -380,7 +380,7 @@ class Hash {
         return shaCore(init, K80(), msg, 48);
     }
 
-    static int[] hmacSha512(int[] key, int[] msg) {
+    fn hmacSha512(int[] key, int[] msg) : int[] {
         int[] k = key;
         int block = 128;
         if (k.length > block) k = sha512(k);
@@ -403,7 +403,7 @@ class Hash {
     }
 
     /* HMAC-SHA384 (RFC 2104); kunci > 128 byte di-hash dulu */
-    static int[] hmacSha384(int[] key, int[] msg) {
+    fn hmacSha384(int[] key, int[] msg) : int[] {
         int[] k = key;
         int block = 128;
         if (k.length > block) k = sha384(k);
@@ -425,7 +425,7 @@ class Hash {
         return sha384(omsg);
     }
 
-    static int[] toHex(int[] dig) {
+    fn toHex(int[] dig) : int[] {
         int[] out = new int[dig.length * 2];
         int o = 0;
         for (int i = 0; i < dig.length; i++) {
@@ -466,7 +466,7 @@ class Hash {
     }
 
     /* satu-shot SHA-1: pesan byte-as-int → digest 20 byte-as-int */
-    static int[] sha1(int[] msg) {
+    fn sha1(int[] msg) : int[] {
         int L = msg.length;
         int total = L + 9;
         int nblk = (total + 63) / 64;

@@ -110,7 +110,7 @@ class Tcp {
     /* ── tata array byte ────────────────────────────────────────── */
 
     /* gabung a lalu b jadi array baru */
-    static int[] cat(int[] a, int[] b) {
+    fn cat(int[] a, int[] b) : int[] {
         int[] out = new int[a.length + b.length];
         int i = 0;
         for (int k = 0; k < a.length; k++) { out[i] = a[k]; i++; }
@@ -119,7 +119,7 @@ class Tcp {
     }
 
     /* potong mulai indeks from sampai akhir */
-    static int[] tail(int[] xs, int from) {
+    fn tail(int[] xs, int from) : int[] {
         if (from < 0) from = 0;
         if (from > xs.length) from = xs.length;
         int[] out = new int[xs.length - from];
@@ -154,7 +154,7 @@ class Tcp {
         return got;
     }
 
-    static uint8[] catB(uint8[] a, uint8[] b) {
+    fn catB(uint8[] a, uint8[] b) : uint8[] {
         uint8[] out = new uint8[a.length + b.length];
         int i = 0;
         for (int k = 0; k < a.length; k++) { out[i] = a[k]; i++; }
@@ -174,7 +174,7 @@ class Tcp {
     }
 
     /* v ≥ 0 → digit ASCII desimal (tanpa tanda); dipakai Content-Length */
-    static int[] num(int v) {
+    fn num(int v) : int[] {
         if (v <= 0) return Net.bytes("0");
         int[] rev = new int[10];
         int n = 0;

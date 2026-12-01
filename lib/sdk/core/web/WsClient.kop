@@ -19,7 +19,7 @@ use WebSocket;
 
 class WsClient {
 
-    static int[] recvN(int fd, int n) {
+    fn recvN(int fd, int n) : int[] {
         int[] out = new int[n];
         int got = 0;
         while (got < n) {
@@ -60,7 +60,7 @@ class WsClient {
     }
 
     /* hasil ctx: [0]=fd, [1]=ok(0/1), [2]=tertutup */
-    static int[] connect(int ip, int port, String host, String path) {
+    fn connect(int ip, int port, String host, String path) : int[] {
         int[] ctx = new int[3];
         int fd = Tcp.open(ip, port);
         ctx[0] = fd;
@@ -124,7 +124,7 @@ class WsClient {
 
     /* ── terima satu frame: {op, panjang, payload...} ─────────── */
 
-    static int[] recv(int[] ctx) {
+    fn recv(int[] ctx) : int[] {
         if (ctx[1] != 1 || ctx[0] < 0) return new int[0];
         int[] h = recvN(ctx[0], 2);
         if (h.length < 2) return new int[0];
@@ -165,7 +165,7 @@ class WsClient {
         return f[0];
     }
 
-    static int[] payload(int[] f) {
+    fn payload(int[] f) : int[] {
         if (f.length < 2) return new int[0];
         return Bytes.slice(f, 2, f[1]);
     }

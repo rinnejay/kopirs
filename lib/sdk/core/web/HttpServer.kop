@@ -21,13 +21,13 @@ use Multipart;
 
 class HttpServer {
 
-    static int[] CRLF() { return Net.bytes("\r\n"); }
-    static int[] CRLF2() { return Net.bytes("\r\n\r\n"); }
-    static int[] SP() { return Net.bytes(" "); }
+    fn CRLF() : int[] { return Net.bytes("\r\n"); }
+    fn CRLF2() : int[] { return Net.bytes("\r\n\r\n"); }
+    fn SP() : int[] { return Net.bytes(" "); }
 
     /* baca request (header + body sesuai Content-Length).
      * hasil = seluruh byte request; array kosong bila EOF/galat. */
-    static int[] readRequest(int fd, int max) {
+    fn readRequest(int fd, int max) : int[] {
         int[] buf = new int[max];
         int got = 0;
         int he = -1;
@@ -59,7 +59,7 @@ class HttpServer {
         return Bytes.slice(buf, 0, got);
     }
 
-    static int[] requestLine(int[] req) {
+    fn requestLine(int[] req) : int[] {
         int e = Bytes.indexOf(req, CRLF(), 0);
         if (e < 0) e = req.length;
         return Bytes.slice(req, 0, e);
@@ -147,7 +147,7 @@ class HttpServer {
         return Str.toInt(v);
     }
 
-    static int[] body(int[] req) {
+    fn body(int[] req) : int[] {
         int he = Bytes.indexOf(req, CRLF2(), 0);
         if (he < 0) return new int[0];
         int start = he + 4;
@@ -237,7 +237,7 @@ class HttpServer {
         return "OK";
     }
 
-    static int[] responseKA(int code, String ctype, int[] body, int keep) {
+    fn responseKA(int code, String ctype, int[] body, int keep) : int[] {
         String h = "HTTP/1.1 " + Str.fromInt(code) + " " + statusText(code)
                  + "\r\nContent-Type: " + ctype
                  + "\r\nContent-Length: " + Str.fromInt(body.length);
@@ -247,7 +247,7 @@ class HttpServer {
     }
 
     /* respons dengan header tambahan (mis. Set-Cookie) */
-    static int[] respond(int code, String ctype, int[] body, String extra, int keep) {
+    fn respond(int code, String ctype, int[] body, String extra, int keep) : int[] {
         String h = "HTTP/1.1 " + Str.fromInt(code) + " " + statusText(code)
                  + "\r\nContent-Type: " + ctype
                  + "\r\nContent-Length: " + Str.fromInt(body.length) + "\r\n";
@@ -257,18 +257,18 @@ class HttpServer {
         return Bytes.cat(Net.strbytes(h + "\r\n"), body);
     }
 
-    static int[] response(int code, String ctype, int[] body) {
+    fn response(int code, String ctype, int[] body) : int[] {
         return responseKA(code, ctype, body, 0);
     }
 
     /* HEAD: header tetap (Content-Length body), tanpa body */
-    static int[] headOnly(int[] resp) {
+    fn headOnly(int[] resp) : int[] {
         int p = Bytes.indexOf(resp, CRLF2(), 0);
         if (p < 0) return resp;
         return Bytes.slice(resp, 0, p + 4);
     }
 
-    static int[] responseFor(int[] req, int code, String ctype, int[] body, int keep) {
+    fn responseFor(int[] req, int code, String ctype, int[] body, int keep) : int[] {
         int[] r = responseKA(code, ctype, body, keep);
         if (methodIs(req, "HEAD")) return headOnly(r);
         return r;
@@ -278,23 +278,23 @@ class HttpServer {
         return method(req) == m;
     }
 
-    static int[] text(int code, String body) {
+    fn text(int code, String body) : int[] {
         return response(code, "text/plain; charset=utf-8", body);
     }
 
-    static int[] html(int code, String body) {
+    fn html(int code, String body) : int[] {
         return response(code, "text/html; charset=utf-8", body);
     }
 
-    static int[] jsonResponse(String body) {
+    fn jsonResponse(String body) : int[] {
         return response(200, "application/json", body);
     }
 
-    static int[] notFound() {
+    fn notFound() : int[] {
         return text(404, "not found\n");
     }
 
-    static int[] forbidden() {
+    fn forbidden() : int[] {
         return text(403, "forbidden\n");
     }
 
@@ -341,7 +341,7 @@ class HttpServer {
         return -1;
     }
 
-    static int[] dechunk(int[] raw) {
+    fn dechunk(int[] raw) : int[] {
         int[] out = new int[raw.length];
         int o = 0;
         int i = 0;
@@ -371,7 +371,7 @@ class HttpServer {
     }
 
     /* body permintaan: chunked bila Transfer-Encoding: chunked */
-    static int[] bodyAny(int[] req) {
+    fn bodyAny(int[] req) : int[] {
         String te = headerValue(req, "Transfer-Encoding");
         if (Str.equalsIgnoreCase(te, "chunked")) {
             int he = Bytes.indexOf(req, CRLF2(), 0);
@@ -384,7 +384,7 @@ class HttpServer {
     /* ── batas body, range, multipart (v1.24) ─────────────────── */
 
     /* seperti readRequest tetapi `max` dibatasi `limit` byte */
-    static int[] readRequestLimit(int fd, int max, int limit) {
+    fn readRequestLimit(int fd, int max, int limit) : int[] {
         if (limit > 0 && max > limit) max = limit;
         return readRequest(fd, max);
     }
@@ -393,7 +393,7 @@ class HttpServer {
         return contentLength(req) > limit;
     }
 
-    static int[] tooLarge() { return text(413, "payload too large\n"); }
+    fn tooLarge() : int[] { return text(413, "payload too large\n"); }
 
     /* boundary dari header Content-Type multipart */
     fn boundaryOf(int[] req) : String {
@@ -429,7 +429,7 @@ class HttpServer {
         return Multipart.filenameAt(bodyAny(req), b, idx);
     }
 
-    static int[] multipartData(int[] req, int idx) {
+    fn multipartData(int[] req, int idx) : int[] {
         String b = boundaryOf(req);
         if (b.length == 0) return new int[0];
         return Multipart.dataAt(bodyAny(req), b, idx);
@@ -442,7 +442,7 @@ class HttpServer {
     }
 
     /* Range: bytes=awal-akhir / awal- / -sufiks → {start,end} inklusif */
-    static int[] rangeOf(int[] req, int total) {
+    fn rangeOf(int[] req, int total) : int[] {
         if (total <= 0) return new int[0];
         String v = headerValue(req, "Range");
         if (!Str.startsWith(v, "bytes=")) return new int[0];
@@ -477,7 +477,7 @@ class HttpServer {
     }
 
     /* respons 206 Partial Content dengan Content-Range */
-    static int[] partial(String ctype, int[] data, int start, int end) {
+    fn partial(String ctype, int[] data, int start, int end) : int[] {
         if (start < 0) start = 0;
         if (end >= data.length) end = data.length - 1;
         if (end < start) return response(416, "text/plain; charset=utf-8", "range tidak valid\n");
@@ -488,7 +488,7 @@ class HttpServer {
         return respond(206, ctype, part, extra, 0);
     }
 
-    static int[] partialFor(int[] req, String ctype, int[] data) {
+    fn partialFor(int[] req, String ctype, int[] data) : int[] {
         int[] r = rangeOf(req, data.length);
         if (r.length == 0) return responseFor(req, 200, ctype, data, 0);
         int[] out = partial(ctype, data, r[0], r[1]);

@@ -121,7 +121,7 @@ class LzmaCompressor {
         this.buf = n;
     }
 
-    int[] take() {
+    fn take() : int[] {
         int[] r = new int[this.bufLen];
         for (int i = 0; i < this.bufLen; i++) r[i] = this.buf[i] & 255;
         this.bufLen = 0;
@@ -129,7 +129,7 @@ class LzmaCompressor {
     }
 
     /* Menampung data; keluaran sebenarnya muncul di flush(). */
-    int[] compress(int[] data) {
+    fn compress(int[] data) : int[] {
         if (this.finished != 0) return new int[0];
         this.ensure(data.length);
         for (int i = 0; i < data.length; i++) {
@@ -139,7 +139,7 @@ class LzmaCompressor {
         return new int[0];
     }
 
-    int[] flush() {
+    fn flush() : int[] {
         if (this.finished != 0) return new int[0];
         this.finished = 1;
         int[] d = this.take();
@@ -230,13 +230,13 @@ class LzmaDecompressor {
     /* 0 sukses, -1 rusak, -2 terpotong, -3 check salah (XZ). */
     fn status() : int { return this.code; }
 
-    int[] unusedData() {
+    fn unusedData() : int[] {
         int[] r = new int[this.unusedLen];
         for (int i = 0; i < this.unusedLen; i++) r[i] = this.unused[i];
         return r;
     }
 
-    int[] decompress(int[] data) {
+    fn decompress(int[] data) : int[] {
         if (this.flagEof != 0) {
             /* Seperti Python: byte setelah akhir stream masuk unused_data. */
             this.appendUnused(data);
@@ -296,7 +296,7 @@ class LzmaFiles {
     }
 
     /* Membaca seluruh berkas; array kosong bila gagal atau berkas kosong. */
-    static int[] read(String path) {
+    fn read(String path) : int[] {
         int fd = File.openRead(path);
         if (fd < 0) return new int[0];
         int n = File.size(fd);

@@ -38,23 +38,31 @@ impl Parser {
         let line = self.peek_line();
         let id = self.peek_text();
         self.expect(T_ID, "nama trait");
-        if self.prog.find_class(&id).is_some() {
+
+        // Prepend namespace prefix for qualified names (e.g. `NS::MyTrait`)
+        let qualified_id = if let Some(ref ns) = self.prog.curns {
+            format!("{ns}::{id}")
+        } else {
+            id.clone()
+        };
+
+        if self.prog.find_class(&qualified_id).is_some() {
             die(format!(
-                "baris {line}: trait '{id}' bentrok dengan nama class"
+                "baris {line}: trait '{qualified_id}' bentrok dengan nama class"
             ));
         }
-        if self.prog.find_trait(&id).is_some() {
+        if self.prog.find_trait(&qualified_id).is_some() {
             die(format!(
-                "baris {line}: trait '{id}' dideklarasikan dua kali"
+                "baris {line}: trait '{qualified_id}' dideklarasikan dua kali"
             ));
         }
         let td: TraitRef = Rc::new(RefCell::new(TraitDef {
-            name: id.clone(),
+            name: qualified_id.clone(),
             ..TraitDef::default()
         }));
         self.prog.traits.insert(0, td.clone());
         let saved_cls = self.prog.curcls.clone();
-        self.prog.curcls = Some(id.clone());
+        self.prog.curcls = Some(qualified_id.clone());
 
         self.expect(u16::from(b'{'), "'{' setelah nama trait");
         while !self.at(u16::from(b'}')) {
@@ -217,18 +225,26 @@ impl Parser {
         let line = self.peek_line();
         let id = self.peek_text();
         self.expect(T_ID, "nama enum");
-        if self.prog.find_class(&id).is_some() {
+
+        // Prepend namespace prefix for qualified names (e.g. `NS::MyEnum`)
+        let qualified_id = if let Some(ref ns) = self.prog.curns {
+            format!("{ns}::{id}")
+        } else {
+            id.clone()
+        };
+
+        if self.prog.find_class(&qualified_id).is_some() {
             die(format!(
-                "baris {line}: enum '{id}' bentrok dengan nama class"
+                "baris {line}: enum '{qualified_id}' bentrok dengan nama class"
             ));
         }
-        if self.prog.find_enum(&id).is_some() {
+        if self.prog.find_enum(&qualified_id).is_some() {
             die(format!(
-                "baris {line}: enum '{id}' dideklarasikan dua kali"
+                "baris {line}: enum '{qualified_id}' dideklarasikan dua kali"
             ));
         }
         let ed: EnumRef = Rc::new(RefCell::new(EnumDef {
-            name: id,
+            name: qualified_id,
             ..EnumDef::default()
         }));
         self.prog.enums.insert(0, ed.clone());
@@ -760,26 +776,33 @@ impl Parser {
             },
         );
 
+        // Prepend namespace prefix for qualified names (e.g. `NS::MyClass`)
+        let qualified_id = if let Some(ref ns) = self.prog.curns {
+            format!("{ns}::{id}")
+        } else {
+            id.clone()
+        };
+
         let c: ClassRef = if is_impl {
-            let Some(c) = self.prog.find_class(&id) else {
+            let Some(c) = self.prog.find_class(&qualified_id) else {
                 die(format!(
-                    "baris {idline}: impl '{id}': class belum dideklarasikan — taruh impl setelah class-nya (gaya definisi luar C++)"
+                    "baris {idline}: impl '{qualified_id}': class belum dideklarasikan — taruh impl setelah class-nya (gaya definisi luar C++)"
                 ));
             };
             c
         } else {
-            if self.prog.find_class(&id).is_some() {
+            if self.prog.find_class(&qualified_id).is_some() {
                 die(format!(
-                    "baris {idline}: {kw} '{id}' dideklarasikan dua kali"
+                    "baris {idline}: {kw} '{qualified_id}' dideklarasikan dua kali"
                 ));
             }
-            if self.prog.find_enum(&id).is_some() {
+            if self.prog.find_enum(&qualified_id).is_some() {
                 die(format!(
-                    "baris {idline}: {kw} '{id}' bentrok dengan nama enum"
+                    "baris {idline}: {kw} '{qualified_id}' bentrok dengan nama enum"
                 ));
             }
             let nc: ClassRef = Rc::new(RefCell::new(Class {
-                name: id.clone(),
+                name: qualified_id.clone(),
                 ..Class::default()
             }));
             self.prog.classes.insert(0, nc.clone());

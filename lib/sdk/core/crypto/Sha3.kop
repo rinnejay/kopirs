@@ -17,7 +17,7 @@ class Sha3 {
         return (x << n) | (x >>> (64 - n));
     }
 
-    private static long[] rc() {
+    fn rc() : long[] {
         long[] r = new long[24];
         r[0] = 1L;
         r[1] = 32898L;
@@ -46,7 +46,7 @@ class Sha3 {
         return r;
     }
 
-    private static int[] rot() {
+    fn rot() : int[] {
         int[] r = new int[25];
         r[0] = 0;
         r[1] = 1;
@@ -110,7 +110,7 @@ class Sha3 {
         }
     }
 
-    private static int[] sponge(int[] msg, int rate, int pad, int outlen) {
+    fn sponge(int[] msg, int rate, int pad, int outlen) : int[] {
         long[] st = new long[25];
         int n = msg.length;
         int i = 0;
@@ -147,10 +147,10 @@ class Sha3 {
         return out;
     }
 
-    static int[] sha3_256(int[] data) { return sponge(data, 136, 6, 32); }
-    static int[] sha3_384(int[] data) { return sponge(data, 104, 6, 48); }
-    static int[] sha3_512(int[] data) { return sponge(data, 72, 6, 64); }
-    static int[] keccak256(int[] data) { return sponge(data, 136, 1, 32); }
-    static int[] shake128(int[] data, int n) { return sponge(data, 168, 31, n); }
-    static int[] shake256(int[] data, int n) { return sponge(data, 136, 31, n); }
+    fn sha3_256(int[] data) : int[] { return sponge(data, 136, 6, 32); }
+    fn sha3_384(int[] data) : int[] { return sponge(data, 104, 6, 48); }
+    fn sha3_512(int[] data) : int[] { return sponge(data, 72, 6, 64); }
+    fn keccak256(int[] data) : int[] { return sponge(data, 136, 1, 32); }
+    fn shake128(int[] data, int n) : int[] { return sponge(data, 168, 31, n); }
+    fn shake256(int[] data, int n) : int[] { return sponge(data, 136, 31, n); }
 }

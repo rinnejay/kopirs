@@ -31,13 +31,13 @@ class Bytes {
         return 0;
     }
 
-    static int[] copy(int[] a) {
+    fn copy(int[] a) : int[] {
         int[] o = new int[a.length];
         for (int i = 0; i < a.length; i++) o[i] = a[i];
         return o;
     }
 
-    static int[] cat(int[] a, int[] b) {
+    fn cat(int[] a, int[] b) : int[] {
         int[] o = new int[a.length + b.length];
         int k = 0;
         for (int i = 0; i < a.length; i++) { o[k] = a[i]; k++; }
@@ -45,12 +45,12 @@ class Bytes {
         return o;
     }
 
-    static int[] cat3(int[] a, int[] b, int[] c) {
+    fn cat3(int[] a, int[] b, int[] c) : int[] {
         return cat(cat(a, b), c);
     }
 
     /* ambil n byte mulai from (di-clamp) */
-    static int[] slice(int[] s, int from, int n) {
+    fn slice(int[] s, int from, int n) : int[] {
         if (from < 0) from = 0;
         if (from > s.length) from = s.length;
         if (n < 0) n = 0;
@@ -60,7 +60,7 @@ class Bytes {
         return o;
     }
 
-    static int[] sub(int[] s, int from, int n) { return slice(s, from, n); }
+    fn sub(int[] s, int from, int n) : int[] { return slice(s, from, n); }
 
     fn at(int[] s, int i) : int {
         if (i < 0 || i >= s.length) return -1;
@@ -158,27 +158,27 @@ class Bytes {
         return c == 32 || c == 9 || c == 10 || c == 13 || c == 11 || c == 12;
     }
 
-    static int[] trimLeft(int[] s) {
+    fn trimLeft(int[] s) : int[] {
         int a = 0;
         while (a < s.length && isSpace(s[a])) a++;
         return slice(s, a, s.length - a);
     }
 
-    static int[] trimRight(int[] s) {
+    fn trimRight(int[] s) : int[] {
         int b = s.length;
         while (b > 0 && isSpace(s[b - 1])) b--;
         return slice(s, 0, b);
     }
 
-    static int[] trim(int[] s) { return trimRight(trimLeft(s)); }
+    fn trim(int[] s) : int[] { return trimRight(trimLeft(s)); }
 
-    static int[] upper(int[] s) {
+    fn upper(int[] s) : int[] {
         int[] o = copy(s);
         for (int i = 0; i < o.length; i++) if (o[i] >= 97 && o[i] <= 122) o[i] = o[i] - 32;
         return o;
     }
 
-    static int[] lower(int[] s) {
+    fn lower(int[] s) : int[] {
         int[] o = copy(s);
         for (int i = 0; i < o.length; i++) if (o[i] >= 65 && o[i] <= 90) o[i] = o[i] + 32;
         return o;
@@ -198,7 +198,7 @@ class Bytes {
 
     /* ── bangun / ubah ───────────────────────────────────────────── */
 
-    static int[] repeat(int[] s, int n) {
+    fn repeat(int[] s, int n) : int[] {
         if (n <= 0) return new int[0];
         int[] o = new int[s.length * n];
         int k = 0;
@@ -207,19 +207,19 @@ class Bytes {
         return o;
     }
 
-    static int[] reverse(int[] s) {
+    fn reverse(int[] s) : int[] {
         int[] o = new int[s.length];
         for (int i = 0; i < s.length; i++) o[i] = s[s.length - 1 - i];
         return o;
     }
 
-    static int[] replaceByte(int[] s, int from, int to) {
+    fn replaceByte(int[] s, int from, int to) : int[] {
         int[] o = copy(s);
         for (int i = 0; i < o.length; i++) if (o[i] == from) o[i] = to;
         return o;
     }
 
-    static int[] replaceSeq(int[] s, int[] old, int[] nw) {
+    fn replaceSeq(int[] s, int[] old, int[] nw) : int[] {
         if (old.length == 0) return copy(s);
         int n = count(s, old);
         if (n == 0) return copy(s);
@@ -237,7 +237,7 @@ class Bytes {
         return o;
     }
 
-    static int[] padLeft(int[] s, int width, int pad) {
+    fn padLeft(int[] s, int width, int pad) : int[] {
         if (s.length >= width) return copy(s);
         int[] o = new int[width];
         int fill = width - s.length;
@@ -246,7 +246,7 @@ class Bytes {
         return o;
     }
 
-    static int[] padRight(int[] s, int width, int pad) {
+    fn padRight(int[] s, int width, int pad) : int[] {
         if (s.length >= width) return copy(s);
         int[] o = new int[width];
         for (int i = 0; i < s.length; i++) o[i] = s[i];
@@ -269,7 +269,7 @@ class Bytes {
         return n;
     }
 
-    static int[] splitAt(int[] s, int sep, int idx) {
+    fn splitAt(int[] s, int sep, int idx) : int[] {
         int k = 0;
         int st = 0;
         for (int i = 0; i <= s.length; i++) {
@@ -287,7 +287,7 @@ class Bytes {
 
     /* ── angka ↔ teks (hasil byte, untuk protokol biner) ─────────── */
 
-    static int[] fromInt(int v) {
+    fn fromInt(int v) : int[] {
         boolean neg = v < 0;
         long n = v;
         if (neg) n = -n;
@@ -303,7 +303,7 @@ class Bytes {
         return o;
     }
 
-    static int[] fromLong(long v) {
+    fn fromLong(long v) : int[] {
         boolean neg = v < 0;
         long n = v;
         int[] tmp = new int[24];
@@ -351,20 +351,20 @@ class Bytes {
     fn lenB(byte[] b) : int { return b.length; }
 
     /* byte[] signed → int[] 0..255 (nilai mentah buffer) */
-    static int[] widen(byte[] b) {
+    fn widen(byte[] b) : int[] {
         int[] o = new int[b.length];
         for (int i = 0; i < b.length; i++) o[i] = b[i] & 255;
         return o;
     }
 
     /* int[] → byte[] (nilai dipotong ke 8 bit) */
-    static byte[] narrow(int[] a) {
+    fn narrow(int[] a) : byte[] {
         byte[] o = new byte[a.length];
         for (int i = 0; i < a.length; i++) o[i] = (byte)a[i];
         return o;
     }
 
-    static byte[] copyB(byte[] b) {
+    fn copyB(byte[] b) : byte[] {
         byte[] o = new byte[b.length];
         for (int i = 0; i < b.length; i++) o[i] = b[i];
         return o;
@@ -385,19 +385,19 @@ class Bytes {
      * `int[]` lama, tetapi disimpan 1 byte/elemen. */
     fn lenU(uint8[] b) : int { return b.length; }
 
-    static int[] widenU(uint8[] b) {
+    fn widenU(uint8[] b) : int[] {
         int[] o = new int[b.length];
         for (int i = 0; i < b.length; i++) o[i] = b[i];
         return o;
     }
 
-    static uint8[] narrowU(int[] a) {
+    fn narrowU(int[] a) : uint8[] {
         uint8[] o = new uint8[a.length];
         for (int i = 0; i < a.length; i++) o[i] = a[i];
         return o;
     }
 
-    static uint8[] copyU(uint8[] b) {
+    fn copyU(uint8[] b) : uint8[] {
         uint8[] o = new uint8[b.length];
         for (int i = 0; i < b.length; i++) o[i] = b[i];
         return o;
@@ -417,14 +417,14 @@ class Bytes {
     /* ── konversi representasi ───────────────────────────────────── */
 
     /* teks → salinan byte */
-    static int[] of(String s) { return Net.strbytes(s); }
+    fn of(String s) : int[] { return Net.strbytes(s); }
 
     /* byte → teks baru */
     fn text(int[] s) : String { return Net.mkstr(s); }
 
     /* ── hex ─────────────────────────────────────────────────────── */
 
-    static int[] hex(int[] data) {
+    fn hex(int[] data) : int[] {
         int[] o = new int[data.length * 2];
         int k = 0;
         for (int i = 0; i < data.length; i++) {

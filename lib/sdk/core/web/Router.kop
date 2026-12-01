@@ -17,7 +17,7 @@ class Router {
 
     fn base(int[] r) : int { return 4 + 5 * r[1]; }
 
-    static int[] make(int cap, int poolCap) {
+    fn make(int cap, int poolCap) : int[] {
         if (cap < 2) cap = 2;
         if (poolCap < 32) poolCap = 32;
         int[] r = new int[4 + 5 * cap + poolCap];
@@ -29,7 +29,7 @@ class Router {
     fn size(int[] r) : int { return r[0]; }
     fn cap(int[] r) : int { return r[1]; }
 
-    static int[] growCap(int[] r, int need) {
+    fn growCap(int[] r, int need) : int[] {
         int c = r[1];
         while (c < r[0] + need) c = c * 2;
         int[] n = new int[4 + 5 * c + r[3]];
@@ -47,7 +47,7 @@ class Router {
         return n;
     }
 
-    static int[] growPool(int[] r, int need) {
+    fn growPool(int[] r, int need) : int[] {
         int c = r[3];
         while (c < r[2] + need) c = c * 2;
         int[] n = new int[4 + 5 * r[1] + c];
@@ -58,7 +58,7 @@ class Router {
         return n;
     }
 
-    private static int[] putPool(int[] r, String s, int[] offOut) {
+    fn putPool(int[] r, String s, int[] offOut) : int[] {
         r = growPool(r, s.length);
         int b = base(r);
         int at = r[2];
@@ -69,7 +69,7 @@ class Router {
     }
 
     /* tambah rute; id bebas ditentukan pemanggil */
-    static int[] add(int[] r, String method, String pattern, int id) {
+    fn add(int[] r, String method, String pattern, int id) : int[] {
         r = growCap(r, 1);
         int[] mo = new int[1];
         int[] po = new int[1];

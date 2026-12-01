@@ -8,7 +8,7 @@ class Map {
     static int EMPTY = (int)-2147483648L;
     static int TOMB = (int)-2147483647L;
 
-    static int[] make(int cap) {
+    fn make(int cap) : int[] {
         int c = 1;
         while (c < cap) c = c * 2;
         int[] m = new int[2 + 2 * c];
@@ -93,7 +93,7 @@ class Map {
     }
 
     /* peta baru berkapasitas 2x + salin isi */
-    static int[] grow(int[] m) {
+    fn grow(int[] m) : int[] {
         int[] n = make(m[0] * 2);
         int c = m[0];
         for (int i = 0; i < c; i++) {

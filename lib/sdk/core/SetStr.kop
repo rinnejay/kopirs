@@ -4,7 +4,7 @@ use MapSS;
 
 class SetStr {
 
-    static int[] make(int cap, int poolCap) { return MapSS.make(cap, poolCap); }
+    fn make(int cap, int poolCap) : int[] { return MapSS.make(cap, poolCap); }
 
     fn size(int[] s) : int { return MapSS.size(s); }
     fn cap(int[] s) : int { return MapSS.cap(s); }
@@ -22,7 +22,7 @@ class SetStr {
 
     fn clear(int[] s)  { MapSS.clear(s); }
 
-    static String[] values(int[] s) { return MapSS.keys(s); }
+    fn values(int[] s) : String[] { return MapSS.keys(s); }
 
     fn containsAll(int[] s, String[] vs) : boolean {
         for (int i = 0; i < vs.length; i++) if (!has(s, vs[i])) return false;

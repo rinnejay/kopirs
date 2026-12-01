@@ -53,7 +53,7 @@ class Http {
 
     /* isi (body) respons: semua byte setelah pemisah CRLF CRLF.
      * tanpa pemisah (jawaban tak utuh) → seluruh respons dibalikkan. */
-    static int[] bodyOf(int[] resp) {
+    fn bodyOf(int[] resp) : int[] {
         int p = Tcp.indexOf(resp, Net.bytes("\r\n\r\n"), 0);
         if (p < 0) return resp;
         return Tcp.tail(resp, p + 4);
@@ -101,7 +101,7 @@ class Http {
 
     /* kenyamanan: GET lalu langsung ke body. galat ditandai array
      * hasil [0] = kode negatif (body tidak mungkin negatif). */
-    static int[] body(int addr, int port, String host, String path, int cap) {
+    fn body(int addr, int port, String host, String path, int cap) : int[] {
         int[] buf = new int[cap];
         int n = getInto(addr, port, host, path, buf);
         if (n < 0) {
@@ -169,7 +169,7 @@ class Http {
     }
 
     /* potongan header mentah (tanpa baris status & tanpa CRLF CRLF) */
-    static int[] headerBlock(int[] resp) {
+    fn headerBlock(int[] resp) : int[] {
         int e = Tcp.indexOf(resp, Net.bytes("\r\n\r\n"), 0);
         if (e < 0) return new int[0];
         int s0 = Tcp.indexOf(resp, Net.bytes("\r\n"), 0);
@@ -247,7 +247,7 @@ class Http {
     }
 
     /* decode Transfer-Encoding: chunked (hex-size CRLF data CRLF ... 0) */
-    static int[] dechunk(int[] raw) {
+    fn dechunk(int[] raw) : int[] {
         int[] out = new int[raw.length];
         int o = 0;
         int i = 0;
@@ -279,7 +279,7 @@ class Http {
     }
 
     /* body sebenarnya: chunked → decode; Content-Length → potong */
-    static int[] payload(int[] resp) {
+    fn payload(int[] resp) : int[] {
         int[] b = bodyOf(resp);
         if (hasToken(resp, "Transfer-Encoding", "chunked"))
             return dechunk(b);
@@ -296,7 +296,7 @@ class Http {
     }
 
     /* body setelah dekompresi Content-Encoding (gzip/deflate) */
-    static int[] payloadDecoded(int[] resp) {
+    fn payloadDecoded(int[] resp) : int[] {
         int[] p = payload(resp);
         if (hasToken(resp, "Content-Encoding", "gzip"))
             return Compress.gunzip(p);
@@ -321,8 +321,8 @@ class Http {
     }
 
     /* satu transaksi (core); timeoutMs > 0 memasang SO_RCVTIMEO/SO_SNDTIMEO */
-    static int[] exchangeDo(int fd, String method, String hostHdr, String path,
-                             String headers, int[] body, int cap, int timeoutMs) {
+    fn exchangeDo(int fd, String method, String hostHdr, String path,
+                             String headers, int[] body, int cap, int timeoutMs) : int[] {
         if (timeoutMs > 0) Net.settimeout(fd, timeoutMs);
         int[] head = req11(method, hostHdr, path, headers, body, 0);
         int r = Tcp.sendBuf(fd, head);
@@ -345,8 +345,8 @@ class Http {
     }
 
     /* satu transaksi; timeoutMs > 0 memasang SO_RCVTIMEO/SO_SNDTIMEO */
-    static int[] exchange(int addr, int port, String method, String hostHdr,
-                          String path, String headers, int[] body, int cap) {
+    fn exchange(int addr, int port, String method, String hostHdr,
+                          String path, String headers, int[] body, int cap) : int[] {
         int fd = Tcp.open(addr, port);
         if (fd < 0) {
             int[] e = new int[1];
@@ -358,13 +358,13 @@ class Http {
         return resp;
     }
 
-    static int[] getFull(int addr, int port, String hostHdr, String path, int cap) {
+    fn getFull(int addr, int port, String hostHdr, String path, int cap) : int[] {
         return exchange(addr, port, "GET", hostHdr, path,
                         "", new int[0], cap);
     }
 
-    static int[] getFullT(int addr, int port, String hostHdr, String path, int cap,
-                          int timeoutMs) {
+    fn getFullT(int addr, int port, String hostHdr, String path, int cap,
+                          int timeoutMs) : int[] {
         int fd = Tcp.open(addr, port);
         if (fd < 0) {
             int[] e = new int[1];
@@ -377,8 +377,8 @@ class Http {
     }
 
     /* ikuti 301/302/303/307/308 (maks maxHops, host harus sama) */
-    static int[] followT(int addr, int port, String hostHdr, String path,
-                         int maxHops, int cap, int timeoutMs) {
+    fn followT(int addr, int port, String hostHdr, String path,
+                         int maxHops, int cap, int timeoutMs) : int[] {
         int[] resp = getFullT(addr, port, hostHdr, path, cap, timeoutMs);
         int hops = 0;
         while (hops < maxHops) {
@@ -401,8 +401,8 @@ class Http {
         return resp;
     }
 
-    static int[] follow(int addr, int port, String hostHdr, String path,
-                        int maxHops, int cap) {
+    fn follow(int addr, int port, String hostHdr, String path,
+                        int maxHops, int cap) : int[] {
         return followT(addr, port, hostHdr, path, maxHops, cap, 5000);
     }
 
@@ -411,8 +411,8 @@ class Http {
         return "Authorization: Basic " + Cipher.b64enc(user + ":" + pass) + "\r\n";
     }
 
-    static int[] formPostT(int addr, int port, String hostHdr, String path,
-                           String form, int cap, int timeoutMs) {
+    fn formPostT(int addr, int port, String hostHdr, String path,
+                           String form, int cap, int timeoutMs) : int[] {
         String h = "Content-Type: application/x-www-form-urlencoded\r\n";
         int fd = Tcp.open(addr, port);
         if (fd < 0) { int[] e = new int[1]; e[0] = fd; return e; }
@@ -421,8 +421,8 @@ class Http {
         return resp;
     }
 
-    static int[] formPost(int addr, int port, String hostHdr, String path,
-                          String form, int cap) {
+    fn formPost(int addr, int port, String hostHdr, String path,
+                          String form, int cap) : int[] {
         String h = "Content-Type: application/x-www-form-urlencoded\r\n";
         int fd = Tcp.open(addr, port);
         if (fd < 0) { int[] e = new int[1]; e[0] = fd; return e; }
@@ -431,8 +431,8 @@ class Http {
         return resp;
     }
 
-    static int[] jsonPostT(int addr, int port, String hostHdr, String path,
-                           String jsonBody, int cap, int timeoutMs) {
+    fn jsonPostT(int addr, int port, String hostHdr, String path,
+                           String jsonBody, int cap, int timeoutMs) : int[] {
         String h = "Content-Type: application/json\r\n";
         int fd = Tcp.open(addr, port);
         if (fd < 0) { int[] e = new int[1]; e[0] = fd; return e; }
@@ -441,8 +441,8 @@ class Http {
         return resp;
     }
 
-    static int[] jsonPost(int addr, int port, String hostHdr, String path,
-                          String jsonBody, int cap) {
+    fn jsonPost(int addr, int port, String hostHdr, String path,
+                          String jsonBody, int cap) : int[] {
         String h = "Content-Type: application/json\r\n";
         int fd = Tcp.open(addr, port);
         if (fd < 0) { int[] e = new int[1]; e[0] = fd; return e; }
@@ -453,7 +453,7 @@ class Http {
 
     /* ── iterasi header (v1.24) ────────────────────────────────── */
 
-    static String[] headerLines(int[] resp) {
+    fn headerLines(int[] resp) : String[] {
         String block = Net.mkstr(headerBlock(resp));
         String[] all = Str.lines(block);
         int n = 0;
@@ -528,9 +528,9 @@ class Http {
         return out + "--" + boundary + "--\r\n";
     }
 
-    static int[] multipartPost(int addr, int port, String hostHdr, String path,
+    fn multipartPost(int addr, int port, String hostHdr, String path,
                                String boundary, String[] names, String[] values,
-                               int cap) {
+                               int cap) : int[] {
         String body = multipartBody(boundary, names, values);
         return exchange(addr, port, "POST", hostHdr, path,
                         multipartType(boundary), body, cap);
@@ -540,8 +540,8 @@ class Http {
 
     /* pin = 32 byte SHA-256 SPKI, atau array kosong untuk TOFU.
      * Mengembalikan respons mentah; [0] negatif bila gagal. */
-    static int[] exchangeTlsDo(int[] ctx, String method, String hostHdr, String path,
-                                String headers, int[] body, int cap, int timeoutMs) {
+    fn exchangeTlsDo(int[] ctx, String method, String hostHdr, String path,
+                                String headers, int[] body, int cap, int timeoutMs) : int[] {
         if (ctx[0] < 0) {
             int[] e = new int[1];
             e[0] = ctx[0];
@@ -588,8 +588,8 @@ class Http {
         return resp;
     }
 
-    static int[] getTls(int addr, int port, String hostHdr, String path,
-                        int cap, int[] pin, int timeoutMs) {
+    fn getTls(int addr, int port, String hostHdr, String path,
+                        int cap, int[] pin, int timeoutMs) : int[] {
         int[] ctx = Tls.gate(addr, port, pin);
         return exchangeTlsDo(ctx, "GET", hostHdr, path, "", new int[0], cap, timeoutMs);
     }

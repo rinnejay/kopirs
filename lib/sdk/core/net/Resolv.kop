@@ -19,7 +19,7 @@ class Resolv {
     fn defaultServer() : int { return 134744072; }    /* 8.8.8.8 */
 
     /* telaah teks resolv.conf → daftar ip (flat) */
-    static int[] parse(String text) {
+    fn parse(String text) : int[] {
         int[] out = new int[16];
         int n = 0;
         String[] lines = Str.lines(text);
@@ -43,7 +43,7 @@ class Resolv {
         return r;
     }
 
-    static int[] servers() {
+    fn servers() : int[] {
         int fd = File.openRead("/etc/resolv.conf");
         if (fd < 0) {
             int[] d = new int[1];

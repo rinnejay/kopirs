@@ -23,7 +23,7 @@ use Rand;
 
 class XChaCha {
 
-    private static int[] hchacha(int[] key, int[] n16) {
+    fn hchacha(int[] key, int[] n16) : int[] {
         int[] s = new int[16];
         s[0] = 1634760805;      /* 0x61707865 */
         s[1] = 857760878;       /* 0x3320646e */
@@ -55,24 +55,24 @@ class XChaCha {
         return out;
     }
 
-    private static int[] subkey(int[] key, int[] nonce24) {
+    fn subkey(int[] key, int[] nonce24) : int[] {
         int[] n16 = new int[16];
         for (int i = 0; i < 16; i++) n16[i] = nonce24[i] & 255;
         return hchacha(key, n16);
     }
 
-    private static int[] nonce12(int[] nonce24) {
+    fn nonce12(int[] nonce24) : int[] {
         int[] n = new int[12];
         for (int i = 0; i < 8; i++) n[4 + i] = nonce24[16 + i] & 255;
         return n;
     }
 
-    static int[] stream(int[] key, int[] nonce24, int counter, int[] data) {
+    fn stream(int[] key, int[] nonce24, int counter, int[] data) : int[] {
         int[] k = subkey(key, nonce24);
         return ChaCha.xctr(k, nonce12(nonce24), counter, data);
     }
 
-    static int[] seal(int[] key, int[] nonce24, int[] aad, int[] pt) {
+    fn seal(int[] key, int[] nonce24, int[] aad, int[] pt) : int[] {
         int[] k = subkey(key, nonce24);
         return Aead.seal(k, nonce12(nonce24), aad, pt);
     }
@@ -82,13 +82,13 @@ class XChaCha {
         return Aead.verify(k, nonce12(nonce24), aad, ctTag);
     }
 
-    static int[] open(int[] key, int[] nonce24, int[] aad, int[] ctTag) {
+    fn open(int[] key, int[] nonce24, int[] aad, int[] ctTag) : int[] {
         int[] k = subkey(key, nonce24);
         return Aead.open(k, nonce12(nonce24), aad, ctTag);
     }
 
     /* hasil = nonce24 ‖ ciphertext ‖ tag(16) */
-    static int[] sealRandom(int[] key, int[] aad, int[] pt) {
+    fn sealRandom(int[] key, int[] aad, int[] pt) : int[] {
         int[] nonce = Rand.bytes(24);
         int[] body = seal(key, nonce, aad, pt);
         int[] out = new int[24 + body.length];
@@ -97,7 +97,7 @@ class XChaCha {
         return out;
     }
 
-    static int[] openRandom(int[] key, int[] aad, int[] blob) {
+    fn openRandom(int[] key, int[] aad, int[] blob) : int[] {
         if (blob.length < 24 + 16) return new int[0];
         int[] nonce = new int[24];
         for (int i = 0; i < 24; i++) nonce[i] = blob[i] & 255;

@@ -8,7 +8,7 @@ use Bytes;
 
 class Pbkdf2 {
 
-    static int[] sha256(int[] pass, int[] salt, int iter, int dkLen) {
+    fn sha256(int[] pass, int[] salt, int iter, int dkLen) : int[] {
         if (iter < 1) iter = 1;
         if (dkLen < 1) dkLen = 1;
         /* semua buffer hasil dialokasikan SEBELUM mark; HMAC sementara
@@ -46,7 +46,7 @@ class Pbkdf2 {
     }
 
     /* PBKDF2-HMAC-SHA512 (RFC 8018): digest 64 byte */
-    static int[] sha512(int[] pass, int[] salt, int iter, int dkLen) {
+    fn sha512(int[] pass, int[] salt, int iter, int dkLen) : int[] {
         if (iter < 1) iter = 1;
         if (dkLen < 1) dkLen = 1;
         int[] pass2 = Bytes.copy(pass);

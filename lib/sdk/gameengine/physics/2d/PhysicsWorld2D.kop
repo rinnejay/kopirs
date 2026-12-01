@@ -300,14 +300,14 @@ class PhysicsWorld2D {
         this.cap = nc;
     }
 
-    int[] growI(int[] a, int nc) {
+    fn growI(int[] a, int nc) : int[] {
         int[] n = new int[nc + 1];
         int i = 0;
         while (i < a.length) { n[i] = a[i]; i = i + 1; }
         return n;
     }
 
-    float[] growF(float[] a, int nc) {
+    fn growF(float[] a, int nc) : float[] {
         float[] n = new float[nc + 1];
         int i = 0;
         while (i < a.length) { n[i] = a[i]; i = i + 1; }

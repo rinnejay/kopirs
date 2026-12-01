@@ -13,7 +13,7 @@ use File;
 
 class Config {
 
-    static int[] parse(String text) {
+    fn parse(String text) : int[] {
         int lines = Str.countByte(text, 10) + 2;
         int[] m = MapSS.make(lines + 8, text.length + 32);
         String[] ls = Str.lines(text);
@@ -48,7 +48,7 @@ class Config {
         return m;
     }
 
-    static int[] parseFile(String path) { return parse(File.readText(path)); }
+    fn parseFile(String path) : int[] { return parse(File.readText(path)); }
 
     fn get(int[] cfg, String key) : String { return MapSS.get(cfg, key); }
 
@@ -69,10 +69,10 @@ class Config {
 
     fn has(int[] cfg, String key) : boolean { return MapSS.has(cfg, key); }
 
-    static String[] keys(int[] cfg) { return MapSS.keys(cfg); }
+    fn keys(int[] cfg) : String[] { return MapSS.keys(cfg); }
 
     /* ambil semua kunci dalam satu seksi, tanpa prefiks "seksi." */
-    static int[] section(int[] cfg, String name) {
+    fn section(int[] cfg, String name) : int[] {
         String[] ks = MapSS.keys(cfg);
         String p = name + ".";
         int n = 0;

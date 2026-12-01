@@ -437,7 +437,7 @@ class GlesSubmit {
     }
 
     // akses stream untuk debug
-    float[] getStream() { return this.vd; }
+    fn getStream() : float[] { return this.vd; }
 
     fn bindTexture(int tex)  {
         // 0 = tekstur putih (batch polos); sampling texture 0 = hitam

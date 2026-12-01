@@ -22,7 +22,7 @@ class BigInt {
     fn MASK() : int { return 65535; }
 
     /* buang nol di depan; array kosong = nilai 0 */
-    private static int[] norm(int[] x) {
+    fn norm(int[] x) : int[] {
         int n = x.length;
         while (n > 0 && x[n - 1] == 0) n = n - 1;
         if (n == x.length) return x;
@@ -31,7 +31,7 @@ class BigInt {
         return out;
     }
 
-    static int[] copy(int[] x) {
+    fn copy(int[] x) : int[] {
         int[] out = new int[x.length];
         for (int i = 0; i < x.length; i++) out[i] = x[i];
         return out;
@@ -45,7 +45,7 @@ class BigInt {
     /* ── konversi ────────────────────────────────────────────────── */
 
     /* int (32-bit bertanda, non-negatif) → big */
-    static int[] fromInt(int v) {
+    fn fromInt(int v) : int[] {
         if (v <= 0) return new int[0];
         long x = (long)v;
         int[] out = new int[2];
@@ -65,7 +65,7 @@ class BigInt {
 
     /* byte big-endian → big.
      * limb 0 = least-significant → baca dari byte terakhir. */
-    static int[] fromBytes(int[] b) {
+    fn fromBytes(int[] b) : int[] {
         int n = (b.length + 1) / 2;
         int[] out = new int[n];
         int i = 0;
@@ -83,7 +83,7 @@ class BigInt {
 
     /* big → byte big-endian (panjang len, depan nol).
      *_byte panjang ganjil_: byte terakhir hanya separuh limb. */
-    static int[] toBytes(int[] x, int len) {
+    fn toBytes(int[] x, int len) : int[] {
         int[] out = new int[len > 0 ? len : 0];
         int i = 0;
         int p = len - 1;
@@ -110,7 +110,7 @@ class BigInt {
     /* ── aritmetika dasar ────────────────────────────────────────── */
 
     /* a + b */
-    static int[] add(int[] a, int[] b) {
+    fn add(int[] a, int[] b) : int[] {
         int n = a.length > b.length ? a.length : b.length;
         int[] out = new int[n + 1];
         int carry = 0;
@@ -126,7 +126,7 @@ class BigInt {
     }
 
     /* a - b (panggil hanya bila a >= b) */
-    static int[] sub(int[] a, int[] b) {
+    fn sub(int[] a, int[] b) : int[] {
         int n = a.length > b.length ? a.length : b.length;
         int[] out = new int[n];
         int borrow = 0;
@@ -141,7 +141,7 @@ class BigInt {
     }
 
     /* a * b */
-    static int[] mul(int[] a, int[] b) {
+    fn mul(int[] a, int[] b) : int[] {
         if (isZero(a) || isZero(b)) return new int[0];
         int[] out = new int[a.length + b.length + 1];
         for (int i = 0; i < a.length; i++) {
@@ -177,7 +177,7 @@ class BigInt {
     }
 
     /* a >> n (bagi 2^n, bulat ke bawah) */
-    static int[] shr(int[] a, int n) {
+    fn shr(int[] a, int n) : int[] {
         int limbShift = n / 16;
         int bitShift = n % 16;
         int[] out = new int[a.length + 1];
@@ -193,7 +193,7 @@ class BigInt {
     }
 
     /* a << n */
-    static int[] shl(int[] a, int n) {
+    fn shl(int[] a, int n) : int[] {
         if (isZero(a)) return new int[0];
         int limbShift = n / 16;
         int bitShift = n % 16;
@@ -222,12 +222,12 @@ class BigInt {
 
     /* hasil: kuosien (which=0) atau sisa (which=1).
      * Kopi tak mendukung array bersarang, jadi dipisah dua fungsi. */
-    static int[] div(int[] a, int[] b) { return divmod(a, b, 0); }
+    fn div(int[] a, int[] b) : int[] { return divmod(a, b, 0); }
 
     /* sisa pembagian */
-    static int[] rem(int[] a, int[] b) { return divmod(a, b, 1); }
+    fn rem(int[] a, int[] b) : int[] { return divmod(a, b, 1); }
 
-    private static int[] divmod(int[] a, int[] b, int which) {
+    fn divmod(int[] a, int[] b, int which) : int[] {
         if (isZero(b)) return new int[0];
         if (cmp(a, b) < 0) {
             if (which == 0) return new int[0];
@@ -286,7 +286,7 @@ class BigInt {
     }
 
     /* sisa a mod m */
-    static int[] mod(int[] a, int[] m) {
+    fn mod(int[] a, int[] m) : int[] {
         if (isZero(m)) return new int[0];
         return divmod(a, m, 1);
     }
@@ -294,7 +294,7 @@ class BigInt {
     /* ── pangkat & invers ────────────────────────────────────────── */
 
     /* (base^exp) mod m */
-    static int[] modexp(int[] base, int[] exp, int[] m) {
+    fn modexp(int[] base, int[] exp, int[] m) : int[] {
         if (isZero(m)) return new int[0];
         if (isZero(exp)) return fromInt(1);
         int[] result = fromInt(1);
@@ -308,7 +308,7 @@ class BigInt {
     }
 
     /* FPB (Euclid) */
-    static int[] gcd(int[] a, int[] b) {
+    fn gcd(int[] a, int[] b) : int[] {
         int[] x = a;
         int[] y = b;
         while (!isZero(y)) {
@@ -323,7 +323,7 @@ class BigInt {
      * BigInt hanya menyimpan nilai non-negatif, jadi koefisien s dijaga
      * tetap residu mod m: s2 = (s0 - q*s1) mod m dilakukan dengan
      * pengurangan bersyarat (sub hanya untuk a >= b). */
-    static int[] modInv(int[] a, int[] m) {
+    fn modInv(int[] a, int[] m) : int[] {
         if (isZero(m)) return new int[0];
         int[] r0 = copy(m);
         int[] r1 = mod(a, m);
@@ -369,7 +369,7 @@ class BigInt {
     }
 
     /* teks desimal → big */
-    static int[] fromDecimal(String s) {
+    fn fromDecimal(String s) : int[] {
         int[] acc = new int[0];
         int i = 0;
         int n = s.length;

@@ -94,7 +94,7 @@ class Checksum {
         return v;
     }
 
-    static int[] vliEncode(long v) {
+    fn vliEncode(long v) : int[] {
         int n = 1;
         long t = v >>> 7;
         while (t != 0L) {

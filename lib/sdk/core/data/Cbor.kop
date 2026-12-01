@@ -12,24 +12,24 @@
 
 class Cbor {
 
-    static int[] one(int v) {
+    fn one(int v) : int[] {
         int[] o = new int[1];
         o[0] = v;
         return o;
     }
 
-    static int[] cat(int[] a, int[] b) {
+    fn cat(int[] a, int[] b) : int[] {
         int[] o = new int[a.length + b.length];
         for (int i = 0; i < a.length; i++) o[i] = a[i];
         for (int i = 0; i < b.length; i++) o[a.length + i] = b[i];
         return o;
     }
 
-    static int[] encNil() { return one(0xf6); }
+    fn encNil() : int[] { return one(0xf6); }
 
-    static int[] encBool(int b) { return one(0xf4 + (b & 1)); }
+    fn encBool(int b) : int[] { return one(0xf4 + (b & 1)); }
 
-    static int[] encInt(int v) {
+    fn encInt(int v) : int[] {
         int zz = (v < 0) ? (-2 * v - 1) : (2 * v);
         if (zz < 24) { int[] o = new int[1]; o[0] = zz; return o; }
         int[] tmp = new int[5];
@@ -42,7 +42,7 @@ class Cbor {
         return out;
     }
 
-    static int[] encBin(int[] b) {
+    fn encBin(int[] b) : int[] {
         int n = b.length;
         int[] out = new int[n + 2];
         if (n < 24) { out[0] = 0x40 | n; for (int i = 0; i < n; i++) out[1 + i] = b[i]; }
@@ -50,7 +50,7 @@ class Cbor {
         return out;
     }
 
-    static int[] encStr(String s) {
+    fn encStr(String s) : int[] {
         int[] utf = new int[s.length];
         int k = 0;
         for (int i = 0; i < s.length; i++) { utf[k] = s[i] & 255; k++; }
@@ -61,21 +61,21 @@ class Cbor {
         return out;
     }
 
-    static int[] arrHead(int n) {
+    fn arrHead(int n) : int[] {
         if (n <= 0) { int[] o = new int[1]; o[0] = 0x80; return o; }
         int[] o = new int[1];
         o[0] = 0x80 | (n - 1);
         return o;
     }
 
-    static int[] mapHead(int n) {
+    fn mapHead(int n) : int[] {
         int[] o = new int[1];
         if (n <= 0) o[0] = 0xa0;
         else o[0] = 0xa0 | (n - 1);
         return o;
     }
 
-    static int[] encArr(int[] items, int n) {
+    fn encArr(int[] items, int n) : int[] {
         int[] head = arrHead(n);
         int[] out = new int[head.length + items.length];
         for (int i = 0; i < head.length; i++) out[i] = head[i];
@@ -83,7 +83,7 @@ class Cbor {
         return out;
     }
 
-    static int[] encMap(int[] pairs, int n) {
+    fn encMap(int[] pairs, int n) : int[] {
         int[] head = mapHead(n);
         int[] out = new int[head.length + pairs.length];
         for (int i = 0; i < head.length; i++) out[i] = head[i];

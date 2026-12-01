@@ -12,14 +12,14 @@
 
 class List {
 
-    static int[] make(int cap) {
+    fn make(int cap) : int[] {
         if (cap < 1) cap = 1;
         int[] xs = new int[2 + cap];
         xs[1] = cap;
         return xs;
     }
 
-    static int[] from(int[] src) {
+    fn from(int[] src) : int[] {
         int[] xs = make(src.length);
         for (int i = 0; i < src.length; i++) xs[2 + i] = src[i];
         xs[0] = src.length;
@@ -46,7 +46,7 @@ class List {
         return true;
     }
 
-    static int[] grow(int[] xs, int need) {
+    fn grow(int[] xs, int need) : int[] {
         int c = xs[1];
         if (c < 1) c = 1;
         while (c < xs[0] + need) c = c * 2;
@@ -57,14 +57,14 @@ class List {
         return n;
     }
 
-    static int[] add(int[] xs, int v) {
+    fn add(int[] xs, int v) : int[] {
         xs = grow(xs, 1);
         xs[2 + xs[0]] = v;
         xs[0] = xs[0] + 1;
         return xs;
     }
 
-    static int[] addAll(int[] xs, int[] vs) {
+    fn addAll(int[] xs, int[] vs) : int[] {
         xs = grow(xs, vs.length);
         int at = xs[0];
         for (int i = 0; i < vs.length; i++) xs[2 + at + i] = vs[i];
@@ -72,7 +72,7 @@ class List {
         return xs;
     }
 
-    static int[] insertAt(int[] xs, int i, int v) {
+    fn insertAt(int[] xs, int i, int v) : int[] {
         if (i < 0) i = 0;
         if (i > xs[0]) i = xs[0];
         xs = grow(xs, 1);
@@ -82,14 +82,14 @@ class List {
         return xs;
     }
 
-    static int[] removeAt(int[] xs, int i) {
+    fn removeAt(int[] xs, int i) : int[] {
         if (i < 0 || i >= xs[0]) return xs;
         for (int k = i; k + 1 < xs[0]; k++) xs[2 + k] = xs[2 + k + 1];
         xs[0] = xs[0] - 1;
         return xs;
     }
 
-    static int[] removeValue(int[] xs, int v) {
+    fn removeValue(int[] xs, int v) : int[] {
         int i = indexOf(xs, v);
         if (i < 0) return xs;
         return removeAt(xs, i);
@@ -115,15 +115,15 @@ class List {
 
     fn clear(int[] xs)  { xs[0] = 0; }
 
-    static int[] copy(int[] xs) { return from(toArray(xs)); }
+    fn copy(int[] xs) : int[] { return from(toArray(xs)); }
 
-    static int[] toArray(int[] xs) {
+    fn toArray(int[] xs) : int[] {
         int[] out = new int[xs[0]];
         for (int i = 0; i < xs[0]; i++) out[i] = xs[2 + i];
         return out;
     }
 
-    static int[] reverse(int[] xs) {
+    fn reverse(int[] xs) : int[] {
         int[] out = toArray(xs);
         int i = 0;
         int j = out.length - 1;

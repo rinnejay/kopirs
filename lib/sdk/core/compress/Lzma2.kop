@@ -20,14 +20,14 @@ use Lzma;
 
 class Lzma2 {
 
-    static int[] decompress(int[] data) {
+    fn decompress(int[] data) : int[] {
         int[] status = new int[1];
         int[] r = Lzma2.decode(data, status);
         if (status[0] != 0) return new int[0];
         return r;
     }
 
-    static int[] decode(int[] data, int[] status) {
+    fn decode(int[] data, int[] status) : int[] {
         return Lzma2.decodeFrom(data, 0, status);
     }
 
@@ -76,7 +76,7 @@ class Lzma2 {
     fn maxChunkSize() : int { return 1 << 20; }
     fn minChunkSize() : int { return 4096; }
 
-    static int[] slice(int[] data, int off, int n) {
+    fn slice(int[] data, int off, int n) : int[] {
         int[] r = new int[n];
         for (int i = 0; i < n; i++) r[i] = data[off + i] & 255;
         return r;
@@ -137,15 +137,15 @@ class Lzma2 {
         return chunk;
     }
 
-    static int[] compress(int[] data) {
+    fn compress(int[] data) : int[] {
         return Lzma2.compressWith(data, 3, 0, 2, 1 << 16);
     }
 
-    static int[] compressPreset(int[] data, int preset) {
+    fn compressPreset(int[] data, int preset) : int[] {
         return Lzma2.compressWith(data, 3, 0, 2, Lzma.presetDict(preset));
     }
 
-    static int[] compressWith(int[] data, int lc, int lp, int pb, int dictSize) {
+    fn compressWith(int[] data, int lc, int lp, int pb, int dictSize) : int[] {
         int props = (pb * 5 + lp) * 9 + lc;
         int cap = data.length + (data.length / 4096 + 2) * 8 + 16;
         int[] out = new int[cap];
@@ -162,7 +162,7 @@ class Lzma2 {
         return r;
     }
 
-    static int[] decodeFrom(int[] data, int off, int[] status) {        status[0] = 0;
+    fn decodeFrom(int[] data, int off, int[] status) : int[] {        status[0] = 0;
         LzmaDec d = new LzmaDec(3, 0, 2);
         int pos = off;
         int haveProps = 0;
@@ -318,7 +318,7 @@ class Lzma2DecStream {
         this.outLen = this.outLen + 1;
     }
 
-    int[] push(int[] data) {
+    fn push(int[] data) : int[] {
         this.outLen = 0;
         if (this.error != 0) return new int[0];
         this.appendIn(data);
@@ -450,7 +450,7 @@ class Lzma2EncStream {
         this.out = n;
     }
 
-    int[] drain() {
+    fn drain() : int[] {
         int[] r = new int[this.outLen];
         for (int i = 0; i < this.outLen; i++) r[i] = this.out[i];
         this.outLen = 0;
@@ -462,7 +462,7 @@ class Lzma2EncStream {
         for (int i = 0; i < this.len; i++) this.buf[i] = this.buf[i + k];
     }
 
-    int[] push(int[] data) {
+    fn push(int[] data) : int[] {
         if (this.finished != 0) return new int[0];
         this.ensureBuf(data.length);
         for (int i = 0; i < data.length; i++) {
@@ -481,7 +481,7 @@ class Lzma2EncStream {
         return this.drain();
     }
 
-    int[] finish() {
+    fn finish() : int[] {
         if (this.finished != 0) return new int[0];
         while (this.len > 0) {
             this.ensureOut(Lzma2.maxChunkSize() + 16);

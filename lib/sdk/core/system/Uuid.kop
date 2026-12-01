@@ -56,7 +56,7 @@ class Uuid {
     }
 
     /* teks UUID → 16 byte; kosong bila tidak valid */
-    static int[] parse(String s) {
+    fn parse(String s) : int[] {
         int[] out = new int[16];
         int n = 0;
         int i = 0;

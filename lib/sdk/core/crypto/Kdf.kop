@@ -9,13 +9,13 @@ use Hash;
 class Kdf {
 
     /* HKDF-Extract: PRK = HMAC(salt, IKM) */
-    static int[] extract(int[] salt, int[] ikm) {
+    fn extract(int[] salt, int[] ikm) : int[] {
         return Hash.hmac(salt, ikm);
     }
 
     /* HKDF-Expand: OKM = T(1) | T(2) | ... (L byte)
      * T(i) = HMAC(PRK, T(i-1) | info | i)   dengan i byte tunggal */
-    static int[] expand(int[] prk, int[] info, int len) {
+    fn expand(int[] prk, int[] info, int len) : int[] {
         int nblk = (len + 31) / 32;
         int[] previous = new int[0];
         int[] out = new int[nblk * 32];
@@ -37,19 +37,19 @@ class Kdf {
         return cut;
     }
 
-    static int[] concat(int[] a, int[] b) {
+    fn concat(int[] a, int[] b) : int[] {
         int[] out = new int[a.length + b.length];
         for (int i = 0; i < a.length; i++) out[i] = a[i];
         for (int i = 0; i < b.length; i++) out[a.length + i] = b[i];
         return out;
     }
 
-    static int[] concat3(int[] a, int[] b, int[] c) {
+    fn concat3(int[] a, int[] b, int[] c) : int[] {
         return concat(concat(a, b), c);
     }
 
     /* uint16 big-endian dua byte */
-    static int[] u16(int v) {
+    fn u16(int v) : int[] {
         int[] b = new int[2];
         b[0] = (v >>> 8) & 255;
         b[1] = v & 255;
@@ -57,7 +57,7 @@ class Kdf {
     }
 
     /* "tls13 " — ukuran 6 byte tetap */
-    static int[] tls13() {
+    fn tls13() : int[] {
         int[] l = new int[6];
         l[0] = 116; l[1] = 108; l[2] = 115; l[3] = 49; l[4] = 51; l[5] = 32;
         return l;
@@ -67,7 +67,7 @@ class Kdf {
      * HkdfLabel = uint16(Length)
      *           | uint8(len("tls13 " + Label)) | "tls13 " | Label
      *           | uint8(Context.len) | Context         (RFC 8446 §7.1) */
-    static int[] expandLabel(int[] secret, int[] label, int[] context, int len) {
+    fn expandLabel(int[] secret, int[] label, int[] context, int len) : int[] {
         int[] lab = concat(tls13(), label);
         int[] hx = new int[lab.length + 1];
         hx[0] = lab.length;                       /* uint8 len: "tls13 " | label */
@@ -80,7 +80,7 @@ class Kdf {
     }
 
     /* Derive-Secret(Secret, Label, Messages) = ExpandLabel(Secret, Label, SHA256(messages), 32) */
-    static int[] deriveSecret(int[] secret, int[] label, int[] msgs) {
+    fn deriveSecret(int[] secret, int[] label, int[] msgs) : int[] {
         return expandLabel(secret, label, Hash.sha256(msgs), 32);
     }
 }

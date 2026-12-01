@@ -18,7 +18,7 @@ use Str;
 class Csv {
 
     /* field satu baris CSV; kuotasi dihormati */
-    static String[] parseRow(String line) {
+    fn parseRow(String line) : String[] {
         String[] out = new String[8];
         int n = 0;
         int[] cur = new int[32];
@@ -67,7 +67,7 @@ class Csv {
         return trimTo(out, n);
     }
 
-    private static int[] append(int[] b, int n, int c) {
+    fn append(int[] b, int n, int c) : int[] {
         if (n >= b.length) {
             int[] bigger = new int[b.length * 2];
             for (int i = 0; i < n; i++) bigger[i] = b[i];
@@ -77,13 +77,13 @@ class Csv {
         return b;
     }
 
-    private static int[] slice(int[] b, int n) {
+    fn slice(int[] b, int n) : int[] {
         int[] out = new int[n];
         for (int i = 0; i < n; i++) out[i] = b[i];
         return out;
     }
 
-    private static String[] put(String[] a, int n, String s) {
+    fn put(String[] a, int n, String s) : String[] {
         if (n >= a.length) {
             String[] bigger = new String[a.length * 2];
             for (int i = 0; i < n; i++) bigger[i] = a[i];
@@ -94,7 +94,7 @@ class Csv {
         return a;
     }
 
-    private static String[] trimTo(String[] a, int n) {
+    fn trimTo(String[] a, int n) : String[] {
         if (n == a.length) return a;
         String[] out = new String[n];
         for (int i = 0; i < n; i++) out[i] = a[i];
@@ -141,7 +141,7 @@ class Csv {
     }
 
     /* pecah teks menjadi baris (CRLF/LF); tanpa baris kosong di akhir */
-    static String[] lines(String text) {
+    fn lines(String text) : String[] {
         String[] out = new String[8];
         int n = 0;
         int[] cur = new int[64];
@@ -176,7 +176,7 @@ class Csv {
     }
 
     /* jumlah field tiap baris */
-    static int[] rowLengths(String text) {
+    fn rowLengths(String text) : int[] {
         String[] ls = lines(text);
         int[] out = new int[ls.length];
         for (int i = 0; i < ls.length; i++) out[i] = parseRow(ls[i]).length;

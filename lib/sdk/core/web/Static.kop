@@ -12,7 +12,7 @@ class Static {
     fn mime(String path) : String { return Mime.of(path); }
 
     /* sajikan file; tolak path traversal "..". */
-    static int[] serve(String path) {
+    fn serve(String path) : int[] {
         if (Str.contains(path, "..")) return HttpServer.forbidden();
         int fd = File.openRead(path);
         if (fd < 0) return HttpServer.notFound();
@@ -38,7 +38,7 @@ class Static {
     }
 
     /* respons file dengan ETag, Range, dan 304 (v1.24) */
-    static int[] serveReqKA(int[] req, String path, int keep) {
+    fn serveReqKA(int[] req, String path, int keep) : int[] {
         if (Str.contains(path, ".."))
             return HttpServer.responseKA(403, "text/plain; charset=utf-8", "forbidden\n", keep);
         String p = path;
@@ -73,10 +73,10 @@ class Static {
         return HttpServer.respond(200, Mime.of(p), body, extra2, keep);
     }
 
-    static int[] serveReq(int[] req, String path) { return serveReqKA(req, path, 0); }
+    fn serveReq(int[] req, String path) : int[] { return serveReqKA(req, path, 0); }
 
     /* varian keep-alive */
-    static int[] serveKA(String path, int keep) {
+    fn serveKA(String path, int keep) : int[] {
         if (Str.contains(path, "..")) {
             return HttpServer.responseKA(403, "text/plain; charset=utf-8",
                                          "forbidden\n", keep);

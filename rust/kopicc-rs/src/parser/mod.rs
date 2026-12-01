@@ -54,6 +54,8 @@ pub struct Parser {
     curfn: Option<String>,
     /// Counter untuk anonymous class dari lambda-to-trait.
     lam_class_counter: i32,
+    /// Namespace saat ini sedang di-parse (untuk nama yang di-kualifikasi).
+    curns: Option<String>,
 }
 
 /// Converts a token payload to a `String`.
@@ -84,6 +86,7 @@ impl Parser {
             header_mode: false,
             curfn: None,
             lam_class_counter: 0,
+            curns: None,
         }
     }
 
@@ -785,11 +788,44 @@ impl Parser {
             self.expect(T_ID, "nama metode setelah '.'");
             cls = first;
         } else if self.at(T_DCOLON) {
-            self.advance();
-            name = self.peek_text();
-            self.expect(T_ID, "nama metode setelah '::'");
-            cls = first;
-            is_pcall = true;
+            // Build qualified name: `A::B::C::...`
+            let mut qualified = first.clone();
+            while self.at(T_DCOLON) {
+                self.advance();
+                let part = self.peek_text();
+                self.expect(T_ID, "nama setelah '::'");
+                qualified = format!("{qualified}::{part}");
+            }
+            // Check if `A::B::C` is a known class -> constructor call `A::B::C()`
+            if self.prog.find_class(&qualified).is_some() && self.at(u16::from(b'(')) {
+                // Constructor call: `A::B::C()` -> NEWOBJ
+                self.expect(u16::from(b'('), "'(' setelah nama class");
+                let mut args: Vec<Box<Node>> = Vec::new();
+                if !self.at(u16::from(b')')) {
+                    loop {
+                        args.push(self.expr());
+                        if self.at(u16::from(b',')) {
+                            self.advance();
+                            continue;
+                        }
+                        break;
+                    }
+                }
+                self.expect(u16::from(b')'), "')' setelah argumen constructor");
+                let narg = args.len() as i64;
+                let list = crate::parser::list_from(args);
+                let mut n = self.newnode(ex::NEWOBJ, line);
+                n.str_ = Some(qualified);
+                n.a = list;
+                n.ival = narg;
+                return n;
+            } else {
+                // Static method call: `A::B::method()` - last part is method name
+                let parts: Vec<&str> = qualified.split("::").collect();
+                name = parts.last().unwrap().to_string();
+                cls = parts[..parts.len()-1].join("::");
+                is_pcall = true;
+            }
         }
         let mut n = self.newnode(if is_pcall { ex::PCALL } else { ex::CALL }, line);
         if is_pcall {
@@ -1354,6 +1390,54 @@ impl Parser {
         }
         let mut ex = self.newnode(st::EXPR, line);
         ex.a = Some(self.call_node(line));
+        // Handle postfix: .method() calls after qualified constructor calls
+        // e.g. MyLib::Database().connect()
+        while self.at(u16::from(b'.')) {
+            self.advance(); // consume '.'
+            let mname = self.peek_text();
+            self.expect(T_ID, "nama metode setelah '.'");
+            self.expect(u16::from(b'('), "'(' setelah nama metode");
+            let mut args: Vec<Box<Node>> = Vec::new();
+            if !self.at(u16::from(b')')) {
+                loop {
+                    args.push(self.expr());
+                    if self.at(u16::from(b',')) {
+                        self.advance();
+                        continue;
+                    }
+                    break;
+                }
+            }
+            self.expect(u16::from(b')'), "')'");
+            let narg = args.len() as i64;
+            // Get the receiver (previous expression result)
+            let receiver = ex.a.take().unwrap();
+            // Build method call CALL node with receiver as first arg
+            let mut call = self.newnode(ex::CALL, line);
+            // Get receiver's qualified name for str_ (e.g. "MyLib::Database.connect")
+            let receiver_name = match receiver.kind {
+                ex::NEWOBJ => receiver.str_.clone().unwrap_or_default(),
+                ex::VAR => receiver.str_.clone().unwrap_or_default(),
+                ex::FLD => receiver.str_.clone().unwrap_or_default(),
+                _ => String::new(),
+            };
+            call.str_ = Some(if receiver_name.is_empty() {
+                mname.clone()
+            } else {
+                format!("{receiver_name}.{mname}")
+            });
+            call.cls = Some(if receiver_name.is_empty() {
+                String::new()
+            } else {
+                receiver_name
+            });
+            let mut all_args: Vec<Box<Node>> = Vec::new();
+            all_args.push(receiver);
+            all_args.extend(args);
+            call.a = crate::parser::list_from(all_args);
+            call.ival = (narg + 1) as i64;
+            ex.a = Some(call);
+        }
         self.expect(u16::from(b';'), "';' setelah pemanggilan metode");
         ex
     }
@@ -1373,7 +1457,7 @@ impl Parser {
             } else if self.at(KW_STRUCT) {
                 self.parse_class(true, false);
             } else if self.at(KW_NAMESPACE) {
-                self.parse_class(false, true);
+                self.parse_namespace();
             } else if self.at(KW_FN) {
                 self.parse_fn_def();
             } else {
@@ -1390,7 +1474,14 @@ impl Parser {
         let line = self.peek_line();
         let name = self.peek_text();
         self.expect(T_ID, "nama fungsi");
-        
+
+        // Prepend namespace prefix for qualified names (e.g. `NS::myFunc`)
+        let qualified_name = if let Some(ref ns) = self.prog.curns {
+            format!("{ns}::{name}")
+        } else {
+            name.clone()
+        };
+
         // Check for trait-typed return: `fn name() : TraitName { }`
         let (ret, retcls) = if self.at(u16::from(b':')) || self.at(T_ARROW) {
             self.advance();
@@ -1398,16 +1489,16 @@ impl Parser {
         } else {
             (T_VOID, None)
         };
-        
+
         self.expect(u16::from(b'('), "'(' setelah nama fungsi");
         let mut params = self.parse_params(None);
         self.expect(u16::from(b')'), "')' setelah parameter");
-        
+
         let body = self.stmt_or_block();
-        
+
         let m = Method {
             cls: String::new(), // standalone function has no class
-            name: name.clone(),
+            name: qualified_name.clone(),
             ret,
             retcls,
             params,
@@ -1419,11 +1510,155 @@ impl Parser {
         self.prog.fns.insert(0, m.clone());
         // Also add to methods so codegen can find it (mainidx, etc.)
         self.prog.methods.insert(0, m.clone());
-        
+
         // Set main index if this is main
-        if name == "main" {
+        if qualified_name == "main" {
             self.prog.mainidx = self.prog.fns.len() as i32 - 1;
         }
+    }
+
+    /// Parses a C++-style namespace declaration:
+    /// `namespace Name { ... }`
+    /// Inside can be: class, trait, enum, struct, namespace, fn declarations.
+    fn parse_namespace(&mut self) {
+        self.advance(); // consume 'namespace'
+        let line = self.peek_line();
+        let name = self.peek_text();
+        self.expect(T_ID, "nama namespace");
+
+        // Check if namespace already exists
+        let ns_ref = if let Some(existing) = self.prog.find_namespace(&name) {
+            existing
+        } else {
+            let ns = NamespaceDef {
+                name: name.clone(),
+                ..NamespaceDef::default()
+            };
+            let ns_ref = Rc::new(RefCell::new(ns));
+            self.prog.namespaces.insert(0, ns_ref.clone());
+            ns_ref
+        };
+
+        let saved_ns = self.prog.curns.clone();
+        self.prog.curns = Some(name.clone());
+
+        self.expect(u16::from(b'{'), "'{' setelah nama namespace");
+
+        while !self.at(u16::from(b'}')) {
+            if self.at(KW_ENUM) {
+                self.parse_enum_in_ns(&ns_ref);
+            } else if self.at(KW_TRAIT) {
+                self.parse_trait_in_ns(&ns_ref);
+            } else if self.at(KW_STRUCT) {
+                self.parse_class_in_ns(true, &ns_ref);
+            } else if self.at(KW_NAMESPACE) {
+                self.parse_namespace_in_ns(&ns_ref);
+            } else if self.at(KW_FN) {
+                self.parse_fn_def_in_ns(&ns_ref);
+            } else {
+                // Also allow class declarations in namespace
+                self.parse_class_in_ns(false, &ns_ref);
+            }
+        }
+        self.expect(u16::from(b'}'), "'}' tutup namespace");
+
+        self.prog.curns = saved_ns;
+    }
+
+    /// Parses a class declaration inside a namespace.
+    fn parse_class_in_ns(&mut self, is_struct: bool, ns_ref: &NamespaceRef) {
+        let ns_name = ns_ref.borrow().name.clone();
+        let saved_ns = self.prog.curns.clone();
+        self.prog.curns = Some(ns_name.clone());
+
+        self.parse_class(is_struct, false);
+
+        // Register the newly created class in the namespace's vectors
+        if let Some(last_class) = self.prog.classes.first().cloned() {
+            let cls_name = last_class.borrow().name.clone();
+            // Only register if it belongs to this namespace (name starts with ns_name::)
+            if cls_name.starts_with(&format!("{ns_name}::")) {
+                ns_ref.borrow_mut().classes.push(last_class.clone());
+            }
+        }
+
+        self.prog.curns = saved_ns;
+    }
+
+    /// Parses a trait declaration inside a namespace.
+    fn parse_trait_in_ns(&mut self, ns_ref: &NamespaceRef) {
+        let ns_name = ns_ref.borrow().name.clone();
+        let saved_ns = self.prog.curns.clone();
+        self.prog.curns = Some(ns_name.clone());
+
+        self.parse_trait();
+
+        // Register the newly created trait in the namespace's vectors
+        if let Some(last_trait) = self.prog.traits.first().cloned() {
+            let trait_name = last_trait.borrow().name.clone();
+            if trait_name.starts_with(&format!("{ns_name}::")) {
+                ns_ref.borrow_mut().traits.push(last_trait.clone());
+            }
+        }
+
+        self.prog.curns = saved_ns;
+    }
+
+    /// Parses an enum declaration inside a namespace.
+    fn parse_enum_in_ns(&mut self, ns_ref: &NamespaceRef) {
+        let ns_name = ns_ref.borrow().name.clone();
+        let saved_ns = self.prog.curns.clone();
+        self.prog.curns = Some(ns_name.clone());
+
+        self.parse_enum();
+
+        // Register the newly created enum in the namespace's vectors
+        if let Some(last_enum) = self.prog.enums.first().cloned() {
+            let enum_name = last_enum.borrow().name.clone();
+            if enum_name.starts_with(&format!("{ns_name}::")) {
+                ns_ref.borrow_mut().enums.push(last_enum.clone());
+            }
+        }
+
+        self.prog.curns = saved_ns;
+    }
+
+    /// Parses a function definition inside a namespace.
+    fn parse_fn_def_in_ns(&mut self, ns_ref: &NamespaceRef) {
+        let ns_name = ns_ref.borrow().name.clone();
+        let saved_ns = self.prog.curns.clone();
+        self.prog.curns = Some(ns_name.clone());
+
+        self.parse_fn_def();
+
+        // Register the newly created function in the namespace's vectors
+        if let Some(last_fn) = self.prog.fns.first().cloned() {
+            let fn_name = last_fn.borrow().name.clone();
+            if fn_name.starts_with(&format!("{ns_name}::")) {
+                ns_ref.borrow_mut().fns.push(last_fn.clone());
+            }
+        }
+
+        self.prog.curns = saved_ns;
+    }
+
+    /// Parses a nested namespace declaration.
+    fn parse_namespace_in_ns(&mut self, parent_ns_ref: &NamespaceRef) {
+        let parent_name = parent_ns_ref.borrow().name.clone();
+        let saved_ns = self.prog.curns.clone();
+        self.prog.curns = Some(parent_name.clone());
+
+        self.parse_namespace();
+
+        // Register the newly created nested namespace
+        if let Some(last_ns) = self.prog.namespaces.first().cloned() {
+            let ns_name = last_ns.borrow().name.clone();
+            if ns_name.starts_with(&format!("{parent_name}::")) {
+                parent_ns_ref.borrow_mut().namespaces.push(last_ns.clone());
+            }
+        }
+
+        self.prog.curns = saved_ns;
     }
 }
 

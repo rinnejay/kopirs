@@ -13,7 +13,7 @@ use Str;
 
 class Test {
 
-    static int[] make() { return new int[2]; }
+    fn make() : int[] { return new int[2]; }
 
     fn passed(int[] t) : int { return t[0]; }
     fn failed(int[] t) : int { return t[1]; }

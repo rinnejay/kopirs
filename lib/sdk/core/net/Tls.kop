@@ -47,31 +47,31 @@ class Tls {
 
     /* ── utili byte ─────────────────────────────────────────────── */
 
-    static int[] cat(int[] a, int[] b) {
+    fn cat(int[] a, int[] b) : int[] {
         int[] out = new int[a.length + b.length];
         for (int i = 0; i < a.length; i++) out[i] = a[i];
         for (int i = 0; i < b.length; i++) out[a.length + i] = b[i];
         return out;
     }
 
-    static int[] cat3(int[] a, int[] b, int[] c) {
+    fn cat3(int[] a, int[] b, int[] c) : int[] {
         return cat(cat(a, b), c);
     }
 
-    static int[] arr1(int a) {
+    fn arr1(int a) : int[] {
         int[] b = new int[1];
         b[0] = a;
         return b;
     }
 
-    static int[] arr2(int a, int b) {
+    fn arr2(int a, int b) : int[] {
         int[] c = new int[2];
         c[0] = a;
         c[1] = b;
         return c;
     }
 
-    static int[] arr3(int a, int b, int cc) {
+    fn arr3(int a, int b, int cc) : int[] {
         int[] c = new int[3];
         c[0] = a;
         c[1] = b;
@@ -79,20 +79,20 @@ class Tls {
         return c;
     }
 
-    static int[] sliceOf(int[] x, int from, int len) {
+    fn sliceOf(int[] x, int from, int len) : int[] {
         int[] out = new int[len];
         for (int i = 0; i < len; i++) out[i] = x[from + i];
         return out;
     }
 
-    static int[] u16(int v) {
+    fn u16(int v) : int[] {
         int[] b = new int[2];
         b[0] = (v >>> 8) & 255;
         b[1] = v & 255;
         return b;
     }
 
-    static int[] u24(int v) {
+    fn u24(int v) : int[] {
         int[] b = new int[3];
         b[0] = (v >>> 16) & 255;
         b[1] = (v >>> 8) & 255;
@@ -110,11 +110,11 @@ class Tls {
 
     /* ── kunci + iv dari secret (RFC 8446 §7.3) ─────────────────── */
 
-    static int[] tkey(int[] secret) {
+    fn tkey(int[] secret) : int[] {
         return Kdf.expandLabel(secret, Net.bytes("key"), new int[0], 32);
     }
 
-    static int[] tiv(int[] secret) {
+    fn tiv(int[] secret) : int[] {
         return Kdf.expandLabel(secret, Net.bytes("iv"), new int[0], 12);
     }
 
@@ -123,7 +123,7 @@ class Tls {
     /* nonce = iv ^ (seq 64-bit big-endian di byte 4..11) (RFC 8446 §5.2).
      * seq 32-bit: s[0..3] nol, sehingga hanya n[8..11] yang ter-XOR.
      * Hindari shift >= 32 (UB di C). */
-    static int[] nonceOf(int[] iv, int seq) {
+    fn nonceOf(int[] iv, int seq) : int[] {
         int[] n = new int[12];
         for (int i = 0; i < 12; i++) n[i] = iv[i];
         n[8] = n[8] ^ ((seq >>> 24) & 255);
@@ -134,7 +134,7 @@ class Tls {
     }
 
     /* seal: payload + ctype → record luar penuh */
-    static int[] seal(int[] key, int[] iv, int seq, int ctype, int[] payload) {
+    fn seal(int[] key, int[] iv, int seq, int ctype, int[] payload) : int[] {
         int[] nce = nonceOf(iv, seq);
         int[] plain = new int[payload.length + 1];
         for (int i = 0; i < payload.length; i++) plain[i] = payload[i];
@@ -155,7 +155,7 @@ class Tls {
     /* open: verifikasi tag dulu, lalu unplug keystream.
      * okOut[0] = -1 galat, selain itu inner type (1..255).
      * balikan = isi plaintext (tanpa inner type). */
-    static int[] openRec(int[] key, int[] iv, int seq, int[] rec, int[] okOut) {
+    fn openRec(int[] key, int[] iv, int seq, int[] rec, int[] okOut) : int[] {
         okOut[0] = -1;
         int[] kosong = new int[0];
         if (rec.length < 22) return kosong;
@@ -181,7 +181,7 @@ class Tls {
 
     /* ── pembaca record dari fd ─────────────────────────────────── */
 
-    static int[] recvExact(int fd, int n) {
+    fn recvExact(int fd, int n) : int[] {
         int[] kosong = new int[0];
         if (n <= 0) return kosong;
         int[] out = new int[n];
@@ -197,7 +197,7 @@ class Tls {
         return out;
     }
 
-    static int[] recvRecord(int fd) {
+    fn recvRecord(int fd) : int[] {
         int[] h = recvExact(fd, 5);
         if (h.length != 5) return new int[0];
         int len = get16(h, 3);
@@ -209,18 +209,18 @@ class Tls {
 
     /* ── ClientHello ────────────────────────────────────────────── */
 
-    static int[] extOf(int id, int[] body) {
+    fn extOf(int id, int[] body) : int[] {
         return cat3(u16(id), u16(body.length), body);
     }
 
     /* ALPN (16): daftar protokol; kita tawarkan "h2" saja.
      * body = u16(len daftar) ‖ u8(len nama) ‖ nama (RFC 7301/7540) */
-    static int[] alpnExts() {
+    fn alpnExts() : int[] {
         return extOf(16, cat(u16(3), arr3(2, 104, 50)));
     }
 
     /* handshake message ClientHello (tanpa header record) */
-    static int[] chMsg(int[] sk, int[] rnd) {
+    fn chMsg(int[] sk, int[] rnd) : int[] {
         int[] pk = X25519.pk(sk);
         /* key_share (51): ClientKeyShare = u16(entry_len=36) ‖ entry,
          *                 entry = grp(0x001d) ‖ klen(u16(32)) ‖ pk — RFC 8446 §4.2.8 */
@@ -265,7 +265,7 @@ class Tls {
     /* isi fragment SH (dari record header). balikan = key_share pk
      * server (32 byte) atau kosong bila gagal. alpnOut[0] = 1 bila
      * server memilih protokol "h2" (ALPN id 16, RFC 7540 §3.3). */
-    static int[] parseSH(int[] isi, int[] alpnOut) {
+    fn parseSH(int[] isi, int[] alpnOut) : int[] {
         int[] kosong = new int[0];
         alpnOut[0] = 0;
         if (isi.length < 40) return kosong;
@@ -340,15 +340,15 @@ class Tls {
 
     /* Untuk uji: gate() pakai Rand; gateFixed dipatok kunci ephemeral.
      * Inti bersama di handshake(). */
-    static int[] gate(int ip, int port, int[] pin) {
+    fn gate(int ip, int port, int[] pin) : int[] {
         return handshake(ip, port, pin, Rand.bytes(64));
     }
 
-    static int[] gateFixed(int ip, int port, int[] pin, int[] fsk, int[] frnd) {
+    fn gateFixed(int ip, int port, int[] pin, int[] fsk, int[] frnd) : int[] {
         return handshake(ip, port, pin, cat(fsk, frnd));
     }
 
-    static int[] handshake(int ip, int port, int[] pin, int[] randSes) {
+    fn handshake(int ip, int port, int[] pin, int[] randSes) : int[] {
         int[] ctx = new int[256];
         int[] alpnOut = new int[1];
         int fd = Tcp.open(ip, port);
@@ -520,7 +520,7 @@ class Tls {
 
     /* ── app: baca data (lewat NST/alert) ───────────────────────── */
 
-    static int[] readApp(int[] ctx) {
+    fn readApp(int[] ctx) : int[] {
         int[] sorng = new int[0];
         int loops = 0;
         while (loops < 999) {

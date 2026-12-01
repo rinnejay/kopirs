@@ -23,7 +23,7 @@ class Pem {
     }
 
     /* PEM → DER; kosong bila tidak ada armor atau base64 rusak */
-    static int[] decode(String pem) {
+    fn decode(String pem) : int[] {
         int i = Str.indexOf(pem, "-----BEGIN ", 0);
         if (i < 0) return new int[0];
         int j = Str.indexOf(pem, "-----", i + 11);

@@ -140,7 +140,7 @@ class Crypto {
 
     /* XOR stream: out[i] = in[i] ^ key[i % key.length]
      * XOR nirl: pemanggilan kedua dengan key yang sama = dekripsi. */
-    static int[] xorStream(int[] inp, int[] key) {
+    fn xorStream(int[] inp, int[] key) : int[] {
         int[] out = new int[inp.length];
         for (int i = 0; i < inp.length; i++) {
             int a = inp[i] % 256;
@@ -154,7 +154,7 @@ class Crypto {
     }
 
     /* Caesar shift (+k mod 256) — disetara beserta 'uncaesar' */
-    static int[] caesar(int[] inp, int k) {
+    fn caesar(int[] inp, int k) : int[] {
         int[] out = new int[inp.length];
         for (int i = 0; i < inp.length; i++) {
             int c = (inp[i] + k) % 256;
@@ -164,7 +164,7 @@ class Crypto {
         return out;
     }
 
-    static int[] uncaesar(int[] inp, int k) {
+    fn uncaesar(int[] inp, int k) : int[] {
         return caesar(inp, 256 - (k % 256));
     }
 }

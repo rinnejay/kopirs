@@ -17,7 +17,7 @@ use Rand;
 
 class Aead {
 
-    static int[] concat(int[] a, int[] b) {
+    fn concat(int[] a, int[] b) : int[] {
         int[] out = new int[a.length + b.length];
         for (int i = 0; i < a.length; i++) out[i] = a[i];
         for (int i = 0; i < b.length; i++) out[a.length + i] = b[i];
@@ -25,7 +25,7 @@ class Aead {
     }
 
     /* nol-kan sampai kelipatan 16 (RFC 7539 §2.8 pad16) */
-    static int[] pad16(int[] a) {
+    fn pad16(int[] a) : int[] {
         int rem = a.length % 16;
         int need = 16 - rem;
         if (need == 16) return a;
@@ -34,7 +34,7 @@ class Aead {
     }
 
     /* panjang 64-bit little-endian (8 byte) */
-    static int[] le64(int n) {
+    fn le64(int n) : int[] {
         int[] b = new int[8];
         for (int i = 0; i < 4; i++) {
             b[i] = (n >>> (i * 8)) & 255;
@@ -43,16 +43,16 @@ class Aead {
     }
 
     /* one-time poly key: 32 byte pertama blok counter-0 */
-    static int[] otkPair(int[] key, int[] nonce) {
+    fn otkPair(int[] key, int[] nonce) : int[] {
         int[] zero32 = new int[32];
         return ChaCha.xctr(key, nonce, 0, zero32);
     }
 
-    static int[] ctOf(int[] key, int[] nonce, int[] msg) {
+    fn ctOf(int[] key, int[] nonce, int[] msg) : int[] {
         return ChaCha.xctr(key, nonce, 1, msg);
     }
 
-    static int[] tagOf(int[] key, int[] nonce, int[] aad, int[] ct) {
+    fn tagOf(int[] key, int[] nonce, int[] aad, int[] ct) : int[] {
         int[] otk = otkPair(key, nonce);
         int[] r = new int[16];
         int[] s = new int[16];
@@ -76,7 +76,7 @@ class Aead {
      * urutan MAC (aad ‖ pad ‖ ct ‖ panjang). */
 
     /* ciphertext ‖ tag(16) */
-    static int[] seal(int[] key, int[] nonce, int[] aad, int[] pt) {
+    fn seal(int[] key, int[] nonce, int[] aad, int[] pt) : int[] {
         int[] ct = ctOf(key, nonce, pt);
         int[] tag = tagOf(key, nonce, aad, ct);
         return concat(ct, tag);
@@ -92,7 +92,7 @@ class Aead {
     }
 
     /* plaintext, atau array kosong bila tag tidak cocok */
-    static int[] open(int[] key, int[] nonce, int[] aad, int[] ctTag) {
+    fn open(int[] key, int[] nonce, int[] aad, int[] ctTag) : int[] {
         if (verify(key, nonce, aad, ctTag) == 0) return new int[0];
         int n = ctTag.length - 16;
         int[] ct = new int[n];
@@ -100,20 +100,20 @@ class Aead {
         return ctOf(key, nonce, ct);
     }
 
-    private static int[] slice(int[] a, int from, int len) {
+    fn slice(int[] a, int from, int len) : int[] {
         int[] out = new int[len];
         for (int i = 0; i < len; i++) out[i] = a[from + i] & 255;
         return out;
     }
 
     /* nonce acak 12 byte dari Rand; hasil = nonce ‖ ct ‖ tag */
-    static int[] sealRandom(int[] key, int[] aad, int[] pt) {
+    fn sealRandom(int[] key, int[] aad, int[] pt) : int[] {
         int[] nonce = Rand.bytes(12);
         return concat(nonce, seal(key, nonce, aad, pt));
     }
 
     /* buka hasil sealRandom */
-    static int[] openRandom(int[] key, int[] aad, int[] blob) {
+    fn openRandom(int[] key, int[] aad, int[] blob) : int[] {
         if (blob.length < 12 + 16) return new int[0];
         int[] nonce = slice(blob, 0, 12);
         int[] rest = new int[blob.length - 12];

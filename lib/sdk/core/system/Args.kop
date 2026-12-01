@@ -19,7 +19,7 @@ class Args {
         return Net.argv(i);
     }
 
-    static String[] all() {
+    fn all() : String[] {
         int n = Net.argc();
         String[] out = new String[n];
         for (int i = 0; i < n; i++) out[i] = Net.argv(i);
@@ -63,7 +63,7 @@ class Args {
         return Str.toInt(v);
     }
 
-    static String[] positionals() {
+    fn positionals() : String[] {
         int n = Net.argc();
         String[] tmp = new String[n];
         int k = 0;
@@ -83,7 +83,7 @@ class Args {
         return p[0];
     }
 
-    static String[] flags() {
+    fn flags() : String[] {
         int n = Net.argc();
         String[] tmp = new String[n];
         int k = 0;

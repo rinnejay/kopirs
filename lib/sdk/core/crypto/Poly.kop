@@ -14,7 +14,7 @@
 
 class Poly {
 
-    static int[] plimbs() {
+    fn plimbs() : int[] {
         int[] v = new int[9];
         v[0] = 32763;
         for (int i = 1; i < 8; i++) v[i] = 32767;
@@ -22,7 +22,7 @@ class Poly {
         return v;
     }
 
-    static int[] maskLE() {
+    fn maskLE() : int[] {
         int[] m = new int[16];
         m[0] = 255; m[1] = 255; m[2] = 255; m[3] = 15;
         m[4] = 252; m[5] = 255; m[6] = 255; m[7] = 15;
@@ -131,7 +131,7 @@ class Poly {
     }
 
     /* MAC: r 16 byte, s 16 byte, msg → tag 16 byte */
-    static int[] mac(int[] r, int[] s, int[] msg) {
+    fn mac(int[] r, int[] s, int[] msg) : int[] {
         int[] mk = maskLE();
         int[] rc = new int[16];
         for (int i = 0; i < 16; i++) rc[i] = r[i] & mk[i];

@@ -159,7 +159,7 @@ class Regex {
     }
 
     /* baca kuantifier: [min, max(-1=tak hingga), lazy, posBerikut, ada] */
-    private int[] quantOf(int pos) {
+    fn quantOf(int pos) : int[] {
         int[] q = new int[5];
         q[0] = 1; q[1] = 1; q[2] = 0; q[3] = pos; q[4] = 0;
         if (pos >= this.pat.length) return q;
@@ -464,7 +464,7 @@ class Regex {
     }
 
     /* offset awal semua kecocokan */
-    static int[] findAll(String pat, String txt) {
+    fn findAll(String pat, String txt) : int[] {
         Regex r = new Regex();
         r.prep(pat, txt);
         int[] out = new int[16];
@@ -492,7 +492,7 @@ class Regex {
     }
 
     /* grup tangkap dari kecocokan pertama: indeks 0 = seluruh */
-    static String[] groups(String pat, String txt) {
+    fn groups(String pat, String txt) : String[] {
         Regex r = new Regex();
         r.prep(pat, txt);
         int e = -1;

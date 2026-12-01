@@ -109,7 +109,7 @@ class Reader {
     }
 
     /* n byte; hasil boleh lebih pendek kalau EOF */
-    int[] readBytes(int n) {
+    fn readBytes(int n) : int[] {
         int[] out = new int[n > 0 ? n : 0];
         int got = 0;
         while (got < out.length) {

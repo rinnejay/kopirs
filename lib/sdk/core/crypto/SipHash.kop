@@ -67,7 +67,7 @@ class SipHash {
         return v[0] ^ v[1] ^ v[2] ^ v[3];
     }
 
-    static int[] hashBytes(int[] key, int[] data) {
+    fn hashBytes(int[] key, int[] data) : int[] {
         long k0 = 0L;
         long k1 = 0L;
         for (int i = 0; i < 8; i++) {

@@ -11,10 +11,10 @@ use Json;
 use Str;
 
 class Serialization {
-    static int[] numI(int v) { return Json.num(Str.fromInt(v)); }
-    static int[] numF(float v) { return Json.num(Str.fromFloat(v)); }
+    fn numI(int v) : int[] { return Json.num(Str.fromInt(v)); }
+    fn numF(float v) : int[] { return Json.num(Str.fromFloat(v)); }
 
-    static int[] saveEntity(World w, int e) {
+    fn saveEntity(World w, int e) : int[] {
         World ww = w;
         int[] o = Json.obj1("id", Serialization.numI(e));
         if (ww.hasTag(e)) {

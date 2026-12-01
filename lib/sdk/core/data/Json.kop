@@ -33,7 +33,7 @@ class Json {
 
     /* ── utilitas tape ─────────────────────────────────────────── */
 
-    static int[] cat(int[] a, int[] b) {
+    fn cat(int[] a, int[] b) : int[] {
         int[] out = new int[a.length + b.length];
         int k = 0;
         for (int i = 0; i < a.length; i++) { out[k] = a[i]; k++; }
@@ -41,19 +41,19 @@ class Json {
         return out;
     }
 
-    static int[] slice(int[] a, int from, int len) {
+    fn slice(int[] a, int from, int len) : int[] {
         int[] out = new int[len];
         for (int i = 0; i < len; i++) out[i] = a[from + i];
         return out;
     }
 
-    static int[] one(int v) {
+    fn one(int v) : int[] {
         int[] a = new int[1];
         a[0] = v;
         return a;
     }
 
-    static int[] two(int a, int b) {
+    fn two(int a, int b) : int[] {
         int[] v = new int[2];
         v[0] = a;
         v[1] = b;
@@ -62,11 +62,11 @@ class Json {
 
     /* ── konstruktor nilai ─────────────────────────────────────── */
 
-    static int[] nullV() {
+    fn nullV() : int[] {
         return one(NULLV());
     }
 
-    static int[] boolV(int b) {
+    fn boolV(int b) : int[] {
         int[] v = two(BOOLV(), 0);
         if (b != 0) v[1] = 1;
         return v;
@@ -74,25 +74,25 @@ class Json {
 
     /* konstruktor inti bekerja pada byte supaya parser tidak bolak-balik
      * String ↔ int[]; API publik menerima String. */
-    private static int[] numBytes(int[] text) {
+    fn numBytes(int[] text) : int[] {
         int[] v = two(NUMV(), text.length);
         return cat(v, text);
     }
 
-    private static int[] strBytes(int[] s) {
+    fn strBytes(int[] s) : int[] {
         int[] v = two(STRV(), s.length);
         return cat(v, s);
     }
 
-    static int[] num(String text) { return numBytes(Net.strbytes(text)); }
+    fn num(String text) : int[] { return numBytes(Net.strbytes(text)); }
 
-    static int[] str(String s) { return strBytes(Net.strbytes(s)); }
+    fn str(String s) : int[] { return strBytes(Net.strbytes(s)); }
 
-    static int[] arr0() {
+    fn arr0() : int[] {
         return two(ARRV(), 0);
     }
 
-    static int[] obj0() {
+    fn obj0() : int[] {
         return two(OBJV(), 0);
     }
 
@@ -144,7 +144,7 @@ class Json {
     }
 
     /* potongan teks mentah number/string pada tape */
-    private static int[] textBytes(int[] v) {
+    fn textBytes(int[] v) : int[] {
         int t = typeOf(v);
         if (t == NUMV() || t == STRV()) return slice(v, 2, v[1]);
         return new int[0];
@@ -160,7 +160,7 @@ class Json {
         return 0;
     }
 
-    static int[] at(int[] arr, int idx) {
+    fn at(int[] arr, int idx) : int[] {
         if (typeOf(arr) != ARRV() || idx < 0 || idx >= arr[1]) return new int[0];
         int p = 2;
         int i = 0;
@@ -180,7 +180,7 @@ class Json {
         return keyEqBytes(t, at, len, Net.strbytes(key));
     }
 
-    private static int[] getBytes(int[] obj, int[] key) {
+    fn getBytes(int[] obj, int[] key) : int[] {
         if (typeOf(obj) != OBJV()) return new int[0];
         int c = obj[1];
         int p = 2;
@@ -197,18 +197,18 @@ class Json {
         return new int[0];
     }
 
-    static int[] get(int[] obj, String key) { return getBytes(obj, Net.strbytes(key)); }
+    fn get(int[] obj, String key) : int[] { return getBytes(obj, Net.strbytes(key)); }
 
     fn has(int[] obj, String key) : boolean {
         return getBytes(obj, Net.strbytes(key)).length > 0;
     }
 
     /* objek baru dengan key diganti/ditambah (immutable) */
-    static int[] put(int[] obj, String key, int[] val) {
+    fn put(int[] obj, String key, int[] val) : int[] {
         return putBytes(obj, Net.strbytes(key), val);
     }
 
-    private static int[] putBytes(int[] obj, int[] key, int[] val) {
+    fn putBytes(int[] obj, int[] key, int[] val) : int[] {
         if (typeOf(obj) != OBJV()) return obj;
         int c = obj[1];
         int p = 2;
@@ -242,11 +242,11 @@ class Json {
         return out;
     }
 
-    static int[] del(int[] obj, String key) {
+    fn del(int[] obj, String key) : int[] {
         return delBytes(obj, Net.strbytes(key));
     }
 
-    private static int[] delBytes(int[] obj, int[] key) {
+    fn delBytes(int[] obj, int[] key) : int[] {
         if (typeOf(obj) != OBJV()) return obj;
         int c = obj[1];
         int p = 2;
@@ -272,7 +272,7 @@ class Json {
     }
 
     /* array baru + satu elemen di belakang */
-    static int[] add(int[] arr, int[] val) {
+    fn add(int[] arr, int[] val) : int[] {
         if (typeOf(arr) != ARRV()) return arr;
         int[] out = cat(arr, val);
         out[1] = out[1] + 1;
@@ -281,19 +281,19 @@ class Json {
 
     /* ── objN / arrN untuk literal ─────────────────────────────── */
 
-    static int[] arr1(int[] a) { return add(arr0(), a); }
-    static int[] arr2(int[] a, int[] b) { return add(arr1(a), b); }
-    static int[] arr3(int[] a, int[] b, int[] c) { return add(arr2(a, b), c); }
-    static int[] arr4(int[] a, int[] b, int[] c, int[] d) { return add(arr3(a, b, c), d); }
-    static int[] arr5(int[] a, int[] b, int[] c, int[] d, int[] e) { return add(arr4(a, b, c, d), e); }
-    static int[] arr6(int[] a, int[] b, int[] c, int[] d, int[] e, int[] f) { return add(arr5(a, b, c, d, e), f); }
-    static int[] arr7(int[] a, int[] b, int[] c, int[] d, int[] e, int[] f, int[] g) { return add(arr6(a, b, c, d, e, f), g); }
-    static int[] arr8(int[] a, int[] b, int[] c, int[] d, int[] e, int[] f, int[] g, int[] h) { return add(arr7(a, b, c, d, e, f, g), h); }
+    fn arr1(int[] a) : int[] { return add(arr0(), a); }
+    fn arr2(int[] a, int[] b) : int[] { return add(arr1(a), b); }
+    fn arr3(int[] a, int[] b, int[] c) : int[] { return add(arr2(a, b), c); }
+    fn arr4(int[] a, int[] b, int[] c, int[] d) : int[] { return add(arr3(a, b, c), d); }
+    fn arr5(int[] a, int[] b, int[] c, int[] d, int[] e) : int[] { return add(arr4(a, b, c, d), e); }
+    fn arr6(int[] a, int[] b, int[] c, int[] d, int[] e, int[] f) : int[] { return add(arr5(a, b, c, d, e), f); }
+    fn arr7(int[] a, int[] b, int[] c, int[] d, int[] e, int[] f, int[] g) : int[] { return add(arr6(a, b, c, d, e, f), g); }
+    fn arr8(int[] a, int[] b, int[] c, int[] d, int[] e, int[] f, int[] g, int[] h) : int[] { return add(arr7(a, b, c, d, e, f, g), h); }
 
-    static int[] obj1(String k1, int[] v1) { return put(obj0(), k1, v1); }
-    static int[] obj2(String k1, int[] v1, String k2, int[] v2) { return put(obj1(k1, v1), k2, v2); }
-    static int[] obj3(String k1, int[] v1, String k2, int[] v2, String k3, int[] v3) { return put(obj2(k1, v1, k2, v2), k3, v3); }
-    static int[] obj4(String k1, int[] v1, String k2, int[] v2, String k3, int[] v3, String k4, int[] v4) { return put(obj3(k1, v1, k2, v2, k3, v3), k4, v4); }
+    fn obj1(String k1, int[] v1) : int[] { return put(obj0(), k1, v1); }
+    fn obj2(String k1, int[] v1, String k2, int[] v2) : int[] { return put(obj1(k1, v1), k2, v2); }
+    fn obj3(String k1, int[] v1, String k2, int[] v2, String k3, int[] v3) : int[] { return put(obj2(k1, v1, k2, v2), k3, v3); }
+    fn obj4(String k1, int[] v1, String k2, int[] v2, String k3, int[] v3, String k4, int[] v4) : int[] { return put(obj3(k1, v1, k2, v2, k3, v3), k4, v4); }
 
     /* ── konversi angka ────────────────────────────────────────── */
 
@@ -380,13 +380,13 @@ class Json {
         return -1;
     }
 
-    static int[] putByte(int[] a, int b) {
+    fn putByte(int[] a, int b) : int[] {
         int[] o = cat(a, one(b));
         return o;
     }
 
     /* parse string JSON; hasil = byte array (sudah di-unescape) */
-    static int[] pstr(int[] t, int[] pos) {
+    fn pstr(int[] t, int[] pos) : int[] {
         int[] out = new int[0];
         if (pos[0] >= t.length || t[pos[0]] != 34) return out;
         pos[0] = pos[0] + 1;
@@ -431,7 +431,7 @@ class Json {
         return new int[0];
     }
 
-    static int[] pval(int[] t, int[] pos) {
+    fn pval(int[] t, int[] pos) : int[] {
         pws(t, pos);
         if (pos[0] >= t.length) return new int[0];
         int c = t[pos[0]];
@@ -514,10 +514,10 @@ class Json {
     }
 
     /* API publik: teks JSON → tape */
-    static int[] parse(String text) { return parseBytes(Net.strbytes(text)); }
+    fn parse(String text) : int[] { return parseBytes(Net.strbytes(text)); }
 
     /* parser inti pada buffer byte (dipakai internal) */
-    private static int[] parseBytes(int[] text) {
+    fn parseBytes(int[] text) : int[] {
         int[] pos = one(0);
         int[] v = pval(text, pos);
         if (v.length == 0) return new int[0];
@@ -533,7 +533,7 @@ class Json {
         return 87 + v;
     }
 
-    static int[] quote(int[] s) {
+    fn quote(int[] s) : int[] {
         int[] out = one(34);
         for (int i = 0; i < s.length; i++) {
             int c = s[i];
@@ -551,7 +551,7 @@ class Json {
         return putByte(out, 34);
     }
 
-    static int[] wr(int[] v) {
+    fn wr(int[] v) : int[] {
         int t = typeOf(v);
         if (t == NULLV()) return Net.bytes("null");
         if (t == BOOLV()) {
@@ -581,7 +581,7 @@ class Json {
         return Net.bytes("null");
     }
 
-    static int[] keyAt(int[] obj, int idx) {
+    fn keyAt(int[] obj, int idx) : int[] {
         int p = 2;
         int i = 0;
         while (i < idx) {
@@ -594,7 +594,7 @@ class Json {
         return slice(obj, p + 1, kl);
     }
 
-    static int[] valAt(int[] obj, int idx) {
+    fn valAt(int[] obj, int idx) : int[] {
         int p = 2;
         int i = 0;
         while (i < idx) {
@@ -649,19 +649,19 @@ class Json {
         return asText(v);
     }
 
-    static int[] getArray(int[] obj, String key, int[] def) {
+    fn getArray(int[] obj, String key, int[] def) : int[] {
         int[] v = get(obj, key);
         if (v.length == 0 || typeOf(v) != ARRV()) return def;
         return v;
     }
 
-    static int[] getObject(int[] obj, String key, int[] def) {
+    fn getObject(int[] obj, String key, int[] def) : int[] {
         int[] v = get(obj, key);
         if (v.length == 0 || typeOf(v) != OBJV()) return def;
         return v;
     }
 
-    static int[] atOr(int[] arr, int idx, int[] def) {
+    fn atOr(int[] arr, int idx, int[] def) : int[] {
         if (typeOf(arr) != ARRV() || idx < 0 || idx >= arr[1]) return def;
         return at(arr, idx);
     }
@@ -679,7 +679,7 @@ class Json {
 
     /* ── akses path: "a.b[0].c" ────────────────────────────────── */
 
-    static int[] path(int[] root, String expr) {
+    fn path(int[] root, String expr) : int[] {
         int[] cur = root;
         int i = 0;
         while (i < expr.length) {

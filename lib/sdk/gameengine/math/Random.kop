@@ -208,7 +208,7 @@ class Random {
 
     // ── state management ─────────────────────────────────────────
 
-    long[] getState() {
+    fn getState() : long[] {
         long[] copy = new long[4];
         copy[0] = this.s[0]; copy[1] = this.s[1];
         copy[2] = this.s[2]; copy[3] = this.s[3];

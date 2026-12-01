@@ -16,7 +16,7 @@
 
 class Filter {
 
-    static int[] copy(int[] a) {
+    fn copy(int[] a) : int[] {
         int[] b = new int[a.length];
         for (int i = 0; i < a.length; i++) b[i] = a[i] & 255;
         return b;
@@ -28,7 +28,7 @@ class Filter {
 
     /* ══ delta ═════════════════════════════════════════════════════ */
 
-    static int[] deltaEncode(int[] a, int dist) {
+    fn deltaEncode(int[] a, int dist) : int[] {
         if (dist < 1 || dist > 256) return copy(a);
         int[] b = new int[a.length];
         for (int i = 0; i < a.length; i++) {
@@ -39,7 +39,7 @@ class Filter {
         return b;
     }
 
-    static int[] deltaDecode(int[] a, int dist) {
+    fn deltaDecode(int[] a, int dist) : int[] {
         if (dist < 1 || dist > 256) return copy(a);
         int[] b = new int[a.length];
         for (int i = 0; i < a.length; i++) {
@@ -52,15 +52,15 @@ class Filter {
 
     /* ══ x86 BCJ (E8/E9 rel32) ═════════════════════════════════════ */
 
-    static int[] x86Encode(int[] a, int start) {
+    fn x86Encode(int[] a, int start) : int[] {
         return x86(a, start, 1);
     }
 
-    static int[] x86Decode(int[] a, int start) {
+    fn x86Decode(int[] a, int start) : int[] {
         return x86(a, start, 0);
     }
 
-    static int[] x86(int[] src, int start, int enc) {
+    fn x86(int[] src, int start, int enc) : int[] {
         int[] b = copy(src);
         int n = b.length;
         if (n < 5) return b;
@@ -125,10 +125,10 @@ class Filter {
 
     /* ══ ARM (BL, 24-bit rel) ══════════════════════════════════════ */
 
-    static int[] armEncode(int[] a, int start) { return arm(a, start, 1); }
-    static int[] armDecode(int[] a, int start) { return arm(a, start, 0); }
+    fn armEncode(int[] a, int start) : int[] { return arm(a, start, 1); }
+    fn armDecode(int[] a, int start) : int[] { return arm(a, start, 0); }
 
-    static int[] arm(int[] src, int start, int enc) {
+    fn arm(int[] src, int start, int enc) : int[] {
         int[] b = copy(src);
         int n = b.length & ~3;
         for (int i = 0; i < n; i = i + 4) {
@@ -150,10 +150,10 @@ class Filter {
 
     /* ══ ARM-Thumb (BL pair) ══════════════════════════════════════ */
 
-    static int[] armthumbEncode(int[] a, int start) { return armthumb(a, start, 1); }
-    static int[] armthumbDecode(int[] a, int start) { return armthumb(a, start, 0); }
+    fn armthumbEncode(int[] a, int start) : int[] { return armthumb(a, start, 1); }
+    fn armthumbDecode(int[] a, int start) : int[] { return armthumb(a, start, 0); }
 
-    static int[] armthumb(int[] src, int start, int enc) {
+    fn armthumb(int[] src, int start, int enc) : int[] {
         int[] b = copy(src);
         if (b.length < 4) return b;
         int limit = b.length - 4;
@@ -183,10 +183,10 @@ class Filter {
 
     /* ══ PowerPC (b/BL, 24-bit) ═══════════════════════════════════ */
 
-    static int[] powerpcEncode(int[] a, int start) { return powerpc(a, start, 1); }
-    static int[] powerpcDecode(int[] a, int start) { return powerpc(a, start, 0); }
+    fn powerpcEncode(int[] a, int start) : int[] { return powerpc(a, start, 1); }
+    fn powerpcDecode(int[] a, int start) : int[] { return powerpc(a, start, 0); }
 
-    static int[] powerpc(int[] src, int start, int enc) {
+    fn powerpc(int[] src, int start, int enc) : int[] {
         int[] b = copy(src);
         int n = b.length & ~3;
         for (int i = 0; i < n; i = i + 4) {
@@ -209,10 +209,10 @@ class Filter {
 
     /* ══ IA-64 (bundles, branch slot) ═════════════════════════════ */
 
-    static int[] ia64Encode(int[] a, int start) { return ia64(a, start, 1); }
-    static int[] ia64Decode(int[] a, int start) { return ia64(a, start, 0); }
+    fn ia64Encode(int[] a, int start) : int[] { return ia64(a, start, 1); }
+    fn ia64Decode(int[] a, int start) : int[] { return ia64(a, start, 0); }
 
-    static int[] ia64(int[] src, int start, int enc) {
+    fn ia64(int[] src, int start, int enc) : int[] {
         int[] b = copy(src);
         int[] tab = new int[32];
         tab[16] = 4; tab[17] = 4; tab[18] = 6; tab[19] = 6;
@@ -269,10 +269,10 @@ class Filter {
 
     /* ══ SPARC (call, 30-bit) ═════════════════════════════════════ */
 
-    static int[] sparcEncode(int[] a, int start) { return sparc(a, start, 1); }
-    static int[] sparcDecode(int[] a, int start) { return sparc(a, start, 0); }
+    fn sparcEncode(int[] a, int start) : int[] { return sparc(a, start, 1); }
+    fn sparcDecode(int[] a, int start) : int[] { return sparc(a, start, 0); }
 
-    static int[] sparc(int[] src, int start, int enc) {
+    fn sparc(int[] src, int start, int enc) : int[] {
         int[] b = copy(src);
         int n = b.length & ~3;
         for (int i = 0; i < n; i = i + 4) {
@@ -301,10 +301,10 @@ class Filter {
 
     /* ══ ARM64 (BL + ADRP) ════════════════════════════════════════ */
 
-    static int[] arm64Encode(int[] a, int start) { return arm64(a, start, 1); }
-    static int[] arm64Decode(int[] a, int start) { return arm64(a, start, 0); }
+    fn arm64Encode(int[] a, int start) : int[] { return arm64(a, start, 1); }
+    fn arm64Decode(int[] a, int start) : int[] { return arm64(a, start, 0); }
 
-    static int[] arm64(int[] src, int start, int enc) {
+    fn arm64(int[] src, int start, int enc) : int[] {
         int[] b = copy(src);
         int n = b.length & ~3;
         for (int i = 0; i < n; i = i + 4) {
@@ -348,7 +348,7 @@ class Filter {
      * arg = jarak delta (1..256) untuk 0x03, startOffset untuk BCJ
      */
 
-    static int[] encode(int id, int[] a, int arg) {
+    fn encode(int id, int[] a, int arg) : int[] {
         if (id == 0x03) return deltaEncode(a, arg);
         if (id == 0x04) return x86Encode(a, arg);
         if (id == 0x05) return powerpcEncode(a, arg);
@@ -360,7 +360,7 @@ class Filter {
         return copy(a);
     }
 
-    static int[] decode(int id, int[] a, int arg) {
+    fn decode(int id, int[] a, int arg) : int[] {
         if (id == 0x03) return deltaDecode(a, arg);
         if (id == 0x04) return x86Decode(a, arg);
         if (id == 0x05) return powerpcDecode(a, arg);

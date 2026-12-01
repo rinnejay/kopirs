@@ -90,7 +90,7 @@ class LzmaDec {
         this.resetModel();
     }
 
-    static int[] mk(int n) {
+    fn mk(int n) : int[] {
         int[] p = new int[n];
         for (int i = 0; i < n; i++) p[i] = 1024;
         return p;
@@ -195,7 +195,7 @@ class LzmaDec {
         }
     }
 
-    int[] takeResult() {
+    fn takeResult() : int[] {
         int[] r = new int[this.outLen];
         for (int i = 0; i < this.outLen; i++) r[i] = this.out[i];
         return r;
@@ -597,13 +597,13 @@ class LzmaEnc {
         this.curRepIdx = 0;
     }
 
-    static int[] mk(int n) {
+    fn mk(int n) : int[] {
         int[] p = new int[n];
         for (int i = 0; i < n; i++) p[i] = 1024;
         return p;
     }
 
-    static int[] neg(int n) {
+    fn neg(int n) : int[] {
         int[] p = new int[n];
         for (int i = 0; i < n; i++) p[i] = -1;
         return p;
@@ -625,7 +625,7 @@ class LzmaEnc {
         this.outLen = this.outLen + 1;
     }
 
-    int[] takeOut() {
+    fn takeOut() : int[] {
         int[] r = new int[this.outLen];
         for (int i = 0; i < this.outLen; i++) r[i] = this.out[i];
         return r;
@@ -950,7 +950,7 @@ class LzmaEnc {
         }
     }
 
-    int[] encode() {
+    fn encode() : int[] {
         this.encodeTokens();
         this.endMarker(this.pos & (this.posStates - 1));
         this.flush();
@@ -958,13 +958,13 @@ class LzmaEnc {
     }
 
     /* LZMA2: satu chunk tanpa end marker */
-    int[] encodeNoEnd() {
+    fn encodeNoEnd() : int[] {
         this.encodeTokens();
         this.flush();
         return this.takeOut();
     }
 
-    static int[] raw(int[] src, int props, int dictSize) {
+    fn raw(int[] src, int props, int dictSize) : int[] {
         int lc = props % 9;
         int r = props / 9;
         int lp = r % 5;
@@ -973,7 +973,7 @@ class LzmaEnc {
         return e.encode();
     }
 
-    static int[] chunk(int[] src, int props, int dictSize) {
+    fn chunk(int[] src, int props, int dictSize) : int[] {
         int lc = props % 9;
         int r = props / 9;
         int lp = r % 5;
@@ -987,7 +987,7 @@ class Lzma {
 
     /* ══ API publik ════════════════════════════════════════════════ */
 
-    static int[] decompress(int[] data) {
+    fn decompress(int[] data) : int[] {
         if (data.length < 13) return new int[0];
         int props = data[0] & 255;
         if (props >= 225) return new int[0];
@@ -1030,16 +1030,16 @@ class Lzma {
     }
 
     /* LZMA alone memakai lc=3, lp=0, pb=2 seperti preset Python. */
-    static int[] compressPreset(int[] data, int preset) {
+    fn compressPreset(int[] data, int preset) : int[] {
         return Lzma.compressWith(data, 3, 0, 2, Lzma.presetDict(preset));
     }
 
     /* LZMA1 raw dengan end marker, dict mengikuti preset. */
-    static int[] compressRawPreset(int[] data, int preset) {
+    fn compressRawPreset(int[] data, int preset) : int[] {
         return Lzma.compressRaw(data, 93, Lzma.presetDict(preset));
     }
 
-    static int[] decompressRaw(int[] comp, int props, int outSize) {
+    fn decompressRaw(int[] comp, int props, int outSize) : int[] {
         if (props < 0 || props >= 225) return new int[0];
         int lc = props % 9;
         int r = props / 9;
@@ -1059,13 +1059,13 @@ class Lzma {
     /* ══ encoder ═══════════════════════════════════════════════════ */
 
     /* LZMA1 raw (tanpa header) dengan end marker. */
-    static int[] compressRaw(int[] data, int props, int dictSize) {
+    fn compressRaw(int[] data, int props, int dictSize) : int[] {
         if (props < 0 || props >= 225) return new int[0];
         return LzmaEnc.raw(data, props, dictSize);
     }
 
     /* LZMA alone (.lzma): header 13 byte + raw; uncompressed size = -1. */
-    static int[] compressWith(int[] data, int lc, int lp, int pb, int dictSize) {
+    fn compressWith(int[] data, int lc, int lp, int pb, int dictSize) : int[] {
         int props = Lzma.propsOf(lc, lp, pb);
         if (props < 0) return new int[0];
         int dict = dictSize;
@@ -1083,7 +1083,7 @@ class Lzma {
     }
 
     /* Default: lc=3, lp=0, pb=2, dict=64 KiB (sama dengan vektor raw). */
-    static int[] compress(int[] data) {
+    fn compress(int[] data) : int[] {
         return Lzma.compressWith(data, 3, 0, 2, 1 << 16);
     }
 

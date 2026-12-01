@@ -130,7 +130,7 @@ class World {
 
     // ── helper growth array ─────────────────────────────────────
 
-    float[] growF(float[] a, int need) {
+    fn growF(float[] a, int need) : float[] {
         if (need < a.length) return a;
         int nc = a.length;
         while (nc <= need) nc = nc * 2;
@@ -140,7 +140,7 @@ class World {
         return na;
     }
 
-    int[] growI(int[] a, int need) {
+    fn growI(int[] a, int need) : int[] {
         if (need < a.length) return a;
         int nc = a.length;
         while (nc <= need) nc = nc * 2;
@@ -150,7 +150,7 @@ class World {
         return na;
     }
 
-    String[] growS(String[] a, int need) {
+    fn growS(String[] a, int need) : String[] {
         if (need < a.length) return a;
         int nc = a.length;
         while (nc <= need) nc = nc * 2;

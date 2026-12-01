@@ -10,7 +10,7 @@ class MapStr {
 
     static int TOMB = 2147483647;
 
-    static int[] make(int cap, int poolCap) {
+    fn make(int cap, int poolCap) : int[] {
         int c = 2;
         while (c < cap) c = c * 2;
         int[] m = new int[4 + 4 * c + poolCap];

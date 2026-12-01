@@ -52,7 +52,7 @@ class Der {
         out[3] = p + len;
     }
 
-    static int[] sliceOf(int[] x, int from, int len) {
+    fn sliceOf(int[] x, int from, int len) : int[] {
         int[] out = new int[len];
         for (int i = 0; i < len; i++) out[i] = x[from + i];
         return out;
@@ -60,7 +60,7 @@ class Der {
 
     /* SPKI (DER utuh) dari sertifikat leaf.
      * kosong (panjang 0) bila gagal. */
-    static int[] spkiOf(int[] x) {
+    fn spkiOf(int[] x) : int[] {
         int[] o = new int[4];
         tlv(x, 0, o);
         if (o[0] != 48) return new int[0];          /* bukan SEQUENCE */
@@ -92,7 +92,7 @@ class Der {
     }
 
     /* fingerprint pin: SHA-256 dari DER SPKI */
-    static int[] spkiPin(int[] cert) {
+    fn spkiPin(int[] cert) : int[] {
         int[] spki = spkiOf(cert);
         if (spki.length == 0) return new int[0];
         return Hash.sha256(spki);

@@ -14,19 +14,19 @@ class Compress {
 
     /* ── utilitas byte ─────────────────────────────────────────── */
 
-    static int[] push(int[] a, int v) {
+    fn push(int[] a, int v) : int[] {
         int[] b = new int[a.length + 1];
         for (int i = 0; i < a.length; i++) b[i] = a[i];
         b[a.length] = v & 255;
         return b;
     }
 
-    static int[] push16(int[] a, int v) {
+    fn push16(int[] a, int v) : int[] {
         a = push(a, v & 255);
         return push(a, (v >>> 8) & 255);
     }
 
-    static int[] push32(int[] a, int v) {
+    fn push32(int[] a, int v) : int[] {
         a = push(a, v & 255);
         a = push(a, (v >>> 8) & 255);
         a = push(a, (v >>> 16) & 255);
@@ -73,7 +73,7 @@ class Compress {
 
     /* ── encoder stored block ──────────────────────────────────── */
 
-    static int[] deflateRaw(int[] data) {
+    fn deflateRaw(int[] data) : int[] {
         int[] out = new int[0];
         int at = 0;
         int n = data.length;
@@ -96,7 +96,7 @@ class Compress {
         return out;
     }
 
-    static int[] zlib(int[] data) {
+    fn zlib(int[] data) : int[] {
         int[] out = new int[2];                          /* CMF/FLG */
         out[0] = 0x78; out[1] = 0x01;
         int[] raw = deflateRaw(data);
@@ -104,7 +104,7 @@ class Compress {
         return push32(out, adler32(data));
     }
 
-    static int[] gzip(int[] data) {
+    fn gzip(int[] data) : int[] {
         int[] out = new int[10];
         out[0] = 31; out[1] = 139; out[2] = 8; out[3] = 0; out[4] = 0;
         out[5] = 0; out[6] = 0; out[7] = 0; out[8] = 0; out[9] = 3;
@@ -147,7 +147,7 @@ class Compress {
     /* ── Huffman kanonik ──────────────────────────────────────── */
 
     /* hasil: [0]=maxBits, count[len] @1+len, simbol mulai @max+2 */
-    static int[] huff(int[] lengths) {
+    fn huff(int[] lengths) : int[] {
         int max = 0;
         for (int i = 0; i < lengths.length; i++)
             if (lengths[i] > max) max = lengths[i];
@@ -193,7 +193,7 @@ class Compress {
         return -1;
     }
 
-    static int[] fixedLit() {
+    fn fixedLit() : int[] {
         int[] l = new int[288];
         for (int i = 0; i <= 143; i++) l[i] = 8;
         for (int i = 144; i <= 255; i++) l[i] = 9;
@@ -202,7 +202,7 @@ class Compress {
         return l;
     }
 
-    static int[] fixedDist() {
+    fn fixedDist() : int[] {
         int[] l = new int[32];
         for (int i = 0; i < 32; i++) l[i] = 5;
         return l;
@@ -393,7 +393,7 @@ class Compress {
     }
 
     /* deflate mentah dengan kapasitas keluaran eksplisit */
-    static int[] inflateRaw(int[] data, int cap) {
+    fn inflateRaw(int[] data, int cap) : int[] {
         if (cap < 1) cap = 1;
         int[] out = new int[cap];
         int n = inflateInto(data, 0, data.length, out, cap);
@@ -403,7 +403,7 @@ class Compress {
         return r;
     }
 
-    static int[] unzlib(int[] data) {
+    fn unzlib(int[] data) : int[] {
         if (data.length < 6) return new int[0];
         int cmf = data[0] & 255;
         int flg = data[1] & 255;
@@ -420,7 +420,7 @@ class Compress {
         return r;
     }
 
-    static int[] gunzip(int[] data) {
+    fn gunzip(int[] data) : int[] {
         if (data.length < 18) return new int[0];
         if ((data[0] & 255) != 31 || (data[1] & 255) != 139) return new int[0];
         if ((data[2] & 255) != 8) return new int[0];
@@ -455,5 +455,5 @@ class Compress {
     }
 
     fn gunzipText(int[] data) : String { return Net.mkstr(gunzip(data)); }
-    static int[] gzipText(String s) { return gzip(Net.strbytes(s)); }
+    fn gzipText(String s) : int[] { return gzip(Net.strbytes(s)); }
 }

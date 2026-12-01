@@ -50,7 +50,7 @@ class Base85 {
         return Net.mkstr(res);
     }
 
-    static int[] dec(String txt) {
+    fn dec(String txt) : int[] {
         int n = txt.length;
         int[] out = new int[n * 4 / 5 + 8];
         int o = 0;

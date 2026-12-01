@@ -30,7 +30,7 @@ class WebSocket {
     }
 
     /* respons 101 Switching Protocols */
-    static int[] handshake(int[] req) {
+    fn handshake(int[] req) : int[] {
         String key = HttpServer.headerValue(req, "Sec-WebSocket-Key");
         return Net.strbytes("HTTP/1.1 101 Switching Protocols\r\n"
                           + "Upgrade: websocket\r\nConnection: Upgrade\r\n"
@@ -39,7 +39,7 @@ class WebSocket {
 
     /* ── frame server (tanpa mask) ─────────────────────────────── */
 
-    static int[] frame(int op, int[] payload) {
+    fn frame(int op, int[] payload) : int[] {
         int n = payload.length;
         if (n > 65535) return new int[0];
         int extra = 0;
@@ -57,11 +57,11 @@ class WebSocket {
         return out;
     }
 
-    static int[] text(int[] s)  { return frame(1, s); }
-    static int[] binary(int[] s){ return frame(2, s); }
-    static int[] ping(int[] s)  { return frame(9, s); }
-    static int[] pong(int[] s)  { return frame(10, s); }
-    static int[] close(int code) {
+    fn text(int[] s)  : int[] { return frame(1, s); }
+    fn binary(int[] s) : int[] { return frame(2, s); }
+    fn ping(int[] s)  : int[] { return frame(9, s); }
+    fn pong(int[] s)  : int[] { return frame(10, s); }
+    fn close(int code) : int[] {
         int[] p = new int[2];
         p[0] = (code >> 8) & 255;
         p[1] = code & 255;
@@ -71,7 +71,7 @@ class WebSocket {
     /* ── decode frame klien ────────────────────────────────────── */
     /* hasil: [opcode, panjang, payload...]; array kosong bila < 2 byte */
 
-    static int[] decode(int[] b, int n) {
+    fn decode(int[] b, int n) : int[] {
         if (n < 2) return new int[0];
         int op = b[0] & 15;
         int masked = 0;
@@ -109,5 +109,5 @@ class WebSocket {
     }
 
     fn opcode(int[] f) : int { return f[0]; }
-    static int[] payload(int[] f) { return Bytes.slice(f, 2, f[1]); }
+    fn payload(int[] f) : int[] { return Bytes.slice(f, 2, f[1]); }
 }

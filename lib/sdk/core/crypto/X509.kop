@@ -36,7 +36,7 @@ class X509 {
     /* ── posisi field tbsCertificate ───────────────────────────────
      * hasil: 0/1 serial (pos,len), 2/3 issuer, 4/5 validity,
      *        6/7 subject, 8/9 SPKI (pos awal TLV, panjang total) */
-    private static int[] fields(int[] der) {
+    fn fields(int[] der) : int[] {
         int[] res = new int[10];
         int[] o = new int[4];
         Der.tlv(der, 0, o);
@@ -180,7 +180,7 @@ class X509 {
     }
 
     /* byte INTEGER serial (tanah) */
-    static int[] serial(int[] der) {
+    fn serial(int[] der) : int[] {
         int[] f = fields(der);
         if (f[1] == 0) return new int[0];
         return Der.sliceOf(der, f[0], f[1]);
@@ -193,21 +193,21 @@ class X509 {
     }
 
     /* SPKI DER utuh */
-    static int[] spki(int[] der) {
+    fn spki(int[] der) : int[] {
         int[] f = fields(der);
         if (f[9] == 0) return new int[0];
         return Der.sliceOf(der, f[8], f[9]);
     }
 
     /* pin TLS: SHA-256 dari DER SPKI */
-    static int[] pin(int[] der) {
+    fn pin(int[] der) : int[] {
         int[] s = spki(der);
         if (s.length == 0) return new int[0];
         return Hash.sha256(s);
     }
 
     /* byte kunci publik (isi BIT STRING di dalam SPKI) */
-    static int[] pubKey(int[] der) {
+    fn pubKey(int[] der) : int[] {
         int[] s = spki(der);
         if (s.length == 0) return new int[0];
         int[] o = new int[4];

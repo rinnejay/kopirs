@@ -316,7 +316,7 @@ class Math {
     }
 
     /* Bezout: hasil {g, x, y} dengan a*x + b*y = g = gcd(a,b) */
-    static int[] extendedGcd(int a, int b) {
+    fn extendedGcd(int a, int b) : int[] {
         int oldR = a;
         int r = b;
         int oldS = 1;
@@ -397,7 +397,7 @@ class Math {
     }
 
     /* daftar prima <= n (sieve Eratosthenes) */
-    static int[] primesUpTo(int n) {
+    fn primesUpTo(int n) : int[] {
         int[] kosong = new int[0];
         if (n < 2) { return kosong; }
         int[] mark = new int[n + 1];
@@ -457,7 +457,7 @@ class Math {
     }
 
     /* faktor prima menaik dengan multiplisitas: 360 → {2,2,2,3,3,5} */
-    static int[] factorize(int n) {
+    fn factorize(int n) : int[] {
         int[] kosong = new int[0];
         if (n < 2) { return kosong; }
         int m = n;

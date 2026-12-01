@@ -40,14 +40,14 @@ class Jwt {
         return Str.sub(e, 0, n);
     }
 
-    static int[] unb64(String s) {
+    fn unb64(String s) : int[] {
         String t = Str.replace(Str.replace(s, "-", "+"), "_", "/");
         while (t.length % 4 != 0) t = t + "=";
         return Cipher.b64dec(t);
     }
 
     /* tanda tangan HMAC sesuai algoritma */
-    private static int[] mac(String alg, int[] key, int[] raw) {
+    fn mac(String alg, int[] key, int[] raw) : int[] {
         if (alg == "HS384") return Hash.hmacSha384(key, raw);
         if (alg == "HS512") return Hash.hmacSha512(key, raw);
         return Hash.hmac(key, raw);
@@ -81,7 +81,7 @@ class Jwt {
     }
 
     /* posisi dua titik pemisah */
-    private static int[] dots(String token) {
+    fn dots(String token) : int[] {
         int[] r = new int[2];
         r[0] = -1;
         r[1] = -1;

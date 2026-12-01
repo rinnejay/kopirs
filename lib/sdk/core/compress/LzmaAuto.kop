@@ -15,12 +15,12 @@ class LzmaAuto {
         return Xz.isXz(data);
     }
 
-    static int[] decompress(int[] data) {
+    fn decompress(int[] data) : int[] {
         if (Xz.isXz(data)) return Xz.decompress(data);
         return Lzma.decompress(data);
     }
 
-    static int[] decode(int[] data, int[] status) {
+    fn decode(int[] data, int[] status) : int[] {
         status[0] = 0;
         if (Xz.isXz(data)) return Xz.decode(data, status);
 

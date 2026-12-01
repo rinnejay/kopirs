@@ -20,7 +20,7 @@ use Str;
 
 class Text {
 
-    static int[] make(int cap) {
+    fn make(int cap) : int[] {
         if (cap < 8) cap = 8;
         int[] b = new int[2 + cap];
         b[1] = cap;
@@ -32,7 +32,7 @@ class Text {
     fn isEmpty(int[] b) : boolean { return b[0] == 0; }
 
     /* pastikan ruang untuk `need` byte lagi; kembalikan buffer (mungkin baru) */
-    static int[] reserve(int[] b, int need) {
+    fn reserve(int[] b, int need) : int[] {
         if (b[0] + need <= b[1]) return b;
         int c = b[1];
         if (c < 8) c = 8;
@@ -44,14 +44,14 @@ class Text {
         return n;
     }
 
-    static int[] appendByte(int[] b, int v) {
+    fn appendByte(int[] b, int v) : int[] {
         b = reserve(b, 1);
         b[2 + b[0]] = v & 255;
         b[0] = b[0] + 1;
         return b;
     }
 
-    static int[] append(int[] b, String s) {
+    fn append(int[] b, String s) : int[] {
         b = reserve(b, s.length);
         int at = b[0];
         for (int i = 0; i < s.length; i++) b[2 + at + i] = s[i] & 255;
@@ -59,7 +59,7 @@ class Text {
         return b;
     }
 
-    static int[] appendBytes(int[] b, int[] s) {
+    fn appendBytes(int[] b, int[] s) : int[] {
         b = reserve(b, s.length);
         int at = b[0];
         for (int i = 0; i < s.length; i++) b[2 + at + i] = s[i] & 255;
@@ -67,23 +67,23 @@ class Text {
         return b;
     }
 
-    static int[] appendInt(int[] b, int v) { return append(b, Str.fromInt(v)); }
+    fn appendInt(int[] b, int v) : int[] { return append(b, Str.fromInt(v)); }
 
-    static int[] appendLong(int[] b, long v) { return append(b, Str.fromLong(v)); }
+    fn appendLong(int[] b, long v) : int[] { return append(b, Str.fromLong(v)); }
 
-    static int[] appendDouble(int[] b, double v) { return append(b, Str.fromDouble(v)); }
+    fn appendDouble(int[] b, double v) : int[] { return append(b, Str.fromDouble(v)); }
 
-    static int[] appendBool(int[] b, boolean v) { return append(b, Str.fromBool(v)); }
+    fn appendBool(int[] b, boolean v) : int[] { return append(b, Str.fromBool(v)); }
 
-    static int[] appendLine(int[] b, String s) {
+    fn appendLine(int[] b, String s) : int[] {
         b = append(b, s);
         return appendByte(b, 10);
     }
 
-    static int[] newline(int[] b) { return appendByte(b, 10); }
+    fn newline(int[] b) : int[] { return appendByte(b, 10); }
 
     /* ulang byte yang sama `n` kali */
-    static int[] repeatByte(int[] b, int c, int n) {
+    fn repeatByte(int[] b, int c, int n) : int[] {
         b = reserve(b, n);
         int at = b[0];
         for (int i = 0; i < n; i++) b[2 + at + i] = c & 255;
@@ -92,7 +92,7 @@ class Text {
     }
 
     /* buang `n` byte terakhir (di-clamp) */
-    static int[] truncate(int[] b, int n) {
+    fn truncate(int[] b, int n) : int[] {
         if (n < 0) n = 0;
         if (n > b[0]) n = b[0];
         b[0] = b[0] - n;

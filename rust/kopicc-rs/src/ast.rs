@@ -331,6 +331,28 @@ pub struct EnumDef {
 /// Handle for an enum.
 pub type EnumRef = Rc<RefCell<EnumDef>>;
 
+/// A namespace declaration (C++-style scope container).
+#[derive(Debug, Default)]
+pub struct NamespaceDef {
+    /// Namespace name.
+    pub name: String,
+    /// Classes declared inside this namespace.
+    pub classes: Vec<ClassRef>,
+    /// Enums declared inside this namespace.
+    pub enums: Vec<EnumRef>,
+    /// Traits declared inside this namespace.
+    pub traits: Vec<TraitRef>,
+    /// Structs declared inside this namespace.
+    pub structs: Vec<ClassRef>,
+    /// Standalone functions declared inside this namespace.
+    pub fns: Vec<MethodRef>,
+    /// Nested namespaces.
+    pub namespaces: Vec<NamespaceRef>,
+}
+
+/// Handle for a namespace.
+pub type NamespaceRef = Rc<RefCell<NamespaceDef>>;
+
 /// Program-wide symbol tables (`Prog` in C).
 #[derive(Debug, Default)]
 pub struct Prog {
@@ -344,6 +366,8 @@ pub struct Prog {
     pub methods: Vec<MethodRef>,
     /// Standalone functions (not inside a class).
     pub fns: Vec<MethodRef>,
+    /// Namespaces (C++-style scope containers).
+    pub namespaces: Vec<NamespaceRef>,
     /// Method count.
     pub nmethods: i32,
     /// Entry method index, `-1` when absent.
@@ -354,6 +378,8 @@ pub struct Prog {
     pub curcls: Option<String>,
     /// Function currently being parsed (standalone, not in class).
     pub curfn: Option<String>,
+    /// Namespace currently being parsed (for qualified names).
+    pub(crate) curns: Option<String>,
 }
 
 impl Prog {
@@ -425,6 +451,15 @@ impl Prog {
         self.traits
             .iter()
             .find(|t| t.borrow().name == name)
+            .cloned()
+    }
+
+    /// First namespace with this name.
+    #[must_use]
+    pub fn find_namespace(&self, name: &str) -> Option<NamespaceRef> {
+        self.namespaces
+            .iter()
+            .find(|n| n.borrow().name == name)
             .cloned()
     }
 

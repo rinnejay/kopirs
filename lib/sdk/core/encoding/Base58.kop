@@ -12,7 +12,7 @@
 
 class Base58 {
 
-    private static int[] tab() {
+    fn tab() : int[] {
         int[] t = new int[58];
         int i = 0;
         int c = 49;                               /* '1'..'9' */
@@ -67,7 +67,7 @@ class Base58 {
         return Net.mkstr(out);
     }
 
-    static int[] dec(String txt) {
+    fn dec(String txt) : int[] {
         int n = txt.length;
         int ones = 0;
         while (ones < n && (txt[ones] & 255) == 49) ones++;

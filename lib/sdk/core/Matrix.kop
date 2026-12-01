@@ -8,12 +8,12 @@
 class Matrix {
 
     /* matriks nol n×n */
-    static int[] zero(int n) {
+    fn zero(int n) : int[] {
         return new int[n * n];
     }
 
     /* matriks identitas n×n */
-    static int[] identity(int n) {
+    fn identity(int n) : int[] {
         int[] a = new int[n * n];
         int i = 0;
         while (i < n) {
@@ -32,7 +32,7 @@ class Matrix {
     }
 
     /* a + b (ukuran sama) */
-    static int[] add(int[] a, int[] b) {
+    fn add(int[] a, int[] b) : int[] {
         int[] out = new int[a.length];
         for (int i = 0; i < a.length; i++) {
             out[i] = a[i] + b[i];
@@ -41,7 +41,7 @@ class Matrix {
     }
 
     /* a − b */
-    static int[] sub(int[] a, int[] b) {
+    fn sub(int[] a, int[] b) : int[] {
         int[] out = new int[a.length];
         for (int i = 0; i < a.length; i++) {
             out[i] = a[i] - b[i];
@@ -50,7 +50,7 @@ class Matrix {
     }
 
     /* k·a */
-    static int[] scale(int[] a, int k) {
+    fn scale(int[] a, int k) : int[] {
         int[] out = new int[a.length];
         for (int i = 0; i < a.length; i++) {
             out[i] = a[i] * k;
@@ -59,7 +59,7 @@ class Matrix {
     }
 
     /* transpose n×n */
-    static int[] transpose(int n, int[] a) {
+    fn transpose(int n, int[] a) : int[] {
         int[] out = new int[n * n];
         for (int r = 0; r < n; r++) {
             for (int c = 0; c < n; c++) {
@@ -70,7 +70,7 @@ class Matrix {
     }
 
     /* perkalian dua matriks n×n */
-    static int[] mul(int n, int[] a, int[] b) {
+    fn mul(int n, int[] a, int[] b) : int[] {
         int[] out = new int[n * n];
         for (int i = 0; i < n; i++) {
             for (int j = 0; j < n; j++) {

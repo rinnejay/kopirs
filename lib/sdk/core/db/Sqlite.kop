@@ -72,7 +72,7 @@ class Sqlite {
 
     /* ── buka/tutup ─────────────────────────────────────────────── */
 
-    static int[] open(String path) {
+    fn open(String path) : int[] {
         int[] fail = new int[2];
         fail[0] = -1;
         int fd = File.openRead(path);
@@ -430,7 +430,7 @@ class Sqlite {
         return Net.mkstr(out);
     }
 
-    static int[] blobOf(int[] ctx, int i) {
+    fn blobOf(int[] ctx, int i) : int[] {
         int t = typeOf(ctx, i);
         if (t < 12 || (t % 2) != 0) return new int[0];
         int n = (t - 12) / 2;
@@ -505,7 +505,7 @@ class Sqlite {
         return out;
     }
 
-    static String[] tables(int[] ctx) {
+    fn tables(int[] ctx) : String[] {
         if (ctx[0] < 0) return new String[0];
         ctx[3] = 0;
         ctx[4] = 0;
@@ -534,7 +534,7 @@ class Sqlite {
     /* ── parse CREATE TABLE ─────────────────────────────────────── */
 
     /* potong isi kurung pertama, pecah koma level-teratas */
-    private static String[] topSegments(String sql) {
+    fn topSegments(String sql) : String[] {
         int a = Str.indexOf(sql, "(", 0);
         if (a < 0) return new String[0];
         int depth = 0;
@@ -596,13 +596,13 @@ class Sqlite {
     }
 
     /* nama kolom dari CREATE TABLE (urutan deklarasi) */
-    static String[] columns(int[] ctx, String table) {
+    fn columns(int[] ctx, String table) : String[] {
         if (ctx[0] < 0) return new String[0];
         String sql = tableSql(ctx, table);
         return parseCols(sql);
     }
 
-    static String[] parseCols(String sql) {
+    fn parseCols(String sql) : String[] {
         String[] seg = topSegments(sql);
         String[] out = new String[8];
         int n = 0;

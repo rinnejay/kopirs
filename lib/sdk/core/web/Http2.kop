@@ -92,7 +92,7 @@ class Http2 {
 
     /* Huffman decode bitLen bit mulai byte pos; byte hasil; okOut[0]=1
      * sukses (padding akhir diabaikan), 0 gagal (EOS/lewat 30 bit). */
-    static int[] hufDec(int[] hctx, int[] src, int pos, int bitLen, int[] okOut) {
+    fn hufDec(int[] hctx, int[] src, int pos, int bitLen, int[] okOut) : int[] {
         okOut[0] = 0;
         int HUFC = 92100;
         int HUFL = 92400;
@@ -157,7 +157,7 @@ class Http2 {
     }
 
     /* string literal di blk[p]; keluar byte; io[0]=pos baru; okOut[0] */
-    static int[] decStr(int[] hctx, int[] blk, int p, int[] io, int[] okOut) {
+    fn decStr(int[] hctx, int[] blk, int p, int[] io, int[] okOut) : int[] {
         okOut[0] = 0;
         int huf = (blk[p] >>> 7) & 1;
         int[] io2 = new int[2];
@@ -343,7 +343,7 @@ class Http2 {
 
     /* ── frame (§4, §6) ─────────────────────────────────────────── */
 
-    static int[] frameHdr(int len, int type, int flags, int sid) {
+    fn frameHdr(int len, int type, int flags, int sid) : int[] {
         int[] h = new int[9];
         h[0] = (len >>> 16) & 255;
         h[1] = (len >>> 8) & 255;
@@ -364,7 +364,7 @@ class Http2 {
 
     /* ── gate: TLS + ALPN h2 + preface + SETTINGS ───────────────── */
 
-    static int[] gate(int ip, int port, int[] pin, int[] randSes) {
+    fn gate(int ip, int port, int[] pin, int[] randSes) : int[] {
         int[] tctx = Tls.handshake(ip, port, pin, randSes);
         int[] hctx = new int[94300];
         if (tctx[1] != 1) {
@@ -503,7 +503,7 @@ class Http2 {
 
     /* baca respons stream 1 sampai END_STREAM/GOAWAY/RST.
      * status → hctx[ST]; body → respBody/readResp balikan. 0 sukses. */
-    static int[] readResp(int[] hctx) {
+    fn readResp(int[] hctx) : int[] {
         int ST = 260;
         int RBL = 261;
         int RBP = 262;

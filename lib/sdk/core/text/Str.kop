@@ -426,7 +426,7 @@ class Str {
         return "";
     }
 
-    static String[] splitChar(String s, int sep) {
+    fn splitChar(String s, int sep) : String[] {
         int n = splitCountChar(s, sep);
         String[] o = new String[n];
         int k = 0;
@@ -465,7 +465,7 @@ class Str {
         return "";
     }
 
-    static String[] split(String s, String sep) {
+    fn split(String s, String sep) : String[] {
         if (sep.length == 0) {
             String[] one = new String[1];
             one[0] = s;
@@ -487,7 +487,7 @@ class Str {
     }
 
     /* baris: pemisah \n, \r di ujung tiap baris dibuang */
-    static String[] lines(String s) {
+    fn lines(String s) : String[] {
         String[] raw = splitChar(s, 10);
         for (int i = 0; i < raw.length; i++) {
             if (endsWith(raw[i], "\r")) raw[i] = sub(raw[i], 0, raw[i].length - 1);
@@ -496,7 +496,7 @@ class Str {
     }
 
     /* kata: pemisah spasi/tab/CR/LF, pemisah berurutan dilewati */
-    static String[] words(String s) {
+    fn words(String s) : String[] {
         int n = 0;
         int i = 0;
         while (i < s.length) {
@@ -525,7 +525,7 @@ class Str {
         return Net.mkstr(intBytes(v));
     }
 
-    private static int[] intBytes(int v) {
+    fn intBytes(int v) : int[] {
         boolean neg = v < 0;
         long n = v;
         if (neg) n = -n;

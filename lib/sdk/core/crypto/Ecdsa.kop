@@ -52,23 +52,23 @@ class Ecdsa {
 
     /* byte big-endian → BigInt (fromBytes membaca dari belakang, jadi
      * urutan byte big-endian langsung dipakai tanpa dibalik) */
-    private static int[] beBigBytes(int[] be) {
+    fn beBigBytes(int[] be) : int[] {
         return BigInt.fromBytes(be);
     }
 
     /* teks hex → BigInt (big-endian) */
-    private static int[] beBig(String hex) {
+    fn beBig(String hex) : int[] {
         return beBigBytes(Cipher.hexdec(hex));
     }
 
-    private static int[] join(int[] a, int[] b) {
+    fn join(int[] a, int[] b) : int[] {
         int[] o = new int[a.length + b.length];
         for (int i = 0; i < a.length; i++) o[i] = a[i];
         for (int i = 0; i < b.length; i++) o[a.length + i] = b[i];
         return o;
     }
 
-    private static int[] slice(int[] a, int off, int len) {
+    fn slice(int[] a, int off, int len) : int[] {
         int[] o = new int[len];
         for (int i = 0; i < len; i++) o[i] = a[off + i] & 255;
         return o;
@@ -76,38 +76,38 @@ class Ecdsa {
 
     /* ── aritmetika medan Fp ─────────────────────────────────────── */
 
-    private int[] fadd(int[] a, int[] b) {
+    fn fadd(int[] a, int[] b) : int[] {
         return BigInt.rem(BigInt.add(a, b), this.P);
     }
 
-    private int[] fsub(int[] a, int[] b) {
+    fn fsub(int[] a, int[] b) : int[] {
         if (BigInt.cmp(a, b) >= 0) return BigInt.rem(BigInt.sub(a, b), this.P);
         return BigInt.sub(this.P, BigInt.rem(BigInt.sub(b, a), this.P));
     }
 
-    private int[] fmul(int[] a, int[] b) {
+    fn fmul(int[] a, int[] b) : int[] {
         return BigInt.rem(BigInt.mul(a, b), this.P);
     }
 
-    private int[] fsqr(int[] a) {
+    fn fsqr(int[] a) : int[] {
         return this.fmul(a, a);
     }
 
-    private int[] finv(int[] a) {
+    fn finv(int[] a) : int[] {
         return BigInt.modInv(a, this.P);
     }
 
     /* ── aritmetika modulo n (orde kelompok) ─────────────────────── */
 
-    private int[] nadd(int[] a, int[] b) {
+    fn nadd(int[] a, int[] b) : int[] {
         return BigInt.rem(BigInt.add(a, b), this.N);
     }
 
-    private int[] nmul(int[] a, int[] b) {
+    fn nmul(int[] a, int[] b) : int[] {
         return BigInt.rem(BigInt.mul(a, b), this.N);
     }
 
-    private int[] ninv(int[] a) {
+    fn ninv(int[] a) : int[] {
         return BigInt.modInv(a, this.N);
     }
 
@@ -186,12 +186,12 @@ class Ecdsa {
         }
     }
 
-    private int[] affineX() {
+    fn affineX() : int[] {
         int[] zi = this.finv(this.Z);
         return this.fmul(this.X, this.fmul(zi, zi));
     }
 
-    private int[] affineY() {
+    fn affineY() : int[] {
         int[] zi = this.finv(this.Z);
         int[] zi2 = this.fmul(zi, zi);
         return this.fmul(this.Y, this.fmul(zi, zi2));
@@ -200,7 +200,7 @@ class Ecdsa {
     /* ── API ─────────────────────────────────────────────────────── */
 
     /* kunci publik dari skalar privat d: 64 byte (X || Y) */
-    static int[] pubKey(int[] d) {
+    fn pubKey(int[] d) : int[] {
         Ecdsa c = new Ecdsa();
         c.scalarMul(d, c.GX, c.GY);
         int[] xb = BigInt.toBytes(c.affineX(), 32);
@@ -209,7 +209,7 @@ class Ecdsa {
     }
 
     /* tanda tangan deterministik (RFC 6979, HMAC-SHA256): 64 byte (r || s) */
-    static int[] sign(int[] d, int[] msg) {
+    fn sign(int[] d, int[] msg) : int[] {
         Ecdsa c = new Ecdsa();
         int[] h1 = Hash.sha256(msg);
         int[] eN = BigInt.rem(beBigBytes(h1), c.N);

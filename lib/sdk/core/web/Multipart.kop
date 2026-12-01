@@ -21,7 +21,7 @@ class Multipart {
         return "multipart/form-data; boundary=" + boundary;
     }
 
-    static int[] CRLF() { return Net.bytes("\r\n"); }
+    fn CRLF() : int[] { return Net.bytes("\r\n"); }
 
     fn findSeq(int[] hay, int[] ndl, int from) : int {
         if (ndl.length == 0) return -1;
@@ -57,7 +57,7 @@ class Multipart {
     }
 
     /* posisi [headers, contentStart, contentEnd] part ke-idx; kosong bila tidak ada */
-    static int[] partAt(int[] body, String boundary, int idx) {
+    fn partAt(int[] body, String boundary, int idx) : int[] {
         int[] dash = Net.strbytes("--" + boundary);
         int[] sep = Net.strbytes("\r\n--" + boundary);
         int p = partStart(body, dash, 0);
@@ -145,7 +145,7 @@ class Multipart {
         return attr(disposition(body, boundary, idx), "filename");
     }
 
-    static int[] dataAt(int[] body, String boundary, int idx) {
+    fn dataAt(int[] body, String boundary, int idx) : int[] {
         int[] p = partAt(body, boundary, idx);
         if (p.length == 0) return new int[0];
         return Bytes.slice(body, p[1], p[2] - p[1]);
@@ -165,17 +165,17 @@ class Multipart {
 
     /* ── pembentuk ─────────────────────────────────────────────── */
 
-    static int[] make() { return Text.make(256); }
+    fn make() : int[] { return Text.make(256); }
 
-    static int[] addField(int[] b, String boundary, String name, String value) {
+    fn addField(int[] b, String boundary, String name, String value) : int[] {
         b = Text.append(b, "--" + boundary + "\r\n");
         b = Text.append(b, "Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n");
         b = Text.append(b, value);
         return Text.append(b, "\r\n");
     }
 
-    static int[] addFile(int[] b, String boundary, String name, String filename,
-                         String ctype, int[] data) {
+    fn addFile(int[] b, String boundary, String name, String filename,
+                         String ctype, int[] data) : int[] {
         b = Text.append(b, "--" + boundary + "\r\n");
         b = Text.append(b, "Content-Disposition: form-data; name=\"" + name
                             + "\"; filename=\"" + filename + "\"\r\n");
@@ -184,7 +184,7 @@ class Multipart {
         return Text.append(b, "\r\n");
     }
 
-    static int[] finish(int[] b, String boundary) {
+    fn finish(int[] b, String boundary) : int[] {
         return Text.append(b, "--" + boundary + "--\r\n");
     }
 
@@ -193,7 +193,7 @@ class Multipart {
         return Text.build(f);
     }
 
-    static int[] bodyBytes(int[] b, String boundary) {
+    fn bodyBytes(int[] b, String boundary) : int[] {
         int[] f = finish(b, boundary);
         int[] out = new int[Text.len(f)];
         for (int i = 0; i < out.length; i++) out[i] = f[2 + i];

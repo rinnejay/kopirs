@@ -21,7 +21,7 @@ class File {
     fn writeAllB(int fd, uint8[] data) : int { return Net.sendb(fd, data); }
     fn readIntoB(int fd, uint8[] buf)  : int { return Net.recvb(fd, buf); }
 
-    static uint8[] readAllB(String path) {
+    fn readAllB(String path) : uint8[] {
         int fd = openRead(path);
         if (fd < 0) return new uint8[0];
         int n = size(fd);

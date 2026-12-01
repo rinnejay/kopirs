@@ -18,27 +18,27 @@ class Big {
 
     /* konstanta p = 2^255 - 19, 17 limb radiks 15-bit
      * (limb0 = (-19 mod 2^15) = 32749 — silang-vektor dari python) */
-    static int[] pans() {
+    fn pans() : int[] {
         int[] v = new int[17];
         v[0] = 32749;
         for (int i = 1; i < 17; i++) v[i] = 32767;   /* 0x7FFF */
         return v;
     }
 
-    static int[] zero() {
+    fn zero() : int[] {
         int[] v = new int[17];
         v[0] = 1;
         return v;
     }
 
-    static int[] ten(int n) {
+    fn ten(int n) : int[] {
         int[] v = new int[17];
         v[0] = n;
         return v;
     }
 
     /* kedua 17 limb; mengembalikan raw (limb bisa > 2^15 sedikit) */
-    static int[] bigadd(int[] x, int[] y) {
+    fn bigadd(int[] x, int[] y) : int[] {
         int[] v = new int[17];
         int c = 0;
         for (int i = 0; i < 17; i++) {
@@ -51,7 +51,7 @@ class Big {
         return v;
     }
 
-    static int[] bigsubRaw(int[] x, int[] y) {
+    fn bigsubRaw(int[] x, int[] y) : int[] {
         int[] v = new int[17];
         int b = 0;
         for (int i = 0; i < 17; i++) {
@@ -117,7 +117,7 @@ class Big {
     }
 
     /* perkalian medan penuh: 17x17 limbs → 34 → fold 2^255≡19 → reduce */
-    static int[] femul(int[] x, int[] y) {
+    fn femul(int[] x, int[] y) : int[] {
         int[] P = new int[34];
         for (int i = 0; i < 17; i++) {
             int c = 0;
@@ -142,19 +142,19 @@ class Big {
         return P;
     }
 
-    static int[] fsq(int[] x) {
+    fn fsq(int[] x) : int[] {
         return femul(x, x);
     }
 
     /* (x + y) mod p */
-    static int[] feadd(int[] x, int[] y) {
+    fn feadd(int[] x, int[] y) : int[] {
         int[] v = bigadd(x, y);
         reduce(v);
         return v;
     }
 
     /* (x - y) mod p: jalan (x + 2p) - y (y < p) */
-    static int[] fesub(int[] x, int[] y) {
+    fn fesub(int[] x, int[] y) : int[] {
         int[] pp = pans();
         int[] w = new int[18];
         int c = 0;
@@ -197,7 +197,7 @@ class Big {
     }
 
     /* inverse via Fermat: x^(p-2) */
-    static int[] feInv(int[] x) {
+    fn feInv(int[] x) : int[] {
         int[] e = pans();
         e[0] = e[0] - 2;                  /* p-2 = 2^255 - 21 */
         int[] r = zero();
@@ -211,7 +211,7 @@ class Big {
     /* ── pemampatan & pembongkaran (byte little-endian 32) ───────── */
 
     /* byte-as-int little-endian 32 → elemen medan (bit 255 tergeser) */
-    static int[] fromBytes(int[] b) {
+    fn fromBytes(int[] b) : int[] {
         int[] v = new int[17];
         for (int i = 0; i < 255; i++) {   /* bit 255 & seterusnya dibuang */
             int bit = (b[i / 8] >> (i % 8)) & 1;
@@ -222,7 +222,7 @@ class Big {
     }
 
     /* elemen medan (< p) → 32 byte little-endian */
-    static int[] toBytes(int[] x) {
+    fn toBytes(int[] x) : int[] {
         int[] out = new int[32];
         for (int i = 0; i < 32; i++) out[i] = 0;
         for (int t = 0; t < 255; t++) {
@@ -233,7 +233,7 @@ class Big {
     }
 
     /* scalar dari 32 byte, clamped (RFC 7748 §5): k0&=248 k31&=127 |64 */
-    static int[] scalarFromBytes(int[] b) {
+    fn scalarFromBytes(int[] b) : int[] {
         int[] k = new int[17];
         int[] kb = new int[32];
         for (int i = 0; i < 32; i++) kb[i] = b[i] & 255;

@@ -63,7 +63,7 @@ class Ascon {
             b[off + i] = (int)((x >>> (8 * i)) & 255L);
     }
 
-    private static int[] rc() {
+    fn rc() : int[] {
         int[] r = new int[12];
         r[0] = 240;  r[1] = 225;  r[2] = 210;  r[3] = 195;
         r[4] = 180;  r[5] = 165;  r[6] = 150;  r[7] = 135;
@@ -120,7 +120,7 @@ class Ascon {
 
     /* ── inisialisasi & finalisasi ──────────────────────────────── */
 
-    private static long[] init(int[] key, int[] nonce) {
+    fn init(int[] key, int[] nonce) : long[] {
         long[] s = new long[5];
         long k0 = load(key, 0, 8);
         long k1 = load(key, 8, 8);
@@ -168,7 +168,7 @@ class Ascon {
 
     /* ── enkripsi ───────────────────────────────────────────────── */
 
-    static int[] seal(int[] key, int[] nonce, int[] aad, int[] pt) {
+    fn seal(int[] key, int[] nonce, int[] aad, int[] pt) : int[] {
         long k0 = load(key, 0, 8);
         long k1 = load(key, 8, 8);
         long[] s = init(key, nonce);
@@ -207,7 +207,7 @@ class Ascon {
 
     /* ── dekripsi / verifikasi ──────────────────────────────────── */
 
-    private static int[] slice(int[] a, int from, int len) {
+    fn slice(int[] a, int from, int len) : int[] {
         int[] out = new int[len];
         for (int i = 0; i < len; i++) out[i] = a[from + i] & 255;
         return out;
@@ -251,7 +251,7 @@ class Ascon {
         return Subtle.eq(tag, want);
     }
 
-    static int[] open(int[] key, int[] nonce, int[] aad, int[] ctTag) {
+    fn open(int[] key, int[] nonce, int[] aad, int[] ctTag) : int[] {
         if (ctTag.length < 16) return new int[0];
         if (verify(key, nonce, aad, ctTag) == 0) return new int[0];
         int n = ctTag.length - 16;
@@ -297,7 +297,7 @@ class Ascon {
 
     /* ── nonce acak (16 byte) ───────────────────────────────────── */
 
-    static int[] sealRandom(int[] key, int[] aad, int[] pt) {
+    fn sealRandom(int[] key, int[] aad, int[] pt) : int[] {
         int[] nonce = Rand.bytes(16);
         int[] body = seal(key, nonce, aad, pt);
         int[] out = new int[16 + body.length];
@@ -306,7 +306,7 @@ class Ascon {
         return out;
     }
 
-    static int[] openRandom(int[] key, int[] aad, int[] blob) {
+    fn openRandom(int[] key, int[] aad, int[] blob) : int[] {
         if (blob.length < 16 + 16) return new int[0];
         int[] nonce = slice(blob, 0, 16);
         int[] rest = slice(blob, 16, blob.length - 16);

@@ -18,7 +18,7 @@ class Cipher {
 
     /* enc/dec bisa: fungsi sama (xor nirl). kunci: array byte-as-int
      * (praktik umum: kunci 5..16 byte). hasil: array baru sepanjang data. */
-    static int[] rc4(int[] data, int[] key) {
+    fn rc4(int[] data, int[] key) : int[] {
         int[] s = new int[256];
         for (int i = 0; i < 256; i++) s[i] = i;
         int j = 0;
@@ -45,7 +45,7 @@ class Cipher {
 
     /* dir = 1 enkripsi / -1 dekripsi; huruf digeser oleh huruf kunci
      * (kunci huruf besar dsb dinormalisasi), bukan huruf lewat begitu saja */
-    private static int[] vigCore(int[] txt, int[] key, int dir) {
+    fn vigCore(int[] txt, int[] key, int dir) : int[] {
         int[] out = new int[txt.length];
         int ki = 0;
         for (int i = 0; i < txt.length; i++) {
@@ -69,11 +69,11 @@ class Cipher {
         return out;
     }
 
-    static int[] vigenere(int[] txt, int[] key) {
+    fn vigenere(int[] txt, int[] key) : int[] {
         return vigCore(txt, key, 1);
     }
 
-    static int[] unvigenere(int[] txt, int[] key) {
+    fn unvigenere(int[] txt, int[] key) : int[] {
         return vigCore(txt, key, -1);
     }
 
@@ -86,7 +86,7 @@ class Cipher {
         return Base64.enc(data);
     }
 
-    static int[] b64dec(String txt) {
+    fn b64dec(String txt) : int[] {
         return Base64.dec(txt);
     }
 
@@ -103,7 +103,7 @@ class Cipher {
         return Hex.val(c);
     }
 
-    static int[] hexdec(String txt) {
+    fn hexdec(String txt) : int[] {
         return Hex.dec(txt);
     }
 

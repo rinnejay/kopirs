@@ -45,7 +45,7 @@ class ChaCha {
     }
 
     /* satu blok: state inisial (16 kata) → keystream 64 byte */
-    static int[] block(int[] init) {
+    fn block(int[] init) : int[] {
         int[] x = new int[16];
         for (int i = 0; i < 16; i++) x[i] = init[i];
         roundTo(x);
@@ -66,7 +66,7 @@ class ChaCha {
 
     /* en/de-kript (keystream XOR):
      * key 32 byte, nonce 12 byte, counter awal, data byte-as-int */
-    static int[] xctr(int[] key, int[] nonce, int counter, int[] data) {
+    fn xctr(int[] key, int[] nonce, int counter, int[] data) : int[] {
         /* state: konstanta + key LE + counter + nonce LE */
         int[] init = new int[16];
         init[0] = 1634760805;   /* 0x61707865 (python: int("61707865",16)) */
