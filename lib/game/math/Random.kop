@@ -1,0 +1,229 @@
+import F;
+import Vec2;
+import Vec3;
+import Quat;
+// Random.kop — Deterministic RNG (Xoshiro256**) untuk game engine.
+// Semua output deterministik dengan seed yang sama (cross-platform).
+
+class Random {
+    long[] s;  // Xoshiro256** state: 4 x 64-bit
+
+    Random() {
+        this.s = new long[4];
+    }
+
+    void init(long seed) {
+        long z = seed;
+        int i = 0;
+        while (i < 4) {
+            z = z + -7046029254386353131L;
+            long x = z;
+            x = (x ^ (x >>> 30)) * -4658895280553007687L;
+            x = (x ^ (x >>> 27)) * -7723592293110705685L;
+            x = x ^ (x >>> 31);
+            this.s[i] = x;
+            i = i + 1;
+        }
+    }
+
+    static Random fromSeed(long seed) {
+        Random r = new Random();
+        r.init(seed);
+        return r;
+    }
+
+    // ── core next ────────────────────────────────────────────────
+
+    long nextLong() {
+        long result = this.s[0] + this.s[3];
+        result = (result << 7) | (result >>> 57);
+        result = result * 5;
+        long t = this.s[1] << 17;
+        this.s[2] = this.s[2] ^ this.s[0];
+        this.s[3] = this.s[3] ^ this.s[1];
+        this.s[1] = this.s[1] ^ this.s[2];
+        this.s[0] = this.s[0] ^ this.s[3];
+        this.s[2] = this.s[2] ^ t;
+        this.s[3] = (this.s[3] << 45) | (this.s[3] >>> 19);
+        return result;
+    }
+
+    // ── integer ──────────────────────────────────────────────────
+
+    int nextInt() {
+        return (int)(this.nextLong() >>> 32);
+    }
+
+    int nextIntRange(int min, int max) {
+        if (min >= max) return min;
+        long range = (long)max - (long)min;
+        long limit = 0x100000000L - (0x100000000L % range);
+        while (true) {
+            long r = this.nextLong() >>> 32;
+            if (r < limit) {
+                return min + (int)(r % range);
+            }
+        }
+    }
+
+    int nextIntInclusive(int min, int max) {
+        return this.nextIntRange(min, max + 1);
+    }
+
+    // ── float ────────────────────────────────────────────────────
+
+    float nextFloat() {
+        int bits = (int)(this.nextLong() >>> 40);
+        return (float)bits * 5.9604644775390625e-8f; // 1.0 / (1 << 24)
+    }
+
+    float nextFloatRange(float min, float max) {
+        return min + (max - min) * this.nextFloat();
+    }
+
+    // ── boolean ──────────────────────────────────────────────────
+
+    boolean nextBool() {
+        return (this.nextLong() & 1L) != 0;
+    }
+
+    boolean nextBoolWeighted(float probability) {
+        return this.nextFloat() < probability;
+    }
+
+    // ── vector ───────────────────────────────────────────────────
+
+    Vec2 nextVec2() {
+        while (true) {
+            float x = this.nextFloatRange(-1.0f, 1.0f);
+            float y = this.nextFloatRange(-1.0f, 1.0f);
+            float lenSq = x*x + y*y;
+            if (lenSq > 0.0f && lenSq <= 1.0f) {
+                float inv = 1.0f / F.sqrt(lenSq);
+                return Vec2.from(x * inv, y * inv);
+            }
+        }
+    }
+
+    Vec2 nextVec2Disk() {
+        float u = this.nextFloat();
+        float v = this.nextFloat();
+        float r = F.sqrt(u);
+        float theta = v * 6.28318530718f;
+        return Vec2.from(r * F.cos(theta), r * F.sin(theta));
+    }
+
+    Vec3 nextVec3() {
+        while (true) {
+            float x = this.nextFloatRange(-1.0f, 1.0f);
+            float y = this.nextFloatRange(-1.0f, 1.0f);
+            float z = this.nextFloatRange(-1.0f, 1.0f);
+            float lenSq = x*x + y*y + z*z;
+            if (lenSq > 0.0f && lenSq <= 1.0f) {
+                float inv = 1.0f / F.sqrt(lenSq);
+                return Vec3.from(x * inv, y * inv, z * inv);
+            }
+        }
+    }
+
+    Quat nextQuat() {
+        float u1 = this.nextFloat();
+        float u2 = this.nextFloat();
+        float u3 = this.nextFloat();
+        Quat q = new Quat();
+        q.x = F.sqrt(1.0f - u1) * F.sin(6.28318530718f * u2);
+        q.y = F.sqrt(1.0f - u1) * F.cos(6.28318530718f * u2);
+        q.z = F.sqrt(u1) * F.sin(6.28318530718f * u3);
+        q.w = F.sqrt(u1) * F.cos(6.28318530718f * u3);
+        return q;
+    }
+
+    // ── arrays ───────────────────────────────────────────────────
+
+    void shuffleInt(int[] array) {
+        int i = array.length - 1;
+        while (i > 0) {
+            int j = this.nextIntRange(0, i + 1);
+            int tmp = array[i];
+            array[i] = array[j];
+            array[j] = tmp;
+            i = i - 1;
+        }
+    }
+
+    void shuffleLong(long[] array) {
+        int i = array.length - 1;
+        while (i > 0) {
+            int j = this.nextIntRange(0, i + 1);
+            long tmp = array[i];
+            array[i] = array[j];
+            array[j] = tmp;
+            i = i - 1;
+        }
+    }
+
+    void shuffleFloat(float[] array) {
+        int i = array.length - 1;
+        while (i > 0) {
+            int j = this.nextIntRange(0, i + 1);
+            float tmp = array[i];
+            array[i] = array[j];
+            array[j] = tmp;
+            i = i - 1;
+        }
+    }
+
+    int chooseIndex(int len) {
+        if (len == 0) return -1;
+        return this.nextIntRange(0, len);
+    }
+
+    int chooseWeighted(float[] weights) {
+        float sum = 0.0f;
+        int i = 0;
+        while (i < weights.length) { sum = sum + weights[i]; i = i + 1; }
+        float r = this.nextFloat() * sum;
+        i = 0;
+        while (i < weights.length) {
+            r = r - weights[i];
+            if (r <= 0.0f) return i;
+            i = i + 1;
+        }
+        return weights.length - 1;
+    }
+
+    // ── noise helpers ────────────────────────────────────────────
+
+    float nextGaussian() {
+        // Box-Muller transform
+        float u1 = this.nextFloat();
+        float u2 = this.nextFloat();
+        if (u1 <= 0.0f) u1 = 0.0000001f;
+        return F.sqrt(-2.0f * F.ln(u1)) * F.cos(6.28318530718f * u2);
+    }
+
+    float nextGaussian2(float mean, float stdDev) {
+        return mean + this.nextGaussian() * stdDev;
+    }
+
+    // ── state management ─────────────────────────────────────────
+
+    long[] getState() {
+        long[] copy = new long[4];
+        copy[0] = this.s[0]; copy[1] = this.s[1];
+        copy[2] = this.s[2]; copy[3] = this.s[3];
+        return copy;
+    }
+
+    void setState(long[] state) {
+        this.s[0] = state[0]; this.s[1] = state[1];
+        this.s[2] = state[2]; this.s[3] = state[3];
+    }
+
+    Random fork() {
+        Random r = new Random();
+        r.s[0] = this.s[0]; r.s[1] = this.s[1];
+        r.s[2] = this.s[2]; r.s[3] = this.s[3];
+        return r;
+    }
+}

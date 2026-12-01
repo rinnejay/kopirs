@@ -1,0 +1,139 @@
+/* Cipher.kop — pustaka cipher klasik & utilitas kode jaringan (v1).
+ *
+ * Murni di atas Crypto (bitxor/bitand, aritmetika saja) dan array
+ * int[] dengan konvensi byte-as-int (0..255). Untuk PRODUKSI: BUKAN
+ * RC4-kuat (schema lama) — jadwal yang TIDAK dienkripsi; catat di README.
+ *
+ * Isi: RC4, Vigenère, base64 (enc/dec), hex (enc/dec),
+ *      CRC-16-CCITT (0x1021), Adler-32. Bergantung Crypto (import).
+ */
+
+import Crypto;
+import Base64;
+import Hex;
+
+class Cipher {
+
+    /* ── RC4 (xor-stream nirl dengan S-box 256) ─────────────────── */
+
+    /* enc/dec bisa: fungsi sama (xor nirl). kunci: array byte-as-int
+     * (praktik umum: kunci 5..16 byte). hasil: array baru sepanjang data. */
+    static int[] rc4(int[] data, int[] key) {
+        int[] s = new int[256];
+        for (int i = 0; i < 256; i++) s[i] = i;
+        int j = 0;
+        for (int i = 0; i < 256; i++) {     /* KSA: permutasi S */
+            j = (j + s[i] + key[i % key.length]) % 256;
+            int t = s[i]; s[i] = s[j]; s[j] = t;
+        }
+        int[] out = new int[data.length];
+        int i2 = 0;
+        int j2 = 0;
+        for (int n = 0; n < data.length; n++) {   /* PRGA: 1 byte per langkah */
+            i2 = (i2 + 1) % 256;
+            j2 = (j2 + s[i2]) % 256;
+            int t = s[i2]; s[i2] = s[j2]; s[j2] = t;
+            int k = s[(s[i2] + s[j2]) % 256];
+            int d = data[n] % 256;
+            if (d < 0) d = d + 256;
+            out[n] = Crypto.bitxor(d, k);
+        }
+        return out;
+    }
+
+    /* ── Vigenère (abjad latin, nirl pada huruf) ────────────────── */
+
+    /* dir = 1 enkripsi / -1 dekripsi; huruf digeser oleh huruf kunci
+     * (kunci huruf besar dsb dinormalisasi), bukan huruf lewat begitu saja */
+    private static int[] vigCore(int[] txt, int[] key, int dir) {
+        int[] out = new int[txt.length];
+        int ki = 0;
+        for (int i = 0; i < txt.length; i++) {
+            int c = txt[i];
+            int huruf = 0;
+            if (c >= 65 && c <= 90) huruf = 1;      /* 'A'..'Z' */
+            if (c >= 97 && c <= 122) huruf = 1;     /* 'a'..'z' */
+            if (huruf == 0) { out[i] = c; continue; }
+            int base = 65;
+            if (c >= 97) base = 97;
+            int k = key[ki % key.length];
+            if (k >= 97 && k <= 122) k = k - 32;    /* huruf kunci → besar */
+            k = (k - 65) % 26;
+            if (k < 0) k = k + 26;
+            int g = (c - base) + dir * k;
+            g = g % 26;
+            if (g < 0) g = g + 26;
+            out[i] = base + g;
+            ki++;
+        }
+        return out;
+    }
+
+    static int[] vigenere(int[] txt, int[] key) {
+        return vigCore(txt, key, 1);
+    }
+
+    static int[] unvigenere(int[] txt, int[] key) {
+        return vigCore(txt, key, -1);
+    }
+
+    /* ── base64 / hex ───────────────────────────────────────────────
+     * v1.52: implementasi dipindah ke lib/encoding/ (Base64, Hex).
+     * Nama lama dipertahankan supaya kode/pustaka yang sudah memakai
+     * Cipher.b64enc/b64dec/hexenc/hexdec tetap jalan. */
+
+    static String b64enc(int[] data) {
+        return Base64.enc(data);
+    }
+
+    static int[] b64dec(String txt) {
+        return Base64.dec(txt);
+    }
+
+    static String hexenc(int[] data) {
+        return Hex.enc(data);
+    }
+
+    static int hexdig(int n) {
+        if (n < 10) return 48 + n;
+        return 87 + n;
+    }
+
+    static int hexval(int c) {
+        return Hex.val(c);
+    }
+
+    static int[] hexdec(String txt) {
+        return Hex.dec(txt);
+    }
+
+    /* ── checksum ───────────────────────────────────────────────── */
+
+    /* CRC-16-CCITT (poly 0x1021, init 0xFFFF) — vektor terkenal:
+     * "123456789" → 0x29B1 */
+    static int crc16(int[] data) {
+        int crc = 65535;
+        for (int i = 0; i < data.length; i++) {
+            int b = data[i] % 256;
+            if (b < 0) b = b + 256;
+            crc = Crypto.bitxor(crc, b * 256);  /*xor dengan byte di kiri */
+            for (int k = 0; k < 8; k++) {
+                int bit = crc / 32768;
+                crc = (crc % 32768) * 2;
+                if (bit == 1) crc = Crypto.bitxor(crc, 4129);   /* 0x1021 */
+            }
+        }
+        return crc;
+    }
+
+    /* Adler-32 (RFC 1950): A=1, B=0, mod 65521 dan b·65536+a. Untuk masukan besar b bisa melewati 2^31 — cukup untuk deret kecil */
+    static int adler32(int[] data) {
+        int a = 1;
+        int b = 0;
+        for (int i = 0; i < data.length; i++) {
+            a = (a + data[i]) % 65521;
+            b = (b + a) % 65521;
+        }
+        return b * 65536 + a;
+    }
+}

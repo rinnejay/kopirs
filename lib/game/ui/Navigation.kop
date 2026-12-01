@@ -1,0 +1,75 @@
+// ui/Navigation.kop — navigasi fokus lintas keyboard/gamepad (Fase 8).
+
+import Widget;
+import Gamepad;
+import FocusManager;
+
+class Navigation {
+    FocusManager manager;
+
+    Navigation() {
+        this.manager = new FocusManager();
+    }
+
+    void setRoot(Widget r) {
+        FocusManager f = this.manager;
+        f.setRoot(r);
+    }
+
+    Widget focused() {
+        FocusManager f = this.manager;
+        return f.focused();
+    }
+
+    boolean hasFocus() {
+        FocusManager f = this.manager;
+        return f.hasFocus();
+    }
+
+    void clear() {
+        FocusManager f = this.manager;
+        f.clearFocus();
+    }
+
+    Widget move(int dir) {
+        FocusManager f = this.manager;
+        Widget n = f.findDir(dir);
+        Widget miss = f.sentinel();
+        if (n == miss) return miss;
+        f.focus(n);
+        return n;
+    }
+
+    boolean focus(Widget w) {
+        FocusManager f = this.manager;
+        return f.focus(w);
+    }
+
+    Widget next() {
+        FocusManager f = this.manager;
+        Widget n = f.next();
+        Widget miss = f.sentinel();
+        if (n == miss) return miss;
+        f.focus(n);
+        return n;
+    }
+
+    boolean activate() {
+        FocusManager f = this.manager;
+        Widget w = f.focused();
+        if (w == f.sentinel()) return false;
+        w.clicked = 1;
+        w.clickCount = w.clickCount + 1;
+        return true;
+    }
+
+    boolean handleKey(int key) {
+        FocusManager f = this.manager;
+        return f.handleKey(key);
+    }
+
+    boolean handleGamepad(Gamepad gp) {
+        FocusManager f = this.manager;
+        return f.handleGamepad(gp);
+    }
+}

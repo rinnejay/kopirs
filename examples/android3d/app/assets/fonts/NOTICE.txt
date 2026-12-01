@@ -1,0 +1,8 @@
+ui.kfa — atlas glyph anti-aliased yang dibakar dari Roboto Regular.
+
+Roboto adalah font berlisensi Apache License 2.0:
+  Copyright (C) 2011 The Android Open Source Project
+  https://www.apache.org/licenses/LICENSE-2.0
+
+Atlas dihasilkan oleh tools/bake_font.py (ASCII 32..126). Aplikasi hanya
+menyertakan hasil rasterisasi glyph, bukan file TTF aslinya.

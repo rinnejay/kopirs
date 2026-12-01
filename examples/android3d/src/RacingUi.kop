@@ -1,0 +1,1128 @@
+// RacingUi.kop — pembangun semua layar UI (HOME..RESULTS), HUD balap,
+// transisi layar, dan input tombol. Scene 3D ada di RaceScene.kop.
+import Str;
+import F;
+import Vec3;
+import Mat4;
+import Mesh;
+import ObjReader;
+import ObjModel;
+import KcmModel;
+import Renderer3D;
+import Camera3D;
+import Touch;
+import Widget;
+import Button;
+import TextWidget;
+import UIEvent;
+import UIManager;
+import Theme;
+import Color;
+import UiGles;
+import FontAtlas;
+import UIRenderer;
+import GlesSubmit;
+import AntiAlias;
+import Anim;
+import Toggle;
+import Slider;
+import RacingTheme;
+import RacingState;
+
+class RacingUi {
+    UIManager ui;
+    Widget root;
+    float w;
+    float h;
+    float s;
+
+    Widget home;
+    Widget career;
+    Widget garage;
+    Widget store;
+    Widget multi;
+    Widget settings;
+    Widget race;
+    Widget results;
+    Widget pausePanel;
+
+    // home
+    Widget[] navs;
+    Widget[] navBars;
+    Widget logoA;
+    Widget logoB;
+    Widget btnPlay;
+    Widget btnQuick;
+    Widget btnGear;
+    Widget btnEvent;
+    Widget homeCarName;
+    Widget homeCarRank;
+    Widget creditsLabel;
+    Widget tokensLabel;
+    Widget levelLabel;
+
+    // career
+    Widget careerBack;
+    Widget[] chapterBtns;
+    Widget[] raceCards;
+    Widget btnCareerGo;
+    Widget careerTitle;
+    Widget careerSub;
+    Widget careerStars;
+    Widget careerProg;
+    Widget careerProgFill;
+    float careerProgW;
+
+    // garage
+    Widget garageBack;
+    Widget garageStage;
+    Widget[] carBtns;
+    Widget btnTabUpgrade;
+    Widget btnTabPaint;
+    Widget btnTabCustom;
+    Widget gName;
+    Widget gRank;
+    Widget gClass;
+    Widget gTop;
+    Widget gAcc;
+    Widget gHand;
+    Widget gNitro;
+    Widget[] gFills;
+    float[] gFillW;
+    Widget btnUpgrade;
+    Widget btnTest;
+    Widget[] paints;
+
+    // store / multi / settings
+    Widget storeBack;
+    Widget[] shopBtns;
+    Widget multiBack;
+    Widget btnMatch;
+    Widget multiRank;
+    Widget multiPts;
+    Widget settingsBack;
+    Widget btnDone;
+    Widget[] settingToggles;
+    Widget volumeSlider;
+
+    // race
+    Widget raceStage;
+    Widget pPos;
+    Widget pSuffix;
+    Widget pLap;
+    Widget pTime;
+    Widget pSpeed;
+    Widget pGear;
+    Widget pNitroPct;
+    Widget nitroFill;
+    Widget lapFill;
+    Widget speedFill;
+    Widget btnPause;
+    Widget btnBoost;
+    Widget btnDrift;
+    Widget countdown;
+    Widget boostTint;
+    float nitroW;
+    float lapW;
+    float speedW;
+
+    // pause
+    Widget btnResume;
+    Widget btnRestart;
+    Widget btnQuit;
+
+    // results
+    Widget resPos;
+    Widget resSuffix;
+    Widget resTime;
+    Widget resSpeed;
+    Widget resNitro;
+    Widget resTrack;
+    Widget resStars;
+    Widget resReward;
+    Widget resXpFill;
+    Widget resCar;
+    Widget btnRematch;
+    Widget btnContinue;
+    Widget btnToGarage;
+    float resXpW;
+
+    // runtime
+    String lastCount;
+    int lastPhase;
+    float nitroUsed;
+
+    RacingUi() {
+        this.ui = new UIManager();
+        this.w = 1280.0f;
+        this.h = 720.0f;
+        this.s = 2.0f;
+        this.navs = new Widget[4];
+        this.navBars = new Widget[4];
+        this.chapterBtns = new Widget[3];
+        this.raceCards = new Widget[6];
+        this.carBtns = new Widget[3];
+        this.gFills = new Widget[4];
+        this.gFillW = new float[4];
+        this.paints = new Widget[5];
+        this.shopBtns = new Widget[3];
+        this.settingToggles = new Widget[6];
+        this.nitroW = 0.0f;
+        this.lapW = 0.0f;
+        this.speedW = 0.0f;
+        this.resXpW = 0.0f;
+        this.careerProgW = 0.0f;
+        this.lastCount = "";
+        this.lastPhase = 0;
+        this.nitroUsed = 0.0f;
+    }
+
+
+
+    // ── util angka ─────────────────────────────────────────────
+    static String two(int n) {
+        if (n < 10) return "0" + Str.fromInt(n);
+        return Str.fromInt(n);
+    }
+
+    static String three(int n) {
+        if (n < 10) return "00" + Str.fromInt(n);
+        if (n < 100) return "0" + Str.fromInt(n);
+        return Str.fromInt(n);
+    }
+
+    static String clock(float t) {
+        if (t < 0.0f) t = 0.0f;
+        int total = (int)t;
+        int m = total / 60;
+        int sec = total - m * 60;
+        int ms = (int)((t - (float)total) * 1000.0f);
+        return RacingUi.two(m) + ":" + RacingUi.two(sec) + "."
+             + RacingUi.three(ms);
+    }
+
+    static String suffix(int p) {
+        if (p == 1) return "ST";
+        if (p == 2) return "ND";
+        if (p == 3) return "RD";
+        return "TH";
+    }
+
+    static float approach(float a, float b, float k) {
+        if (k > 1.0f) k = 1.0f;
+        return a + (b - a) * k;
+    }
+
+    // ── pabrik widget ──────────────────────────────────────────
+    Widget box(Widget p, float x, float y, float bw, float bh,
+               int bg, int grad, float rad, int border, float borderW) {
+        Widget d = Widget.make(Widget.PANEL());
+        d.setSize(bw * this.s, bh * this.s);
+        d.setPos(x * this.s, y * this.s);
+        d.setAbsolute();
+        d.bgColor = bg;
+        if (grad != 0) {
+            d.gradientColor = grad;
+            d.gradientDir = 1;
+        }
+        d.setRadius(rad * this.s);
+        d.setBorder(borderW * this.s, border);
+        d.setShadow(0.0f, 0.0f, 0.0f, 0);
+        p.addChild(d);
+        return d;
+    }
+
+    Widget text(Widget p, String txt, float x, float y, float fs, int col) {
+        Widget t = Widget.make(Widget.TEXT());
+        t.text = txt;
+        t.setFontSize(fs * this.s);
+        t.textColor = col;
+        t.paddingL = 0.0f;
+        t.paddingT = 0.0f;
+        t.setSize((float)txt.length * fs * 0.62f * this.s,
+                  fs * 1.5f * this.s);
+        t.setPos(x * this.s, y * this.s);
+        p.addChild(t);
+        return t;
+    }
+
+    Widget textBox(Widget p, String txt, float x, float y, float bw,
+                   float fs, int col, int align) {
+        Widget t = Widget.make(Widget.TEXT());
+        t.text = txt;
+        t.setFontSize(fs * this.s);
+        t.textColor = col;
+        t.paddingL = 0.0f;
+        t.paddingT = 0.0f;
+        t.textAlign = align;
+        t.setSize(bw * this.s, fs * 1.5f * this.s);
+        t.setPos(x * this.s, y * this.s);
+        p.addChild(t);
+        return t;
+    }
+
+    Widget bold(Widget p, String txt, float x, float y, float fs, int col) {
+        return this.text(p, txt, x, y, fs, col);
+    }
+
+    Widget button(Widget p, String txt, float x, float y, float bw, float bh,
+                  float fs, int bg, int grad, int fg, int border, float rad) {
+        Widget b = Widget.make(Widget.BUTTON());
+        b.setSize(bw * this.s, bh * this.s);
+        b.setPos(x * this.s, y * this.s);
+        b.text = txt;
+        b.setFontSize(fs * this.s);
+        b.textAlign = 1;
+        b.paddingL = 0.0f;
+        b.paddingR = 0.0f;
+        b.paddingT = (bh - fs * 1.15f) * 0.5f * this.s;
+        b.setColors(fg, bg, border);
+        if (grad != 0) b.setGradient(grad, 1);
+        b.setRadius(rad * this.s);
+        b.setShadow(0.0f, 0.0f, 0.0f, 0);
+        p.addChild(b);
+        return b;
+    }
+
+    Widget buttonML(Widget p, String txt, float x, float y, float bw, float bh,
+                    float fs, int lines, int bg, int grad, int fg,
+                    int border, float rad) {
+        Widget b = this.button(p, txt, x, y, bw, bh, fs, bg, grad,
+                               fg, border, rad);
+        float th = (float)lines * fs * 1.32f;
+        b.paddingT = (bh - th) * 0.5f * this.s;
+        return b;
+    }
+
+    Widget circle(Widget p, float cx, float cy, float size, int col) {
+        Widget c = Widget.make(Widget.PANEL());
+        c.setSize(size * this.s, size * this.s);
+        c.setPos((cx - size * 0.5f) * this.s, (cy - size * 0.5f) * this.s);
+        c.setRadius(size * 0.5f * this.s);
+        c.bgColor = col;
+        c.setShadow(0.0f, 0.0f, 0.0f, 0);
+        p.addChild(c);
+        return c;
+    }
+
+    Widget glow(Widget p, float cx, float cy, float size,
+                int r, int g, int b, int alpha) {
+        Widget c = Widget.make(Widget.PANEL());
+        c.setSize(size * this.s, size * this.s);
+        c.setPos((cx - size * 0.5f) * this.s, (cy - size * 0.5f) * this.s);
+        c.setClampInParent(0);
+        c.setRadius(size * 0.5f * this.s);
+        c.bgColor = Color.rgba(r, g, b, 3);
+        c.setShadow(size * 0.30f * this.s, 0.0f, 0.0f,
+                    Color.rgba(r, g, b, alpha));
+        p.addChild(c);
+        return c;
+    }
+
+    Widget bar(Widget p, float x, float y, float bw, float bh,
+               int bg, int fill, float pct) {
+        Widget base = Widget.make(Widget.PANEL());
+        base.setSize(bw * this.s, bh * this.s);
+        base.setPos(x * this.s, y * this.s);
+        base.setAbsolute();
+        base.setRadius(bh * 0.5f * this.s);
+        base.bgColor = bg;
+        base.setShadow(0.0f, 0.0f, 0.0f, 0);
+        p.addChild(base);
+
+        Widget f = Widget.make(Widget.PANEL());
+        f.setSize(bw * pct * this.s, bh * this.s);
+        f.setPos(0.0f, 0.0f);
+        f.setRadius(bh * 0.5f * this.s);
+        f.bgColor = fill;
+        f.setShadow(0.0f, 0.0f, 0.0f, 0);
+        base.addChild(f);
+        return f;
+    }
+
+    Widget screen() {
+        Widget sc = Widget.make(Widget.PANEL());
+        sc.setSize(this.w, this.h);
+        sc.setAbsolute();
+        sc.setColors(0, 0, 0);
+        sc.setBorder(0.0f, 0);
+        sc.setShadow(0.0f, 0.0f, 0.0f, 0);
+        sc.setClampInParent(0);
+        Widget r = this.root;
+        r.addChild(sc);
+        return sc;
+    }
+
+    Widget backdrop(Widget p) {
+        Widget bg = this.box(p, 0.0f, 0.0f, this.w / this.s, this.h / this.s,
+                             Pal.bg(), Pal.bg2(), 0.0f, 0, 0.0f);
+        bg.setClampInParent(0);
+        bg.setGradient(Pal.bg2(), 1);
+        return bg;
+    }
+
+    void setTxt(Widget wd, String txt) {
+        if (wd != this.ui.miss) wd.text = txt;
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // HOME
+    // ══════════════════════════════════════════════════════════
+    void showHomeIntro() {
+        if (this.logoA != this.ui.miss) Anim.play(this.logoA, "slide-right-fast");
+        int i = 0;
+        while (i < 4) {
+            Widget nb = this.navs[i];
+            nb.animDelay = i * 45;
+            Anim.play(nb, "slide-right-fast");
+            i = i + 1;
+        }
+        if (this.btnPlay != this.ui.miss) Anim.play(this.btnPlay, "pop-in");
+        if (this.btnEvent != this.ui.miss) Anim.play(this.btnEvent, "rise-in");
+    }
+
+    void styleNav(int sel) {
+        int i = 0;
+        while (i < 4) {
+            Widget nb = this.navs[i];
+            Widget mk = this.navBars[i];
+            if (i == sel) {
+                nb.setColors(Pal.text(), Color.rgba(0, 118, 180, 110),
+                             Pal.cyan());
+                nb.setGradient(Color.rgba(14, 48, 82, 220), 1);
+                mk.show();
+            } else {
+                nb.setColors(Pal.dim(), Pal.panel(),
+                             Color.rgba(48, 92, 140, 90));
+                nb.setGradient(0, 0);
+                mk.hide();
+            }
+            i = i + 1;
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // CAREER
+    // ══════════════════════════════════════════════════════════
+    void refreshCareer(int chapter, int sel) {
+        if (this.careerTitle == this.ui.miss) return;
+        if (chapter == 0) {
+            this.careerTitle.text = "CHAPTER 1  -  NEON CITY";
+            this.careerSub.text = "Tokyo Expressway  -  Night";
+        } else if (chapter == 1) {
+            this.careerTitle.text = "CHAPTER 2  -  DESERT STORM";
+            this.careerSub.text = "Nevada Ring  -  Sunset";
+        } else {
+            this.careerTitle.text = "CHAPTER 3  -  ALPINE RUSH";
+            this.careerSub.text = "Alpine Pass  -  Snow";
+        }
+        int i = 0;
+        while (i < 3) {
+            Widget cb = this.chapterBtns[i];
+            if (i == chapter) {
+                cb.setColors(Pal.text(), Color.rgba(0, 118, 180, 105),
+                             Pal.cyan());
+            } else {
+                cb.setColors(Pal.dim(), Pal.panel(), Pal.soft());
+            }
+            i = i + 1;
+        }
+        i = 0;
+        while (i < 6) {
+            Widget rc = this.raceCards[i];
+            if (i == sel) {
+                rc.setColors(Pal.text(), Color.rgba(0, 100, 150, 130),
+                             Pal.cyan());
+            } else {
+                rc.setColors(Pal.dim(), Color.rgba(14, 30, 52, 235),
+                             Color.rgba(48, 92, 140, 80));
+            }
+            i = i + 1;
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // GARAGE
+    // ══════════════════════════════════════════════════════════
+    Widget statRow(Widget p, float y, String label, String value, int idx) {
+        this.text(p, label, 14.0f, y, 6.2f, Pal.dim());
+        Widget v = this.textBox(p, value, 190.0f, y - 0.5f, 72.0f, 6.8f,
+                                Pal.text(), 2);
+        Widget base = Widget.make(Widget.PANEL());
+        base.setSize(248.0f * this.s, 5.0f * this.s);
+        base.setPos(14.0f * this.s, (y + 13.0f) * this.s);
+        base.setAbsolute();
+        base.setRadius(2.5f * this.s);
+        base.bgColor = Color.rgba(45, 80, 125, 100);
+        base.setShadow(0.0f, 0.0f, 0.0f, 0);
+        p.addChild(base);
+        Widget f = Widget.make(Widget.PANEL());
+        float val = 0.7f;
+        if (idx == 0) val = 0.86f;
+        if (idx == 1) val = 0.78f;
+        if (idx == 2) val = 0.81f;
+        if (idx == 3) val = 0.74f;
+        f.setSize(248.0f * val * this.s, 5.0f * this.s);
+        f.setPos(0.0f, 0.0f);
+        f.setRadius(2.5f * this.s);
+        f.bgColor = Pal.cyan();
+        f.setShadow(0.0f, 0.0f, 0.0f, 0);
+        base.addChild(f);
+        this.gFills[idx] = f;
+        this.gFillW[idx] = 248.0f * this.s;
+        return v;
+    }
+
+    void applyCar(int idx) {
+        if (this.gName == this.ui.miss) return;
+        int top = 342;
+        int acc = 78;
+        int hand = 81;
+        int nit = 74;
+        int rank = 1240;
+        String nm = "VANTAGE GT";
+        String cl = "A";
+        if (idx == 1) {
+            nm = "NEON RS"; cl = "B"; rank = 980;
+            top = 310; acc = 86; hand = 88; nit = 70;
+        } else if (idx == 2) {
+            nm = "TITAN X"; cl = "S"; rank = 1520;
+            top = 388; acc = 90; hand = 79; nit = 88;
+        }
+        this.gName.text = nm;
+        this.gClass.text = "CLASS " + cl;
+        this.gRank.text = "PERFORMANCE  " + Str.fromInt(rank);
+        this.gTop.text = Str.fromInt(top) + " KM/H";
+        this.gAcc.text = Str.fromInt(acc);
+        this.gHand.text = Str.fromInt(hand);
+        this.gNitro.text = Str.fromInt(nit);
+        this.setFill(0, (float)top / 400.0f);
+        this.setFill(1, (float)acc / 100.0f);
+        this.setFill(2, (float)hand / 100.0f);
+        this.setFill(3, (float)nit / 100.0f);
+        this.homeCarName.text = nm;
+        this.homeCarRank.text = "PERFORMANCE  " + Str.fromInt(rank);
+        int i = 0;
+        while (i < 3) {
+            Widget cb = this.carBtns[i];
+            if (i == idx) {
+                cb.setColors(Pal.text(), Color.rgba(0, 118, 180, 110),
+                             Pal.cyan());
+            } else {
+                cb.setColors(Pal.dim(), Pal.panel(), Pal.soft());
+            }
+            i = i + 1;
+        }
+    }
+
+    void setFill(int i, float pct) {
+        if (pct < 0.0f) pct = 0.0f;
+        if (pct > 1.0f) pct = 1.0f;
+        Widget f = this.gFills[i];
+        f.width = this.gFillW[i] * pct;
+        f.lw = f.width;
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // STORE
+    // ══════════════════════════════════════════════════════════
+    void buildPause(Widget sc) {
+        Widget dim = this.box(sc, 0.0f, 0.0f, this.w / this.s,
+                              this.h / this.s, Color.rgba(2, 5, 12, 205),
+                              0, 0.0f, 0, 0.0f);
+        dim.setClampInParent(0);
+        this.pausePanel = dim;
+
+        float rw = this.w / this.s;
+        float rh = this.h / this.s;
+        Widget p = this.box(dim, rw * 0.5f - 150.0f, rh * 0.5f - 104.0f,
+                            300.0f, 208.0f, Pal.panel(), Pal.panel2(),
+                            10.0f, Pal.line(), 0.5f);
+        p.setShadow(14.0f * this.s, 0.0f, 6.0f * this.s,
+                    Color.rgba(0, 0, 0, 140));
+        this.textBox(p, "RACE PAUSED", 0.0f, 16.0f, 300.0f, 13.0f,
+                     Pal.text(), 1);
+        this.textBox(p, "TOKYO  -  NIGHT RUN", 0.0f, 38.0f, 300.0f,
+                     6.5f, Pal.dim(), 1);
+        this.box(p, 40.0f, 56.0f, 220.0f, 0.5f, Pal.line(), 0,
+                 0.0f, 0, 0.0f);
+        this.btnResume = this.button(p, "RESUME", 40.0f, 68.0f, 220.0f,
+                                     34.0f, 9.0f, Pal.cyan(),
+                                     Color.rgb(0, 120, 220), Pal.dark(),
+                                     0, 6.0f);
+        this.btnRestart = this.button(p, "RESTART", 40.0f, 110.0f, 220.0f,
+                                      32.0f, 8.0f, Pal.glass(), 0, Pal.text(),
+                                      Pal.soft(), 6.0f);
+        this.btnQuit = this.button(p, "QUIT RACE", 40.0f, 150.0f, 220.0f,
+                                   32.0f, 8.0f, Color.rgba(60, 20, 28, 200),
+                                   0, Pal.red(), Color.rgba(120, 40, 50, 160),
+                                   6.0f);
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // RESULTS
+    // ══════════════════════════════════════════════════════════
+    void hideAll() {
+        Widget[] all = new Widget[9];
+        all[0] = this.home;
+        all[1] = this.career;
+        all[2] = this.garage;
+        all[3] = this.store;
+        all[4] = this.multi;
+        all[5] = this.settings;
+        all[6] = this.race;
+        all[7] = this.results;
+        all[8] = this.pausePanel;
+        int i = 0;
+        while (i < 9) {
+            Widget wd = all[i];
+            wd.hide();
+            i = i + 1;
+        }
+    }
+
+    void show(int scr) {
+        this.hideAll();
+        Widget target = this.home;
+        if (scr == Scr.HOME()) {
+            target = this.home;
+            this.showHomeIntro();
+        } else if (scr == Scr.CAREER()) {
+            target = this.career;
+        } else if (scr == Scr.GARAGE()) {
+            target = this.garage;
+        } else if (scr == Scr.STORE()) {
+            target = this.store;
+        } else if (scr == Scr.MULTI()) {
+            target = this.multi;
+        } else if (scr == Scr.SETTINGS()) {
+            target = this.settings;
+        } else if (scr == Scr.RACE()) {
+            target = this.race;
+        } else {
+            target = this.results;
+        }
+        target.show();
+        UIManager u = this.ui;
+        u.relayout();
+    }
+
+    void go(RacingState st, int scr) {
+        st.screen = scr;
+        this.show(scr);
+    }
+
+    void updateMoney(RacingState st) {
+        if (this.creditsLabel == this.ui.miss) return;
+        this.creditsLabel.text = st.credits == 12450
+            ? "12,450" : Str.fromInt(st.credits);
+        this.tokensLabel.text = Str.fromInt(st.tokens);
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // klik menu
+    // ══════════════════════════════════════════════════════════
+    void poll(RacingState st) {
+        int i = 0;
+
+        // HOME
+        if (Button.consumeClick(this.navs[0])) { st.navSel = 0; this.go(st, Scr.CAREER()); return; }
+        if (Button.consumeClick(this.navs[1])) { st.navSel = 1; this.go(st, Scr.MULTI()); return; }
+        if (Button.consumeClick(this.navs[2])) { st.navSel = 2; this.go(st, Scr.GARAGE()); return; }
+        if (Button.consumeClick(this.navs[3])) { st.navSel = 3; this.go(st, Scr.STORE()); return; }
+        if (Button.consumeClick(this.btnGear)) { this.go(st, Scr.SETTINGS()); return; }
+        if (Button.consumeClick(this.btnPlay)) { this.startRace(st); return; }
+        if (Button.consumeClick(this.btnQuick)) { this.startRace(st); return; }
+        if (Button.consumeClick(this.btnEvent)) { this.go(st, Scr.CAREER()); return; }
+
+        // CAREER
+        if (Button.consumeClick(this.careerBack)) { this.go(st, Scr.HOME()); return; }
+        while (i < 3) {
+            if (Button.consumeClick(this.chapterBtns[i])) {
+                st.chapter = i;
+                this.refreshCareer(i, st.raceSel);
+                return;
+            }
+            i = i + 1;
+        }
+        i = 0;
+        while (i < 6) {
+            if (Button.consumeClick(this.raceCards[i])) {
+                st.raceSel = i;
+                this.refreshCareer(st.chapter, i);
+                return;
+            }
+            i = i + 1;
+        }
+        if (Button.consumeClick(this.btnCareerGo)) { this.startRace(st); return; }
+
+        // GARAGE
+        if (Button.consumeClick(this.garageBack)) { this.go(st, Scr.HOME()); return; }
+        i = 0;
+        while (i < 3) {
+            if (Button.consumeClick(this.carBtns[i])) {
+                st.car = i;
+                this.applyCar(i);
+                return;
+            }
+            i = i + 1;
+        }
+        if (Button.consumeClick(this.btnUpgrade)) {
+            if (st.credits >= 4500) {
+                st.credits = st.credits - 4500;
+                this.updateMoney(st);
+                Anim.play(this.btnUpgrade, "flash-soft");
+            } else {
+                Anim.play(this.btnUpgrade, "shake-soft");
+            }
+            return;
+        }
+        if (Button.consumeClick(this.btnTabUpgrade)) {
+            this.tabStyle(0);
+            return;
+        }
+        if (Button.consumeClick(this.btnTabPaint)) {
+            this.tabStyle(1);
+            return;
+        }
+        if (Button.consumeClick(this.btnTabCustom)) {
+            this.tabStyle(2);
+            return;
+        }
+        i = 0;
+        while (i < 5) {
+            if (Button.consumeClick(this.paints[i])) {
+                st.paint = i;
+                this.paintStyle(i);
+                return;
+            }
+            i = i + 1;
+        }
+        if (Button.consumeClick(this.btnTest)) { this.startRace(st); return; }
+
+        // STORE
+        if (Button.consumeClick(this.storeBack)) { this.go(st, Scr.HOME()); return; }
+        i = 0;
+        while (i < 3) {
+            if (Button.consumeClick(this.shopBtns[i])) {
+                Anim.play(this.shopBtns[i], "pop-in");
+                if (i == 0 && st.tokens >= 320) {
+                    st.tokens = st.tokens - 320;
+                    this.updateMoney(st);
+                }
+                return;
+            }
+            i = i + 1;
+        }
+
+        // MULTIPLAYER
+        if (Button.consumeClick(this.multiBack)) { this.go(st, Scr.HOME()); return; }
+        if (Button.consumeClick(this.btnMatch)) { this.startRace(st); return; }
+
+        // SETTINGS
+        if (Button.consumeClick(this.settingsBack)) { this.go(st, Scr.HOME()); return; }
+        if (Button.consumeClick(this.btnDone)) {
+            this.readSettings(st);
+            this.go(st, Scr.HOME());
+            return;
+        }
+
+        // RACE
+        if (st.screen == Scr.RACE()) {
+            if (Button.consumeClick(this.btnPause) && st.paused == 0) {
+                st.paused = 1;
+                Widget pp = this.pausePanel;
+                pp.show();
+                Anim.play(pp, "fade-in-fast");
+            }
+            if (Button.consumeClick(this.btnResume)) {
+                st.paused = 0;
+                Widget pp2 = this.pausePanel;
+                pp2.hide();
+                return;
+            }
+            if (Button.consumeClick(this.btnRestart)) {
+                this.startRace(st);
+                return;
+            }
+            if (Button.consumeClick(this.btnQuit)) {
+                st.paused = 0;
+                this.go(st, Scr.HOME());
+                return;
+            }
+            if (st.paused == 0) {
+                st.boost = 0;
+                if (this.btnBoost.pressed) st.boost = 1;
+            }
+            return;
+        }
+
+        // RESULTS
+        if (st.screen == Scr.RESULTS()) {
+            if (Button.consumeClick(this.btnRematch)) { this.startRace(st); return; }
+            if (Button.consumeClick(this.btnToGarage)) { this.go(st, Scr.GARAGE()); return; }
+            if (Button.consumeClick(this.btnContinue)) { this.go(st, Scr.HOME()); return; }
+        }
+    }
+
+    void tabStyle(int tab) {
+        Widget[] tb = new Widget[3];
+        tb[0] = this.btnTabUpgrade;
+        tb[1] = this.btnTabPaint;
+        tb[2] = this.btnTabCustom;
+        int i = 0;
+        while (i < 3) {
+            Widget b = tb[i];
+            if (i == tab) {
+                b.setColors(Pal.text(), Color.rgba(0, 110, 170, 120),
+                            Pal.cyan());
+            } else {
+                b.setColors(Pal.dim(), Pal.glass(), Pal.soft());
+            }
+            i = i + 1;
+        }
+    }
+
+    void paintStyle(int sel) {
+        int i = 0;
+        while (i < 5) {
+            Widget sw = this.paints[i];
+            if (i == sel) {
+                sw.setBorder(3.0f * this.s, Pal.text());
+            } else {
+                sw.setBorder(2.0f * this.s, Color.rgba(255, 255, 255, 50));
+            }
+            i = i + 1;
+        }
+    }
+
+    void readSettings(RacingState st) {
+        if (Toggle.isOn(this.settingToggles[1])) st.music = 1; else st.music = 0;
+        if (Toggle.isOn(this.settingToggles[2])) st.sfx = 1; else st.sfx = 0;
+        if (Toggle.isOn(this.settingToggles[3])) st.haptics = 1; else st.haptics = 0;
+        st.volume = this.volumeSlider.value;
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // balapan
+    // ══════════════════════════════════════════════════════════
+    void startRace(RacingState st) {
+        st.resetRace();
+        this.nitroUsed = 0.0f;
+        this.lastCount = "";
+        this.lastPhase = 0;
+        st.phase = 0;
+        st.countdown = 3.6f;
+        st.paused = 0;
+        Widget pp = this.pausePanel;
+        pp.hide();
+        Widget bt = this.boostTint;
+        bt.hide();
+        Widget cd = this.countdown;
+        cd.show();
+        cd.text = "3";
+        cd.setFontSize(78.0f * this.s);
+        Anim.play(cd, "zoom-in-fast");
+        Widget bb = this.btnBoost;
+        bb.setColors(Pal.text(), Color.rgba(0, 70, 110, 215), Pal.cyan());
+        this.updateHud(st);
+        this.go(st, Scr.RACE());
+        Widget rr = this.race;
+        rr.show();
+    }
+
+    void update(RacingState st, float dt) {
+        st.time = st.time + dt;
+        if (st.screen == Scr.RACE()) this.updateRace(st, dt);
+        this.updateHud(st);
+        if (st.screen == Scr.SETTINGS()) this.updateSettings(st);
+        this.updateMoney(st);
+    }
+
+    void updateSettings(RacingState st) {
+        int i = 0;
+        while (i < 6) {
+            Widget tg = this.settingToggles[i];
+            if (i == 0) {
+                int q = 2;
+                if (Toggle.isOn(tg)) q = 2; else q = 0;
+                st.quality = q;
+            }
+            i = i + 1;
+        }
+    }
+
+    void updateRace(RacingState st, float dt) {
+        if (st.paused != 0) return;
+
+        // mode demo efek (screenshot headless)
+        if (st.fx == 1) {
+            st.steerTarget = F.sin(st.time * 1.7f) * 0.95f;
+            st.speed = 250.0f;
+        } else if (st.fx == 2) {
+            st.speed = 235.0f;
+            if (st.airborne == 0) st.jumpTimer = 0.0f;
+        } else if (st.fx == 3) {
+            st.boost = 1;
+            st.nitro = 1.0f;
+            st.speed = 330.0f;
+        } else if (st.fx == 4) {
+            st.hitFx = 1.0f;
+            st.shake = 1.0f;
+        }
+
+        // kemudi halus
+        float k = dt * 7.0f;
+        if (k > 1.0f) k = 1.0f;
+        st.steer = st.steer + (st.steerTarget - st.steer) * k;
+        if (st.steer < -1.0f) st.steer = -1.0f;
+        if (st.steer > 1.0f) st.steer = 1.0f;
+
+        // animasi badan: roll saat belok, pitch saat akselerasi/rem
+        float spdN = st.speed / 300.0f;
+        if (spdN > 1.25f) spdN = 1.25f;
+        float rollTarget = (0.0f - st.steer) * 0.17f * spdN;
+        st.bodyRoll = st.bodyRoll + (rollTarget - st.bodyRoll) * F.min(1.0f, dt * 7.5f);
+
+        float pitchTarget = 0.0f;
+        if (st.boost != 0 && st.nitro > 0.0f) pitchTarget = 0.030f;
+        if (st.phase == 2) pitchTarget = 0.055f;
+        if (st.airborne != 0) pitchTarget = (0.0f - st.vy) * 0.030f;
+        st.bodyPitch = st.bodyPitch + (pitchTarget - st.bodyPitch) * F.min(1.0f, dt * 5.5f);
+
+        // intensitas drift: kemudi keras + laju tinggi
+        float driftOn = 0.0f;
+        if (F.abs(st.steer) > 0.52f && st.speed > 150.0f) driftOn = 1.0f;
+        if (st.fx == 1) driftOn = 1.0f;
+        if (driftOn > 0.0f) {
+            st.drift = st.drift + dt * 2.6f;
+        } else {
+            st.drift = st.drift - dt * 3.4f;
+        }
+        if (st.drift < 0.0f) st.drift = 0.0f;
+        if (st.drift > 1.0f) st.drift = 1.0f;
+
+        // boost visual
+        float boostTarget = 0.0f;
+        if (st.boost != 0 && st.nitro > 0.0f) boostTarget = 1.0f;
+        if (st.fx == 3) boostTarget = 1.0f;
+        st.boostFx = st.boostFx + (boostTarget - st.boostFx) * F.min(1.0f, dt * 6.0f);
+        if (st.boostFx < 0.0f) st.boostFx = 0.0f;
+
+        // timer efek tabrakan / mendarat
+        if (st.hitCool > 0.0f) st.hitCool = st.hitCool - dt;
+        if (st.hitFx > 0.0f) st.hitFx = st.hitFx - dt * 2.4f;
+        if (st.hitFx < 0.0f) st.hitFx = 0.0f;
+        if (st.landFx > 0.0f) st.landFx = st.landFx - dt * 2.2f;
+        if (st.landFx < 0.0f) st.landFx = 0.0f;
+
+        if (st.phase == 0) {
+            st.countdown = st.countdown - dt;
+            if (st.countdown <= 0.0f) {
+                st.phase = 1;
+                st.goTimer = 0.85f;
+            }
+        } else if (st.phase == 1) {
+            st.raceT = st.raceT + dt;
+            if (st.goTimer > 0.0f) st.goTimer = st.goTimer - dt;
+
+            float top = 300.0f;
+            if (st.boost != 0 && st.nitro > 0.0f) top = 348.0f;
+            top = top - F.abs(st.steer) * 24.0f;
+            if (st.speed < top) {
+                st.speed = st.speed + (top - st.speed) * F.min(1.0f, dt * 1.15f);
+            } else {
+                st.speed = st.speed + (top - st.speed) * F.min(1.0f, dt * 2.4f);
+            }
+            if (st.speed < 0.0f) st.speed = 0.0f;
+            st.distance = st.distance + st.speed * dt / 3.6f;
+
+            // lompatan berkala (ramp)
+            st.jumpTimer = st.jumpTimer - dt;
+            if (st.jumpTimer <= 0.0f && st.airborne == 0) {
+                st.airborne = 1;
+                st.vy = 5.3f;
+                st.jumpTimer = 11.0f;
+                st.shake = st.shake + 0.28f;
+                if (st.shake > 1.0f) st.shake = 1.0f;
+            }
+            if (st.airborne != 0) {
+                st.carY = st.carY + st.vy * dt;
+                st.vy = st.vy - 15.5f * dt;
+                if (st.carY <= 0.0f) {
+                    st.carY = 0.0f;
+                    st.vy = 0.0f;
+                    st.airborne = 0;
+                    st.landFx = 1.0f;
+                    st.shake = st.shake + 0.45f;
+                    if (st.shake > 1.0f) st.shake = 1.0f;
+                }
+            }
+
+            // tabrakan dinding saat kemudi penuh di kecepatan tinggi
+            if (st.hitCool <= 0.0f && st.speed > 120.0f
+                    && F.abs(st.steer) > 0.93f) {
+                st.hitFx = 1.0f;
+                st.shake = 1.0f;
+                st.speed = st.speed - 42.0f;
+                st.hitCool = 1.15f;
+            }
+
+            if (st.boost != 0 && st.nitro > 0.0f) {
+                st.nitro = st.nitro - dt * 0.235f;
+                if (st.nitro < 0.0f) st.nitro = 0.0f;
+            } else {
+                st.nitro = st.nitro + dt * 0.030f;
+                if (st.nitro > 1.0f) st.nitro = 1.0f;
+            }
+            if (st.boost != 0) {
+                st.shake = st.shake + dt * 2.0f;
+                if (st.shake > 1.0f) st.shake = 1.0f;
+            } else {
+                st.shake = st.shake - dt * 2.5f;
+                if (st.shake < 0.0f) st.shake = 0.0f;
+            }
+
+            float[] rd = st.rivalDist;
+            float[] rs = st.rivalSpeed;
+            int i = 0;
+            while (i < st.rivalCount) {
+                rd[i] = rd[i] + rs[i] * dt / 3.6f;
+                i = i + 1;
+            }
+            int ahead = 0;
+            i = 0;
+            while (i < st.rivalCount) {
+                if (rd[i] > st.distance) ahead = ahead + 1;
+                i = i + 1;
+            }
+            st.place = 1 + ahead;
+            st.lap = 1 + (int)(st.distance / 866.0f);
+            if (st.lap > 3) st.lap = 3;
+            if (st.speed > st.bestSpeed) st.bestSpeed = st.speed;
+
+            if (st.distance >= 2600.0f) {
+                st.phase = 2;
+                st.finishDelay = 1.35f;
+            }
+        } else {
+            st.finishDelay = st.finishDelay - dt;
+            st.speed = st.speed - dt * 95.0f;
+            if (st.speed < 0.0f) st.speed = 0.0f;
+            if (st.finishDelay <= 0.0f) this.showResults(st);
+        }
+    }
+
+    void updateHud(RacingState st) {
+        if (this.pPos == this.ui.miss) return;
+
+        if (st.screen == Scr.RACE()) {
+            this.pPos.text = Str.fromInt(st.place);
+            this.pSuffix.text = RacingUi.suffix(st.place);
+            this.pLap.text = "LAP " + Str.fromInt(st.lap) + " / 3";
+            this.pTime.text = RacingUi.clock(st.raceT);
+            this.pSpeed.text = Str.fromInt((int)st.speed);
+            int gear = 1 + (int)(st.speed / 56.0f);
+            if (gear > 7) gear = 7;
+            if (st.phase == 0) gear = 0;
+            this.pGear.text = gear == 0 ? "N" : Str.fromInt(gear);
+            this.pNitroPct.text = Str.fromInt((int)(st.nitro * 100.0f)) + "%";
+            float pw = st.nitro * this.nitroW;
+            this.nitroFill.width = pw;
+            this.nitroFill.lw = pw;
+            float sw = (st.speed / 360.0f) * this.speedW;
+            if (sw > this.speedW) sw = this.speedW;
+            this.speedFill.width = sw;
+            this.speedFill.lw = sw;
+
+            Widget bb = this.btnBoost;
+            Widget bt = this.boostTint;
+            if (st.boost != 0 && st.nitro > 0.0f) {
+                bb.setColors(Pal.text(), Color.rgba(0, 170, 235, 235),
+                             Pal.text());
+                bt.show();
+                bt.bgColor = Color.rgba(0, 190, 255, 26);
+            } else {
+                bb.setColors(Pal.text(), Color.rgba(0, 70, 110, 215),
+                             Pal.cyan());
+                bt.hide();
+            }
+
+            // hitung mundur
+            Widget cd = this.countdown;
+            String lab = "";
+            if (st.phase == 0) {
+                int n = (int)F.ceil(st.countdown - 0.6f);
+                if (n < 1) n = 1;
+                lab = Str.fromInt(n);
+                cd.show();
+            } else if (st.goTimer > 0.0f) {
+                lab = "GO!";
+                cd.show();
+            } else {
+                cd.hide();
+            }
+            if (lab != this.lastCount) {
+                this.lastCount = lab;
+                if (lab.length > 0) {
+                    cd.text = lab;
+                    if (lab == "GO!") {
+                        cd.setFontSize(60.0f * this.s);
+                        cd.textColor = Pal.cyan();
+                    } else {
+                        cd.setFontSize(78.0f * this.s);
+                        cd.textColor = Pal.text();
+                    }
+                    cd.width = 160.0f * this.s;
+                    cd.lw = cd.width;
+                    cd.x = (this.w / this.s * 0.5f - 80.0f) * this.s;
+                    cd.textAlign = 1;
+                    Anim.play(cd, "zoom-in-fast");
+                }
+            }
+            if (st.phase == 1 && this.lastPhase == 0) {
+                st.shake = 0.6f;
+            }
+            this.lastPhase = st.phase;
+        }
+    }
+
+    void showResults(RacingState st) {
+        if (st.screen == Scr.RESULTS()) return;
+        st.phase = 2;
+        int bonus = (5 - st.place) * 150;
+        if (bonus < 0) bonus = 0;
+        st.rewardCredits = 1200 + bonus;
+        st.rewardTokens = 25 + (st.place == 1 ? 10 : 0);
+        st.rewardXp = 180 + (st.place == 1 ? 60 : 0);
+        st.credits = st.credits + st.rewardCredits;
+        st.tokens = st.tokens + st.rewardTokens;
+
+        this.resPos.text = Str.fromInt(st.place);
+        this.resSuffix.text = RacingUi.suffix(st.place);
+        this.resTime.text = RacingUi.clock(st.raceT);
+        this.resSpeed.text = Str.fromInt((int)st.bestSpeed) + " KM/H";
+        int used = (int)((1.0f - st.nitro) * 100.0f);
+        if (used < 0) used = 0;
+        this.resNitro.text = Str.fromInt(used) + "%";
+        this.resReward.text = "+" + Str.fromInt(st.rewardCredits) + " CR";
+        if (st.car == 1) this.resCar.text = "NEON RS";
+        else if (st.car == 2) this.resCar.text = "TITAN X";
+        else this.resCar.text = "VANTAGE GT";
+        if (st.place == 1) this.resStars.text = "*  *  *";
+        else if (st.place == 2) this.resStars.text = "*  *";
+        else this.resStars.text = "*";
+
+        float xw = (0.35f + (float)st.rewardXp / 900.0f) * this.resXpW;
+        if (xw > this.resXpW) xw = this.resXpW;
+        this.resXpFill.width = xw;
+        this.resXpFill.lw = xw;
+
+        this.go(st, Scr.RESULTS());
+        Anim.play(this.resPos, "zoom-in");
+        Anim.play(this.resStars, "fade-in-slow");
+        Anim.play(this.btnContinue, "rise-in");
+    }
+
+    // @@SCREENS@@
+}

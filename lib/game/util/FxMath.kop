@@ -1,0 +1,33 @@
+// util/FxMath.kop — trait matematika untuk sistem efek (partikel dll).
+//
+// Pola trait-first: semua class sistem efek meng-impl trait ini
+// sehingga rand/taylor-sin dijamin satu sumber yang sama:
+//
+//   import FxMath;
+//   impl Particle2D : FxMath { }
+//
+// nextRand memakai field `this.seed` milik class target (trait
+// boleh menyentuh field class) — class wajib punya `int seed`
+// dan menginisiasinya di konstruktor.
+
+trait FxMath {
+    // LCG deterministik — hasil identik di VM/a64 (wajib untuk test)
+    int nextRand() {
+        this.seed = this.seed * 1103515245 + 12345;
+        int v = this.seed;
+        if (v < 0) v = 0 - v;
+        return v;
+    }
+
+    // sin deret Taylor (cukup untuk partikel; tanpa libm)
+    float sinf(float x) {
+        while (x > 3.14159265f) x = x - 6.2831853f;
+        while (x < -3.14159265f) x = x + 6.2831853f;
+        float x2 = x * x;
+        return x * (1.0f - x2 / 6.0f + x2 * x2 / 120.0f - x2 * x2 * x2 / 5040.0f);
+    }
+
+    float cosf(float x) {
+        return this.sinf(x + 1.57079633f);
+    }
+}

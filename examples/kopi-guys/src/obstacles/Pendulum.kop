@@ -1,0 +1,27 @@
+// src/obstacles/Pendulum.kop — palu besar yang berayun melintang lintasan.
+import "../Obstacle.kop";
+import "../BeanRunner.kop";
+import F;
+
+class Pendulum {
+    static void update(Obstacle ob, float dt) {
+        ob.angle = ob.angle + ob.speed * dt;
+    }
+
+    static void collide(BeanRunner b, Obstacle ob, float dt) {
+        float bx = ob.x + F.sin(ob.angle) * ob.range;
+        float by = ob.y - F.cos(ob.angle) * ob.range;
+        float dx = b.x - bx;
+        float dy = b.y - by;
+        float dz = b.z - ob.z;
+        float r = ob.hx + 0.55f;
+        float d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < r * r) {
+            float d = F.sqrt(d2);
+            float nx = (d > 0.001f) ? (dx / d) : 0.0f;
+            float nz = (d > 0.001f) ? (dz / d) : -1.0f;
+            b.ragdollHit(nx * 16.0f, 9.5f, nz * 16.0f - 3.0f,
+                         (0.0f - nz) * 5.0f, nx * 2.0f, nx * 5.5f, 1.10f);
+        }
+    }
+}

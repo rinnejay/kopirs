@@ -1,0 +1,375 @@
+// scene/AssetManager.kop — cache aset + loader + antrean async (Fase 11).
+//
+// Kopi tanpa Map/array-of-class: cache berupa linked list AssetRef,
+// registry loader berupa linked list LoaderEntry, dan job async berupa
+// linked list AssetJob. Aset teks dibaca lewat File.readText.
+
+import AssetRef;
+import File;
+import Str;
+
+class LoaderEntry {
+    String ext;
+    int kind;
+    LoaderEntry next;
+
+    LoaderEntry() {
+        this.ext = "";
+        this.kind = 0;
+        this.next = this;
+    }
+
+    static LoaderEntry make(String ext, int kind) {
+        LoaderEntry l = new LoaderEntry();
+        l.ext = ext;
+        l.kind = kind;
+        return l;
+    }
+}
+
+class AssetJob {
+    int id;
+    String path;
+    float progress;
+    float duration;
+    int done;
+    int assetId;
+    AssetJob next;
+
+    AssetJob() {
+        this.id = 0;
+        this.path = "";
+        this.progress = 0.0f;
+        this.duration = 0.2f;
+        this.done = 0;
+        this.assetId = 0;
+        this.next = this;
+    }
+
+    static AssetJob make(int id, String path, float duration) {
+        AssetJob j = new AssetJob();
+        j.id = id;
+        j.path = path;
+        if (duration <= 0.0f) duration = 0.0001f;
+        j.duration = duration;
+        return j;
+    }
+}
+
+class AssetManager {
+    static int UNKNOWN() { return 0; }
+    static int TEXT() { return 1; }
+    static int BINARY() { return 2; }
+    static int IMAGE() { return 3; }
+    static int AUDIO() { return 4; }
+    static int SCENE() { return 5; }
+
+    AssetRef head;
+    LoaderEntry lhead;
+    AssetJob jhead;
+    int assetCount;
+    int nextAssetId;
+    int jobCount;
+    int nextJobId;
+    int totalBytes;
+    int loadCalls;
+
+    AssetManager() {
+        this.head = new AssetRef();
+        this.head.path = "__head";
+        this.lhead = new LoaderEntry();
+        this.lhead.ext = "__head";
+        this.jhead = new AssetJob();
+        this.jhead.path = "__head";
+        this.assetCount = 0;
+        this.nextAssetId = 1;
+        this.jobCount = 0;
+        this.nextJobId = 1;
+        this.totalBytes = 0;
+        this.loadCalls = 0;
+        this.registerLoader("txt", 1);
+        this.registerLoader("json", 1);
+        this.registerLoader("scene", 5);
+        this.registerLoader("png", 3);
+        this.registerLoader("jpg", 3);
+        this.registerLoader("wav", 4);
+        this.registerLoader("ogg", 4);
+        this.registerLoader("bin", 2);
+    }
+
+    // ── loader registry ─────────────────────────────────────────
+
+    String extOf(String path) {
+        int n = path.length;
+        int dot = -1;
+        int i = n - 1;
+        while (i >= 0) {
+            int c = path.charAt(i);
+            if (c == 46) {
+                dot = i;
+                i = -1;
+            } else if (c == 47) {
+                i = -1;
+            } else {
+                i = i - 1;
+            }
+        }
+        if (dot < 0 || dot + 1 >= n) return "";
+        return Str.lower(Str.sub(path, dot + 1, n - dot - 1));
+    }
+
+    void registerLoader(String ext, int kind) {
+        String e = Str.lower(ext);
+        LoaderEntry l = this.lhead.next;
+        while (l != this.lhead) {
+            if (l.ext == e) {
+                l.kind = kind;
+                return;
+            }
+            l = l.next;
+        }
+        LoaderEntry nl = LoaderEntry.make(e, kind);
+        LoaderEntry last = this.lhead;
+        while (last.next != this.lhead) last = last.next;
+        last.next = nl;
+        nl.next = this.lhead;
+    }
+
+    int kindFor(String path) {
+        String e = this.extOf(path);
+        LoaderEntry l = this.lhead.next;
+        while (l != this.lhead) {
+            if (l.ext == e) return l.kind;
+            l = l.next;
+        }
+        return 0;
+    }
+
+    int loaderCount() {
+        int n = 0;
+        LoaderEntry l = this.lhead.next;
+        while (l != this.lhead) {
+            n = n + 1;
+            l = l.next;
+        }
+        return n;
+    }
+
+    // ── cache ───────────────────────────────────────────────────
+
+    AssetRef findRef(String path) {
+        AssetRef a = this.head.next;
+        while (a != this.head) {
+            if (a.path == path) return a;
+            a = a.next;
+        }
+        return this.head;
+    }
+
+    void appendRef(AssetRef r) {
+        AssetRef last = this.head;
+        while (last.next != this.head) last = last.next;
+        last.next = r;
+        r.next = this.head;
+    }
+
+    void unlinkRef(AssetRef target) {
+        AssetRef prev = this.head;
+        AssetRef cur = this.head.next;
+        while (cur != this.head) {
+            if (cur == target) {
+                prev.next = cur.next;
+                cur.next = cur;
+                return;
+            }
+            prev = cur;
+            cur = cur.next;
+        }
+    }
+
+    // load = acquire (refCount++)
+    int load(String path) {
+        AssetRef a = this.findRef(path);
+        if (a != this.head) {
+            a.acquire();
+            return a.id;
+        }
+        int kind = this.kindFor(path);
+        String text = "";
+        if (kind == 1 || kind == 5) text = File.readText(path);
+        AssetRef r = AssetRef.make(this.nextAssetId, path, kind);
+        this.nextAssetId = this.nextAssetId + 1;
+        r.text = text;
+        r.bytes = text.length;
+        r.loaded = 1;
+        r.refCount = 1;
+        this.appendRef(r);
+        this.assetCount = this.assetCount + 1;
+        this.totalBytes = this.totalBytes + r.bytes;
+        this.loadCalls = this.loadCalls + 1;
+        return r.id;
+    }
+
+    // aset tanpa menambah ref (dipakai untuk cek)
+    int acquire(String path) { return this.load(path); }
+
+    int release(String path) {
+        AssetRef a = this.findRef(path);
+        if (a == this.head) return -1;
+        return a.release();
+    }
+
+    int refCount(String path) {
+        AssetRef a = this.findRef(path);
+        if (a == this.head) return 0;
+        return a.refCount;
+    }
+
+    int unload(String path) {
+        AssetRef a = this.findRef(path);
+        if (a == this.head) return -1;
+        this.totalBytes = this.totalBytes - a.bytes;
+        if (this.totalBytes < 0) this.totalBytes = 0;
+        this.unlinkRef(a);
+        a.free();
+        this.assetCount = this.assetCount - 1;
+        return 0;
+    }
+
+    int unloadUnused() {
+        int n = 0;
+        AssetRef prev = this.head;
+        AssetRef cur = this.head.next;
+        while (cur != this.head) {
+            AssetRef nx = cur.next;
+            if (cur.refCount <= 0) {
+                prev.next = nx;
+                this.totalBytes = this.totalBytes - cur.bytes;
+                if (this.totalBytes < 0) this.totalBytes = 0;
+                cur.free();
+                cur.next = cur;
+                this.assetCount = this.assetCount - 1;
+                n = n + 1;
+            } else {
+                prev = cur;
+            }
+            cur = nx;
+        }
+        return n;
+    }
+
+    boolean has(String path) { return this.findRef(path) != this.head; }
+    boolean isLoaded(String path) {
+        AssetRef a = this.findRef(path);
+        if (a == this.head) return false;
+        return a.loaded != 0;
+    }
+    int idOf(String path) {
+        AssetRef a = this.findRef(path);
+        if (a == this.head) return -1;
+        return a.id;
+    }
+    int kindOf(String path) {
+        AssetRef a = this.findRef(path);
+        if (a == this.head) return -1;
+        return a.kind;
+    }
+    int bytesOf(String path) {
+        AssetRef a = this.findRef(path);
+        if (a == this.head) return 0;
+        return a.bytes;
+    }
+    String textOf(String path) {
+        AssetRef a = this.findRef(path);
+        if (a == this.head) return "";
+        return a.text;
+    }
+
+    int count() { return this.assetCount; }
+    int getTotalBytes() { return this.totalBytes; }
+    int getLoadCalls() { return this.loadCalls; }
+
+    String pathAt(int idx) {
+        int k = 0;
+        AssetRef a = this.head.next;
+        while (a != this.head) {
+            if (k == idx) return a.path;
+            k = k + 1;
+            a = a.next;
+        }
+        return "";
+    }
+
+    // ── async ───────────────────────────────────────────────────
+
+    AssetJob findJob(int id) {
+        AssetJob j = this.jhead.next;
+        while (j != this.jhead) {
+            if (j.id == id) return j;
+            j = j.next;
+        }
+        return this.jhead;
+    }
+
+    int loadAsync(String path) { return this.loadAsyncTimed(path, 0.2f); }
+
+    int loadAsyncTimed(String path, float duration) {
+        AssetJob j = AssetJob.make(this.nextJobId, path, duration);
+        this.nextJobId = this.nextJobId + 1;
+        AssetJob last = this.jhead;
+        while (last.next != this.jhead) last = last.next;
+        last.next = j;
+        j.next = this.jhead;
+        this.jobCount = this.jobCount + 1;
+        return j.id;
+    }
+
+    float asyncProgress(int id) {
+        AssetJob j = this.findJob(id);
+        if (j == this.jhead) return 0.0f;
+        return j.progress;
+    }
+
+    boolean asyncDone(int id) {
+        AssetJob j = this.findJob(id);
+        if (j == this.jhead) return false;
+        return j.done != 0;
+    }
+
+    int asyncAsset(int id) {
+        AssetJob j = this.findJob(id);
+        if (j == this.jhead) return -1;
+        return j.assetId;
+    }
+
+    int pendingJobs() {
+        int n = 0;
+        AssetJob j = this.jhead.next;
+        while (j != this.jhead) {
+            if (j.done == 0) n = n + 1;
+            j = j.next;
+        }
+        return n;
+    }
+
+    int completedJobs() { return this.jobCount - this.pendingJobs(); }
+
+    // maju semua job; kembalikan jumlah job yang selesai pada langkah ini
+    int updateAsync(float dt) {
+        int done = 0;
+        AssetJob j = this.jhead.next;
+        while (j != this.jhead) {
+            if (j.done == 0) {
+                j.progress = j.progress + dt / j.duration;
+                if (j.progress >= 1.0f) {
+                    j.progress = 1.0f;
+                    j.done = 1;
+                    j.assetId = this.load(j.path);
+                    done = done + 1;
+                }
+            }
+            j = j.next;
+        }
+        return done;
+    }
+}

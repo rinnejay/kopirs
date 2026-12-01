@@ -1,0 +1,25 @@
+// src/obstacles/Bumper.kop — tabung kenyal yang memantulkan bean.
+import "../Obstacle.kop";
+import "../BeanRunner.kop";
+import F;
+
+class Bumper {
+    static void update(Obstacle ob, float dt) {
+        ob.angle = ob.angle + ob.speed * dt;
+    }
+
+    static void collide(BeanRunner b, Obstacle ob, float dt) {
+        float dx = b.x - ob.x;
+        float dz = b.z - ob.z;
+        float dist = F.sqrt(dx * dx + dz * dz);
+        float minDist = ob.hx + 0.55f;
+        if (dist < minDist && F.abs(b.y - ob.y) < ob.hy + 0.9f) {
+            float nx = (dist > 0.001f) ? (dx / dist) : 0.0f;
+            float nz = (dist > 0.001f) ? (dz / dist) : -1.0f;
+            b.x = ob.x + nx * (minDist + 0.05f);
+            b.z = ob.z + nz * (minDist + 0.05f);
+            b.ragdollHit(nx * 17.0f, 9.0f, nz * 17.0f,
+                         (0.0f - nz) * 4.5f, 0.0f, nx * 4.5f, 0.90f);
+        }
+    }
+}

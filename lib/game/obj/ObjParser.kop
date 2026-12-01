@@ -1,0 +1,26 @@
+// ObjParser.kop — adapter sederhana agar Car.kop bisa pakai ObjReader+MtlLibrary.
+// API yang dibutuhkan Car.kop: ObjParser.fromText(String) → ObjParser; .getMesh() → Mesh
+
+import ObjReader;
+import ObjModel;
+import ObjPart;
+import Mesh;
+
+class ObjParser {
+    ObjModel model;
+
+    ObjParser(ObjModel m) { this.model = m; }
+
+    static ObjParser fromText(String objSrc) {
+        // MTL tidak dibutuhkan karena Kenney sedan-body.obj hanya 1 material tanpa texture path
+        ObjModel m = ObjReader.fromText(objSrc, "", "");
+        return new ObjParser(m);
+    }
+
+    // Ambil mesh dari part pertama (untuk model single-material seperti Kenney sedan-body)
+    Mesh getMesh() {
+        if (this.model == null || this.model.partCount == 0) return new Mesh();
+        ObjPart first = this.model.head.next;
+        return first.mesh;
+    }
+}

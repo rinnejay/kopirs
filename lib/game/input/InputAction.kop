@@ -1,0 +1,57 @@
+// input/InputAction.kop — sumber binding & definisi aksi (Fase 4).
+//
+// Kopi tanpa enum ber-payload; sumber binding direpresentasikan int
+// konstanta (InputSource.*). Binding konkret disimpan SOA di
+// InputMapper (tanpa array-of-class).
+
+class InputSource {
+    static int NONE() { return 0; }
+    static int KEY() { return 1; }
+    static int MOUSE_BUTTON() { return 2; }
+    static int MOUSE_AXIS() { return 3; }
+    static int TOUCH() { return 4; }
+    static int GAMEPAD_BUTTON() { return 5; }
+    static int GAMEPAD_AXIS() { return 6; }
+    static int GAMEPAD_TRIGGER() { return 7; }
+}
+
+// satu binding (objek ringan, dipakai untuk deskripsi/preset)
+class InputBinding {
+    int source;
+    int code;
+    float scale;
+    float deadzone;
+
+    InputBinding(int src, int c, float sc, float dz) {
+        this.source = src;
+        this.code = c;
+        this.scale = sc;
+        this.deadzone = dz;
+    }
+}
+
+// preset gamepad: indeks tombol standar (Xbox layout)
+class GamepadButton {
+    static int A() { return 0; }
+    static int B() { return 1; }
+    static int X() { return 2; }
+    static int Y() { return 3; }
+    static int LB() { return 4; }
+    static int RB() { return 5; }
+    static int BACK() { return 6; }
+    static int START() { return 7; }
+    static int GUIDE() { return 8; }
+    static int LS() { return 9; }
+    static int RS() { return 10; }
+    static int DPAD_UP() { return 11; }
+    static int DPAD_DOWN() { return 12; }
+    static int DPAD_LEFT() { return 13; }
+    static int DPAD_RIGHT() { return 14; }
+}
+
+class GamepadAxis {
+    static int LX() { return 0; }
+    static int LY() { return 1; }
+    static int RX() { return 2; }
+    static int RY() { return 3; }
+}

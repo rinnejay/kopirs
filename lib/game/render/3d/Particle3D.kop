@@ -1,0 +1,235 @@
+// render/3d/Particle3D.kop — partikel billboard 3D (pool SOA).
+//
+// Pasangan 3D dari render/2d/Particle2D: pola sama (pool tetap,
+// swap-remove, LCG deterministik — hasil identik di VM/a64),
+// tapi partikel hidup di ruang dunia dan dirender sebagai sprite
+// yang selalu menghadap kamera (Renderer3D.drawBillboard), lengkap
+// dengan fog jarak.
+//
+// Pemakaian:
+//   Particle3D dust = new Particle3D(200);
+//   dust.setGravity(0.0f, -9.8f, 0.0f);
+//   dust.setColorCurve((int)0xccffe0a0, (int)0x00ffe0a0);
+//   dust.emit(x, y, z, 8, 6.0f, 0.7f);
+//   dust.update(dt);
+//   g.bindTexture(whiteTex);
+//   dust.render(r3d, cam, g, sw, sh);
+
+import F;
+import Mesh;
+import Camera3D;
+import Mat4;
+import GlesSubmit;
+import Renderer3D;
+import FxMath;
+
+class Particle3D {
+    int capacity;
+    int count;
+    float[] px; float[] py; float[] pz;   // posisi dunia
+    float[] vx; float[] vy; float[] vz;   // kecepatan dunia
+    float[] life;
+    float[] maxLife;
+    float[] size;
+    int[] color;
+
+    // konfigurasi emitter
+    float gravityX;
+    float gravityY;
+    float gravityZ;
+    float startSize;     // meter
+    float endSize;
+    int startColor;
+    int endColor;
+    int seed;
+
+    int emitted;
+    int killed;
+
+    Particle3D(int cap) {
+        this.capacity = cap;
+        this.count = 0;
+        this.px = new float[cap];
+        this.py = new float[cap];
+        this.pz = new float[cap];
+        this.vx = new float[cap];
+        this.vy = new float[cap];
+        this.vz = new float[cap];
+        this.life = new float[cap];
+        this.maxLife = new float[cap];
+        this.size = new float[cap];
+        this.color = new int[cap];
+        this.gravityX = 0.0f;
+        this.gravityY = 0.0f;
+        this.gravityZ = 0.0f;
+        this.startSize = 0.3f;
+        this.endSize = 0.0f;
+        this.startColor = -1;
+        this.endColor = 0;
+        this.seed = 12345;
+        this.emitted = 0;
+        this.killed = 0;
+    }
+
+    void setGravity(float gx, float gy, float gz) {
+        this.gravityX = gx;
+        this.gravityY = gy;
+        this.gravityZ = gz;
+    }
+    void setSizeCurve(float s0, float s1) { this.startSize = s0; this.endSize = s1; }
+    void setColorCurve(int c0, int c1) { this.startColor = c0; this.endColor = c1; }
+    void setSeed(int s) { this.seed = s; }
+
+    // nextRand/sinf/cosf disuplai trait FxMath (impl di bawah)
+
+    // emisi bola: arah acak 3D (azimuth + elevasi merata per bidang),
+    // kecepatan speed m/s, hidup lifeSec detik
+    int emit(float x, float y, float z, int n, float speed, float lifeSec) {
+        int made = 0;
+        int i = 0;
+        while (i < n) {
+            if (this.count >= this.capacity) break;
+            int k = this.count;
+            int r = this.nextRand();
+            // azimuth 0..2pi
+            float az = (float)(r % 628) * 0.01f;
+            // elevasi -1..1 (cos, biar sebaran merata per bidang)
+            float el = (float)(this.nextRand() % 200) * 0.01f - 1.0f;
+            float rc = this.cosf(el * 1.57079633f);
+            float sp = speed * (0.5f + (float)(r % 100) * 0.01f);
+            this.px[k] = x;
+            this.py[k] = y;
+            this.pz[k] = z;
+            this.vx[k] = sp * rc * this.cosf(az);
+            this.vy[k] = sp * this.sinf(el * 1.57079633f);
+            this.vz[k] = sp * rc * this.sinf(az);
+            this.life[k] = lifeSec;
+            this.maxLife[k] = lifeSec;
+            this.size[k] = this.startSize;
+            this.color[k] = this.startColor;
+            this.count = this.count + 1;
+            this.emitted = this.emitted + 1;
+            made = made + 1;
+            i = i + 1;
+        }
+        return made;
+    }
+
+    // emisi terarah: arah (dirX,dirY,dirZ) ternormalisasi + sebaran
+    int emitDirectional(float x, float y, float z, int n, float speed,
+                        float lifeSec, float dirX, float dirY, float dirZ) {
+        int made = 0;
+        int i = 0;
+        while (i < n) {
+            if (this.count >= this.capacity) break;
+            int k = this.count;
+            int r = this.nextRand();
+            float dl = F.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ);
+            if (dl < 0.00001f) dl = 1.0f;
+            float dx = dirX / dl;
+            float dy = dirY / dl;
+            float dz = dirZ / dl;
+            // sebaran: campur arah dengan jitter acak kecil
+            float jx = ((float)(r % 200) * 0.01f - 1.0f) * 0.35f;
+            float jy = ((float)(this.nextRand() % 200) * 0.01f - 1.0f) * 0.35f;
+            float jz = ((float)(this.nextRand() % 200) * 0.01f - 1.0f) * 0.35f;
+            float sp = speed * (0.5f + (float)(r % 100) * 0.01f);
+            this.px[k] = x;
+            this.py[k] = y;
+            this.pz[k] = z;
+            this.vx[k] = sp * (dx + jx);
+            this.vy[k] = sp * (dy + jy);
+            this.vz[k] = sp * (dz + jz);
+            this.life[k] = lifeSec;
+            this.maxLife[k] = lifeSec;
+            this.size[k] = this.startSize;
+            this.color[k] = this.startColor;
+            this.count = this.count + 1;
+            this.emitted = this.emitted + 1;
+            made = made + 1;
+            i = i + 1;
+        }
+        return made;
+    }
+
+    void update(float dt) {
+        int i = 0;
+        while (i < this.count) {
+            this.vx[i] = this.vx[i] + this.gravityX * dt;
+            this.vy[i] = this.vy[i] + this.gravityY * dt;
+            this.vz[i] = this.vz[i] + this.gravityZ * dt;
+            this.px[i] = this.px[i] + this.vx[i] * dt;
+            this.py[i] = this.py[i] + this.vy[i] * dt;
+            this.pz[i] = this.pz[i] + this.vz[i] * dt;
+            this.life[i] = this.life[i] - dt;
+            if (this.life[i] <= 0.0f) {
+                this.kill(i);
+            } else {
+                float t = 1.0f - this.life[i] / this.maxLife[i];
+                this.size[i] = this.startSize + (this.endSize - this.startSize) * t;
+                this.color[i] = this.lerpColor(this.startColor, this.endColor, t);
+                i = i + 1;
+            }
+        }
+    }
+
+    void kill(int i) {
+        int last = this.count - 1;
+        if (i != last) {
+            this.px[i] = this.px[last];
+            this.py[i] = this.py[last];
+            this.pz[i] = this.pz[last];
+            this.vx[i] = this.vx[last];
+            this.vy[i] = this.vy[last];
+            this.vz[i] = this.vz[last];
+            this.life[i] = this.life[last];
+            this.maxLife[i] = this.maxLife[last];
+            this.size[i] = this.size[last];
+            this.color[i] = this.color[last];
+        }
+        this.count = last;
+        this.killed = this.killed + 1;
+    }
+
+    // render semua partikel sebagai billboard ber-fog. Texture
+    // diikat pemanggil (bindTexture sebelum call).
+    int render(Renderer3D r, Camera3D cam, GlesSubmit g,
+               float sw, float sh) {
+        int i = 0;
+        while (i < this.count) {
+            r.drawBillboard(this.px[i], this.py[i], this.pz[i],
+                            this.size[i], cam, g, sw, sh, this.color[i]);
+            i = i + 1;
+        }
+        return this.count;
+    }
+
+    // lerp ARGB per channel (a di byte tertinggi, konvensi drawCorners)
+    int lerpColor(int a, int b, float t) {
+        int aa = (a >> 24) & 255;
+        int ar = (a >> 16) & 255;
+        int ag = (a >> 8) & 255;
+        int ab = a & 255;
+        int ba = (b >> 24) & 255;
+        int br = (b >> 16) & 255;
+        int bg = (b >> 8) & 255;
+        int bb = b & 255;
+        int ra = (int)(aa + (ba - aa) * t);
+        int rr = (int)(ar + (br - ar) * t);
+        int rg = (int)(ag + (bg - ag) * t);
+        int rb = (int)(ab + (bb - ab) * t);
+        return (ra << 24) | (rr << 16) | (rg << 8) | rb;
+    }
+
+    int activeCount() { return this.count; }
+    int getEmitted() { return this.emitted; }
+    int getKilled() { return this.killed; }
+    float particleX(int i) { return this.px[i]; }
+    float particleY(int i) { return this.py[i]; }
+    float particleZ(int i) { return this.pz[i]; }
+    float particleSize(int i) { return this.size[i]; }
+}
+
+// trait FxMath menyuplai nextRand/sinf/cosf (pola trait-first)
+impl Particle3D : FxMath { }
+

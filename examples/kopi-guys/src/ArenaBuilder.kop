@@ -1,0 +1,164 @@
+// src/ArenaBuilder.kop — Geometri Lintasan & Rintangan 3D
+import F;
+import Mesh;
+
+class ArenaBuilder {
+    static Mesh createBox(float hx, float hy, float hz) {
+        Mesh m = new Mesh();
+        int v0 = m.addVert(-hx, -hy, -hz);
+        int v1 = m.addVert( hx, -hy, -hz);
+        int v2 = m.addVert( hx,  hy, -hz);
+        int v3 = m.addVert(-hx,  hy, -hz);
+        int v4 = m.addVert(-hx, -hy,  hz);
+        int v5 = m.addVert( hx, -hy,  hz);
+        int v6 = m.addVert( hx,  hy,  hz);
+        int v7 = m.addVert(-hx,  hy,  hz);
+
+        // TOP & BOTTOM dibalik: winding lama membuat normal menghadap ke
+        // dalam kotak (atap lintasan jadi tidak kena matahari / cloud shadow).
+        m.pushFace(v7, v6, v2, v3);
+        m.pushFace(v0, v1, v5, v4);
+        m.pushFace(v4, v5, v6, v7);
+        m.pushFace(v1, v0, v3, v2);
+        m.pushFace(v5, v1, v2, v6);
+        m.pushFace(v0, v4, v7, v3);
+        return m;
+    }
+
+    static Mesh createCylinder(float radius, float halfH, int segs) {
+        Mesh m = new Mesh();
+        int i = 0;
+        while (i <= segs) {
+            float a = ((float)i / (float)segs) * 3.14159265f * 2.0f;
+            float x = F.cos(a) * radius;
+            float z = F.sin(a) * radius;
+            m.addVert(x, -halfH, z);
+            m.addVert(x,  halfH, z);
+            i = i + 1;
+        }
+
+        i = 0;
+        while (i < segs) {
+            int b0 = i * 2;
+            int t0 = b0 + 1;
+            int b1 = (i + 1) * 2;
+            int t1 = b1 + 1;
+            m.pushFace(b0, t0, t1, b1);
+            i = i + 1;
+        }
+
+        int topC = m.addVert(0.0f, halfH, 0.0f);
+        int botC = m.addVert(0.0f, -halfH, 0.0f);
+        i = 0;
+        while (i < segs) {
+            int t1 = i * 2 + 1;
+            int t2 = (i + 1) * 2 + 1;
+            m.pushFace(topC, t2, t1, t1);
+
+            int b1 = (i + 1) * 2;
+            int b2 = i * 2;
+            m.pushFace(botC, b2, b1, b1);
+            i = i + 1;
+        }
+        return m;
+    }
+
+    // Bola UV: dipakai bola menggelinding dan kepala palu.
+    static Mesh createSphere(float radius, int segs, int rings) {
+        Mesh m = new Mesh();
+        int iy = 0;
+        while (iy <= rings) {
+            float v = (float)iy / (float)rings;
+            float theta = v * 3.14159265f;
+            float cy = F.cos(theta) * radius;
+            float rr = F.sin(theta) * radius;
+            int ix = 0;
+            while (ix <= segs) {
+                float u = (float)ix / (float)segs;
+                float phi = u * 3.14159265f * 2.0f;
+                m.addVert(F.cos(phi) * rr, cy, F.sin(phi) * rr);
+                ix = ix + 1;
+            }
+            iy = iy + 1;
+        }
+        int row = segs + 1;
+        iy = 0;
+        while (iy < rings) {
+            int ix = 0;
+            while (ix < segs) {
+                int a = iy * row + ix;
+                int b = a + 1;
+                int c = a + row + 1;
+                int d = a + row;
+                // CCW dari luar (normal menjauh dari pusat bola).
+                m.pushFace(a, b, c, d);
+                ix = ix + 1;
+            }
+            iy = iy + 1;
+        }
+        return m;
+    }
+
+    // Grid laut untuk uji shader air: winding CCW dari atas (normal +Y),
+    // vertex dipakai bersama supaya normal hasil upload mulus.
+    static Mesh createOcean(float w, float d, int nx, int nz) {
+        Mesh m = new Mesh();
+        int gx = nx + 1;
+        int gz = nz + 1;
+        int[] ids = new int[gx * gz];
+        int iz = 0;
+        while (iz < gz) {
+            int ix = 0;
+            while (ix < gx) {
+                float x = (float)ix / (float)nx * w - w * 0.5f;
+                float z = (float)iz / (float)nz * d - d * 0.5f;
+                ids[iz * gx + ix] = m.addVert(x, 0.0f, z);
+                ix = ix + 1;
+            }
+            iz = iz + 1;
+        }
+        iz = 0;
+        while (iz < nz) {
+            int ix = 0;
+            while (ix < nx) {
+                int a = ids[iz * gx + ix];
+                int b = ids[iz * gx + ix + 1];
+                int c = ids[(iz + 1) * gx + ix + 1];
+                int dd = ids[(iz + 1) * gx + ix];
+                // urutan ini memberi normal +Y (plane bawaan justru -Y)
+                m.pushFace(a, dd, c, b);
+                ix = ix + 1;
+            }
+            iz = iz + 1;
+        }
+        return m;
+    }
+
+    static Mesh createFinishArch(float halfWidth, float height) {
+        Mesh m = new Mesh();
+        ArenaBuilder.appendBox(m, -halfWidth, height * 0.5f, 0.0f, 0.7f, height * 0.5f, 0.7f);
+        ArenaBuilder.appendBox(m,  halfWidth, height * 0.5f, 0.0f, 0.7f, height * 0.5f, 0.7f);
+        ArenaBuilder.appendBox(m, 0.0f, height + 0.6f, 0.0f, halfWidth + 0.9f, 0.65f, 0.8f);
+        return m;
+    }
+
+    static void appendBox(Mesh m, float cx, float cy, float cz, float hx, float hy, float hz) {
+        int v0 = m.addVert(cx - hx, cy - hy, cz - hz);
+        int v1 = m.addVert(cx + hx, cy - hy, cz - hz);
+        int v2 = m.addVert(cx + hx, cy + hy, cz - hz);
+        int v3 = m.addVert(cx - hx, cy + hy, cz - hz);
+        int v4 = m.addVert(cx - hx, cy - hy, cz + hz);
+        int v5 = m.addVert(cx + hx, cy - hy, cz + hz);
+        int v6 = m.addVert(cx + hx, cy + hy, cz + hz);
+        int v7 = m.addVert(cx - hx, cy + hy, cz + hz);
+
+        // TOP & BOTTOM dibalik: winding lama membuat normal menghadap ke
+        // dalam kotak (atap lintasan jadi tidak kena matahari / cloud shadow).
+        m.pushFace(v7, v6, v2, v3);
+        m.pushFace(v0, v1, v5, v4);
+        m.pushFace(v4, v5, v6, v7);
+        m.pushFace(v1, v0, v3, v2);
+        m.pushFace(v5, v1, v2, v6);
+        m.pushFace(v0, v4, v7, v3);
+    }
+}

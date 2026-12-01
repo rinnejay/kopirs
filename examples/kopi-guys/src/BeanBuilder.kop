@@ -1,0 +1,226 @@
+// src/BeanBuilder.kop — Geometri 3D Karakter Bean Halus (High-Seg Capsule)
+import F;
+import Mesh;
+
+class BeanBuilder {
+    static Mesh createBodyMesh(float radius, float cylHalfH, int segs, int rings) {
+        Mesh m = new Mesh();
+        int r = 0;
+        while (r <= rings) {
+            float t = (float)r / (float)rings;
+            float phi = (t - 0.5f) * 3.14159265f;
+            float cosP = F.cos(phi);
+            float sinP = F.sin(phi);
+            float yOff = (phi >= 0.0f) ? cylHalfH : (0.0f - cylHalfH);
+            float y = yOff + sinP * radius;
+            float ringR = cosP * radius;
+
+            int s = 0;
+            while (s <= segs) {
+                float theta = ((float)s / (float)segs) * 3.14159265f * 2.0f;
+                float x = F.cos(theta) * ringR;
+                float z = F.sin(theta) * ringR;
+                m.addVert(x, y, z);
+                s = s + 1;
+            }
+            r = r + 1;
+        }
+
+        int stride = segs + 1;
+        r = 0;
+        while (r < rings) {
+            int s = 0;
+            while (s < segs) {
+                int a = r * stride + s;
+                int b = a + 1;
+                int c = (r + 1) * stride + s + 1;
+                int d = (r + 1) * stride + s;
+                // reversed: winding lama membuat normal menghadap ke dalam badan.
+                m.pushFace(a, d, c, b);
+                s = s + 1;
+            }
+            r = r + 1;
+        }
+        return m;
+    }
+
+    static Mesh createFacePlateMesh() {
+        Mesh m = new Mesh();
+        int segs = 24;
+        float faceZ = 0.56f; // Slightly in front of body radius (0.54f) to avoid z-fighting
+        int center = m.addVert(0.0f, 0.38f, faceZ);
+        int i = 0;
+        while (i <= segs) {
+            float a = ((float)i / (float)segs) * 3.14159265f * 2.0f;
+            float ca = F.cos(a);
+            float sa = F.sin(a);
+            float x = ca * 0.28f;
+            float y = 0.38f + sa * 0.21f;
+            float z = faceZ - (ca * ca) * 0.045f;
+            m.addVert(x, y, z);
+            i = i + 1;
+        }
+        int[] tri = new int[3];
+        i = 0;
+        while (i < segs) {
+            tri[0] = center;
+            tri[1] = center + 1 + i;
+            tri[2] = center + 2 + i;
+            m.addFace(tri, 3);
+            i = i + 1;
+        }
+        return m;
+    }
+
+    static Mesh createEyesMesh() {
+        Mesh m = new Mesh();
+        float[] eyeX = new float[2];
+        eyeX[0] = -0.105f;
+        eyeX[1] = 0.105f;
+        int e = 0;
+        while (e < 2) {
+            float cx = eyeX[e];
+            float cy = 0.40f;
+            float cz = 0.58f; // In front of face plate (0.56f) to avoid z-fighting
+            int v0 = m.addVert(cx - 0.032f, cy - 0.068f, cz);
+            int v1 = m.addVert(cx + 0.032f, cy - 0.068f, cz);
+            int v2 = m.addVert(cx + 0.032f, cy + 0.068f, cz);
+            int v3 = m.addVert(cx - 0.032f, cy + 0.068f, cz);
+            m.pushFace(v0, v1, v2, v3);
+            e = e + 1;
+        }
+        return m;
+    }
+
+    static Mesh createFeetMesh() {
+        Mesh m = new Mesh();
+        float[] footX = new float[2];
+        footX[0] = -0.22f;
+        footX[1] = 0.22f;
+        int f = 0;
+        while (f < 2) {
+            float cx = footX[f];
+            float hw = 0.115f;
+            float hh = 0.13f;
+            float hz = 0.16f;
+            float cy = -0.96f + hh; // Align feet top with body bottom (-0.96f)
+            int b0 = m.addVert(cx - hw, cy - hh, -hz);
+            int b1 = m.addVert(cx + hw, cy - hh, -hz);
+            int b2 = m.addVert(cx + hw, cy - hh, hz);
+            int b3 = m.addVert(cx - hw, cy - hh, hz);
+            int t0 = m.addVert(cx - hw, cy + hh, -hz);
+            int t1 = m.addVert(cx + hw, cy + hh, -hz);
+            int t2 = m.addVert(cx + hw, cy + hh, hz);
+            int t3 = m.addVert(cx - hw, cy + hh, hz);
+            // semua face kotak kaki dibalik: winding lama inward.
+            m.pushFace(t0, t3, t2, t1);
+            m.pushFace(b3, b0, b1, b2);
+            m.pushFace(b0, t0, t1, b1);
+            m.pushFace(b1, t1, t2, b2);
+            m.pushFace(b2, t2, t3, b3);
+            m.pushFace(b3, t3, t0, b0);
+            f = f + 1;
+        }
+        return m;
+    }
+
+    // Kapsul anggota badan dengan poros di ujung atas (y=0) dan ujung bawah
+    // di y=-length. Dipakai untuk lengan & kaki agar bisa diayun seperti
+    // Fall Guys (satu mesh, digambar dua kali dengan rotasi berbeda).
+    static Mesh createLimbMesh(float radius, float length, int segs, int rings) {
+        Mesh m = new Mesh();
+        float half = length * 0.5f;
+        float cylHalf = half - radius;
+        if (cylHalf < 0.001f) cylHalf = 0.001f;
+
+        int r = 0;
+        while (r <= rings) {
+            float t = (float)r / (float)rings;
+            float phi = (t - 0.5f) * 3.14159265f;
+            float cosP = F.cos(phi);
+            float sinP = F.sin(phi);
+            float yOff = (phi >= 0.0f) ? cylHalf : (0.0f - cylHalf);
+            float y = yOff + sinP * radius - half;
+            float ringR = cosP * radius;
+
+            int s = 0;
+            while (s <= segs) {
+                float theta = ((float)s / (float)segs) * 3.14159265f * 2.0f;
+                float x = F.cos(theta) * ringR;
+                float z = F.sin(theta) * ringR;
+                m.addVert(x, y, z);
+                s = s + 1;
+            }
+            r = r + 1;
+        }
+
+        int stride = segs + 1;
+        r = 0;
+        while (r < rings) {
+            int s = 0;
+            while (s < segs) {
+                int a = r * stride + s;
+                int b = a + 1;
+                int c = (r + 1) * stride + s + 1;
+                int d = (r + 1) * stride + s;
+                m.pushFace(a, d, c, b);
+                s = s + 1;
+            }
+            r = r + 1;
+        }
+        return m;
+    }
+
+    // Sepatu putih kecil; poros di pergelangan (y=0), sol di bawah.
+    static Mesh createShoeMesh() {
+        Mesh m = new Mesh();
+        float hx = 0.125f;
+        float hzF = 0.20f;   // menjulur ke depan (+Z)
+        float hzB = 0.12f;
+        float top = 0.02f;
+        float bot = -0.11f;
+        int v0 = m.addVert(-hx, bot, -hzB);
+        int v1 = m.addVert( hx, bot, -hzB);
+        int v2 = m.addVert( hx, bot,  hzF);
+        int v3 = m.addVert(-hx, bot,  hzF);
+        int v4 = m.addVert(-hx, top, -hzB);
+        int v5 = m.addVert( hx, top, -hzB);
+        int v6 = m.addVert( hx, top,  hzF);
+        int v7 = m.addVert(-hx, top,  hzF);
+        // winding menghadap keluar (sama seperti kotak arena)
+        m.pushFace(v7, v6, v2, v3);
+        m.pushFace(v0, v1, v5, v4);
+        m.pushFace(v4, v5, v6, v7);
+        m.pushFace(v1, v0, v3, v2);
+        m.pushFace(v5, v1, v2, v6);
+        m.pushFace(v0, v4, v7, v3);
+        return m;
+    }
+
+    static Mesh createCrownMesh() {        Mesh m = new Mesh();
+        int segs = 12;
+        float baseY = 0.98f;
+        float topY = 1.24f;
+        float rBot = 0.23f;
+        float rTop = 0.28f;
+        int i = 0;
+        while (i <= segs) {
+            float a = ((float)i / (float)segs) * 3.14159265f * 2.0f;
+            float spike = ((i % 2) == 0) ? 0.12f : 0.0f;
+            m.addVert(F.cos(a) * rBot, baseY, F.sin(a) * rBot);
+            m.addVert(F.cos(a) * rTop, topY + spike, F.sin(a) * rTop);
+            i = i + 1;
+        }
+        i = 0;
+        while (i < segs) {
+            int b0 = i * 2;
+            int t0 = b0 + 1;
+            int b1 = (i + 1) * 2;
+            int t1 = b1 + 1;
+            // reversed: normal crown harus menghadap keluar.
+            m.pushFace(b0, t0, t1, b1);
+            i = i + 1;
+        }
+        return m;
+    }
+}

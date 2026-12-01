@@ -1,0 +1,277 @@
+// audio/AudioEngine.kop — mesin audio utama (Fase 10).
+//
+// Suara aktif disimpan SOA (tanpa array-of-class). Clip hanya dipakai
+// saat play; setelah itu backend memegang buffer/source integer.
+
+import AudioBackend;
+import AudioClip;
+import AudioListener;
+import Music;
+import Mixer;
+import Sound;
+import AudioSource;
+
+class AudioEngine {
+    AudioBackend backend;
+    float masterVolume;
+    Mixer mixer;
+    AudioListener listener;
+    Music music;
+    int initialized;
+
+    int voiceCap;
+    int voiceCount;
+    int[] vAlive;
+    int[] vSource;
+    int[] vGroup;
+    float[] vVolume;
+    float[] vPitch;
+    int[] vLoop;
+
+    int bufferTotal;
+    int voiceSeq;
+
+    AudioEngine() {
+        this.backend = AudioBackend.make(0);
+        this.masterVolume = 1.0f;
+        this.mixer = new Mixer();
+        this.listener = new AudioListener();
+        this.music = new Music();
+        this.initialized = 0;
+        this.voiceCap = 64;
+        this.voiceCount = 0;
+        this.vAlive = new int[this.voiceCap + 1];
+        this.vSource = new int[this.voiceCap + 1];
+        this.vGroup = new int[this.voiceCap + 1];
+        this.vVolume = new float[this.voiceCap + 1];
+        this.vPitch = new float[this.voiceCap + 1];
+        this.vLoop = new int[this.voiceCap + 1];
+        this.bufferTotal = 0;
+        this.voiceSeq = 0;
+    }
+
+    // backendName: "null" / "opensl" / "openal"
+    int init(String backendName) {
+        int id = 0;
+        if (backendName == "opensl") id = 1;
+        else if (backendName == "openal") id = 2;
+        else if (backendName == "null") id = 0;
+        else return -1;
+        this.backend = AudioBackend.make(id);
+        AudioBackend b = this.backend;
+        int r = b.init();
+        if (r != 0) return r;
+        this.initialized = 1;
+        return 0;
+    }
+
+    int shutdown() {
+        AudioBackend b = this.backend;
+        b.stopAll();
+        int r = b.shutdown();
+        this.initialized = 0;
+        this.voiceCount = 0;
+        int i = 0;
+        while (i <= this.voiceCap) {
+            this.vAlive[i] = 0;
+            i = i + 1;
+        }
+        return r;
+    }
+
+    boolean isInit() { return this.initialized != 0; }
+    AudioBackend getBackend() { return this.backend; }
+    Music getMusic() { return this.music; }
+    Mixer getMixer() { return this.mixer; }
+    AudioListener getListener() { return this.listener; }
+
+    void setMasterVolume(float v) {
+        if (v < 0.0f) v = 0.0f;
+        this.masterVolume = v;
+        Mixer m = this.mixer;
+        m.master = v;
+    }
+
+    float getMasterVolume() { return this.masterVolume; }
+
+    int groupFor(String name) {
+        if (name == "sfx") return 1;
+        if (name == "music") return 2;
+        if (name == "voice") return 3;
+        return 0;
+    }
+
+    int allocVoice() {
+        int i = 1;
+        while (i <= this.voiceCap) {
+            if (this.vAlive[i] == 0) return i;
+            i = i + 1;
+        }
+        // penuh: pakai round-robin
+        this.voiceSeq = this.voiceSeq + 1;
+        if (this.voiceSeq > this.voiceCap) this.voiceSeq = 1;
+        return this.voiceSeq;
+    }
+
+    // playSound: kembalikan id voice (>=1) atau -1
+    int playSound(AudioClip clip, float volume, float pitch, boolean loop) {
+        return this.playSoundGroup(clip, volume, pitch, loop, "sfx");
+    }
+
+    int playSoundGroup(AudioClip clip, float volume, float pitch,
+                       boolean loop, String group) {
+        if (this.initialized == 0) return -1;
+        AudioClip c = clip;
+        AudioBackend b = this.backend;
+        int buf = b.createBuffer(c.channels, c.sampleRate, c.frames);
+        if (buf <= 0) return -1;
+        this.bufferTotal = this.bufferTotal + 1;
+        int src = b.play(buf, volume, pitch, loop ? 1 : 0);
+        if (src <= 0) return -1;
+        int v = this.allocVoice();
+        if (this.vAlive[v] != 0) {
+            int old = this.vSource[v];
+            if (old > 0) b.stop(old);
+        }
+        this.vAlive[v] = 1;
+        this.vSource[v] = src;
+        this.vGroup[v] = this.groupFor(group);
+        this.vVolume[v] = volume;
+        this.vPitch[v] = pitch;
+        this.vLoop[v] = loop ? 1 : 0;
+        int n = 0;
+        int i = 1;
+        while (i <= this.voiceCap) {
+            if (this.vAlive[i] != 0) n = n + 1;
+            i = i + 1;
+        }
+        this.voiceCount = n;
+        return v;
+    }
+
+    int playSoundObj(Sound s) {
+        Sound so = s;
+        if (so.hasClip == 0) return -1;
+        AudioClip c = so.clip;
+        int v = this.playSoundGroup(c, so.volume, so.pitch, so.loop, "sfx");
+        if (v > 0) {
+            AudioBackend b = this.backend;
+            so.setSource(this.vSource[v]);
+            b.setSourcePos(this.vSource[v], so.x, so.y, so.z);
+        }
+        return v;
+    }
+
+    int playSource(AudioSource s) {
+        AudioSource so = s;
+        if (so.hasClip == 0) return -1;
+        AudioClip c = so.clip;
+        int v = this.playSoundGroup(c, so.volume, so.pitch, so.loop != 0, "sfx");
+        if (v > 0) {
+            AudioBackend b = this.backend;
+            int src = this.vSource[v];
+            so.attach(src);
+            b.setSourcePos(src, so.x, so.y, so.z);
+        }
+        return v;
+    }
+
+    void stopVoice(int v) {
+        if (v < 1 || v > this.voiceCap) return;
+        if (this.vAlive[v] == 0) return;
+        AudioBackend b = this.backend;
+        int src = this.vSource[v];
+        if (src > 0) b.stop(src);
+        this.vAlive[v] = 0;
+        if (this.voiceCount > 0) this.voiceCount = this.voiceCount - 1;
+    }
+
+    int activeVoices() { return this.voiceCount; }
+    int activeBackendVoices() {
+        AudioBackend b = this.backend;
+        return b.getActiveVoices();
+    }
+
+    void setVoiceVolume(int v, float vol) {
+        if (v < 1 || v > this.voiceCap) return;
+        if (this.vAlive[v] == 0) return;
+        this.vVolume[v] = vol;
+        AudioBackend b = this.backend;
+        b.setVolume(this.vSource[v], vol);
+    }
+
+    float voiceVolume(int v) { return this.vVolume[v]; }
+
+    void setVoicePosition(int v, float x, float y, float z) {
+        if (v < 1 || v > this.voiceCap) return;
+        if (this.vAlive[v] == 0) return;
+        AudioBackend b = this.backend;
+        b.setSourcePos(this.vSource[v], x, y, z);
+    }
+
+    // gain efektif voice = master * grup * volume
+    float voiceGain(int v) {
+        if (v < 1 || v > this.voiceCap) return 0.0f;
+        Mixer m = this.mixer;
+        int g = this.vGroup[v];
+        float gv = 1.0f;
+        if (g == 1) gv = m.effective("sfx");
+        else if (g == 2) gv = m.effective("music");
+        else if (g == 3) gv = m.effective("voice");
+        else gv = m.effective("master");
+        return gv * this.vVolume[v];
+    }
+
+    void setListenerPosition(float x, float y, float z) {
+        AudioListener l = this.listener;
+        l.setPosition(x, y, z);
+        AudioBackend b = this.backend;
+        b.setListener(x, y, z, l.fx, l.fy, l.fz);
+    }
+
+    void setListenerOrientation(float fx0, float fy0, float fz0,
+                                float ux0, float uy0, float uz0) {
+        AudioListener l = this.listener;
+        l.setOrientation(fx0, fy0, fz0, ux0, uy0, uz0);
+        AudioBackend b = this.backend;
+        b.setListener(l.x, l.y, l.z, fx0, fy0, fz0);
+    }
+
+    void playMusic(AudioClip clip, float volume, boolean loop) {
+        Music mu = this.music;
+        mu.play(clip, volume, loop);
+        if (this.initialized == 0) return;
+        AudioClip c = clip;
+        AudioBackend b = this.backend;
+        int buf = b.createBuffer(c.channels, c.sampleRate, c.frames);
+        if (buf > 0) {
+            this.bufferTotal = this.bufferTotal + 1;
+            int src = b.play(buf, volume, 1.0f, loop ? 1 : 0);
+            mu.sourceId = src;
+        }
+    }
+
+    void stopMusic(float fade) {
+        Music mu = this.music;
+        mu.stop(fade);
+        if (fade <= 0.0f && this.initialized != 0) {
+            AudioBackend b = this.backend;
+            if (mu.sourceId > 0) b.stop(mu.sourceId);
+            mu.sourceId = 0;
+        }
+    }
+
+    void update(float dt) {
+        Music mu = this.music;
+        mu.update(dt);
+        if (mu.playing == 0 && this.initialized != 0) {
+            AudioBackend b = this.backend;
+            if (mu.sourceId > 0) {
+                b.stop(mu.sourceId);
+                mu.sourceId = 0;
+            }
+        }
+    }
+
+    int getBufferTotal() { return this.bufferTotal; }
+}

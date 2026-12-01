@@ -1,0 +1,107 @@
+// net/ScoreApi.kop — facade HTTP sederhana untuk game (leaderboard,
+// remote config, dsb). Di atas Tcp + Resolv + Http.
+//
+// Pola pakai:
+//   ScoreApi api = new ScoreApi();
+//   int addr = api.resolve("contoh.org");
+//   if (addr >= 0) {
+//       int[] body = api.get(addr, 80, "contoh.org", "/top.json");
+//       if (body[0] >= 0) String s = api.toString8(body);
+//
+// Semua metode aman offline: galat → array [0] = kode negatif
+// (kode TCP), atau String kosong. Tidak melempar pengecualian.
+
+import Str;
+import Tcp;
+import Resolv;
+import Http;
+
+class ScoreApi {
+    int lastStatus;    // kode HTTP respons terakhir (0 = belum / gagal)
+
+    ScoreApi() {
+        this.lastStatus = 0;
+    }
+
+    // DNS → alamat IPv4 int (0xRRGGBB ala network order hasil Resolv)
+    int resolve(String host) {
+        int[] hasil = new int[4];
+        int n = Resolv.lookup(host, 3000, hasil, 4);
+        if (n <= 0) return 0 - 1;
+        return hasil[0];
+    }
+
+    // GET → body (int[] byte). galat → [0] = kode negatif.
+    int[] get(int addr, int port, String host, String path) {
+        int[] buf = new int[8192];
+        int n = Http.getInto(addr, port, host, path, buf);
+        if (n < 0) {
+            int[] err = new int[1];
+            err[0] = n;
+            this.lastStatus = 0;
+            return err;
+        }
+        int[] resp = new int[n];
+        int i = 0;
+        while (i < n) { resp[i] = buf[i]; i = i + 1; }
+        this.lastStatus = Http.statusOf(resp);
+        int[] raw = Http.payload(resp);
+        return Http.bodyOf(raw);
+    }
+
+    // POST body JSON → body jawaban. galat → [0] = kode negatif.
+    int[] postJson(int addr, int port, String host, String path, String jbody) {
+        int[] buf = new int[8192];
+        // String → byte array (Net.bytes hanya menerima literal)
+        int[] body = new int[jbody.length];
+        int bi = 0;
+        while (bi < jbody.length) {
+            body[bi] = jbody.charAt(bi) & 255;
+            bi = bi + 1;
+        }
+        int n = Http.postWith(addr, port, host, path,
+                              "Content-Type: application/json\r\n", body, buf);
+        if (n < 0) {
+            int[] err = new int[1];
+            err[0] = n;
+            this.lastStatus = 0;
+            return err;
+        }
+        int[] resp = new int[n];
+        int i = 0;
+        while (i < n) { resp[i] = buf[i]; i = i + 1; }
+        this.lastStatus = Http.statusOf(resp);
+        int[] raw = Http.payload(resp);
+        return Http.bodyOf(raw);
+    }
+
+    // int[] byte → String ASCII
+    String toString8(int[] b) {
+        String out = "";
+        int i = 0;
+        while (i < b.length) {
+            out = out + Str.fromChar(b[i] & 255);
+            i = i + 1;
+        }
+        return out;
+    }
+
+    // baca angka "s" pertama dari JSON mini {"s":123} / list [{"s":..},.]
+    // (parser JSON lengkap ada di data/Json — ini pintasan leaderboard)
+    int firstScore(int[] body) {
+        String s = this.toString8(body);
+        int p = Str.indexOf(s, "\"s\"", 0);
+        if (p < 0) return 0;
+        int colon = Str.indexOf(s, ":", p);
+        if (colon < 0) return 0;
+        int end = colon + 1;
+        int digits = 0;
+        while (end < s.length) {
+            int c = Str.charAt(s, end);
+            if (c < 48 || c > 57) break;
+            digits = digits * 10 + (c - 48);
+            end = end + 1;
+        }
+        return digits;
+    }
+}

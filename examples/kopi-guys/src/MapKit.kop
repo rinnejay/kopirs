@@ -1,0 +1,82 @@
+ // src/MapKit.kop — pabrik rintangan ringkas untuk file peta.
+//
+// Semua fungsi mengembalikan indeks pool berikutnya supaya peta bisa
+// menulis: k = MapKit.spinner(obs, k, ...);
+import Obstacle;
+
+class MapKit {
+    static int spinner(Obstacle[] o, int k, float x, float z, float hx, float speed, int col) {
+        Obstacle ob = o[k];
+        ob.reset(1, x, 1.1f, z, hx, 0.45f, 0.45f, speed, 0.0f, col);
+        return k + 1;
+    }
+
+    static int block(Obstacle[] o, int k, float x, float z, float hx,
+                     float speed, float range, int col) {
+        Obstacle ob = o[k];
+        ob.reset(2, x, 1.2f, z, hx, 1.2f, 1.0f, speed, range, col);
+        return k + 1;
+    }
+
+    static int bumper(Obstacle[] o, int k, float x, float z, float r, float speed, int col) {
+        Obstacle ob = o[k];
+        ob.reset(3, x, r, z, r, r, r, speed, 0.0f, col);
+        return k + 1;
+    }
+
+    static int pendulum(Obstacle[] o, int k, float x, float z, float len, float speed, int col) {
+        Obstacle ob = o[k];
+        ob.reset(4, x, 5.8f, z, 0.82f, 0.5f, 0.82f, speed, len, col);
+        return k + 1;
+    }
+
+    static int ball(Obstacle[] o, int k, float x, float z, float r, float speed, float range, int col) {
+        Obstacle ob = o[k];
+        ob.reset(5, x, r, z, r, r, r, speed, range, col);
+        return k + 1;
+    }
+
+    static int turntable(Obstacle[] o, int k, float x, float z, float r, float speed, int col) {
+        Obstacle ob = o[k];
+        ob.reset(6, x, 0.18f, z, r, 0.18f, r, speed, 0.0f, col);
+        return k + 1;
+    }
+
+    static int sweeper(Obstacle[] o, int k, float z, float hx, float speed, float range, int col) {
+        Obstacle ob = o[k];
+        ob.reset(7, 0.0f, 1.2f, z, hx, 1.2f, 0.35f, speed, range, col);
+        return k + 1;
+    }
+
+    static int laser(Obstacle[] o, int k, float z, float hx, float speed, int col) {
+        Obstacle ob = o[k];
+        ob.reset(8, 0.0f, 1.8f, z, hx, 1.8f, 0.18f, speed, 0.0f, col);
+        return k + 1;
+    }
+
+    static int conveyor(Obstacle[] o, int k, float x, float z, float hx, float hz,
+                        float speed, int col) {
+        Obstacle ob = o[k];
+        ob.reset(9, x, 0.06f, z, hx, 0.06f, hz, speed, 0.0f, col);
+        return k + 1;
+    }
+
+    static int wind(Obstacle[] o, int k, float x, float z, float hx, float hz,
+                    float speed, int col) {
+        Obstacle ob = o[k];
+        ob.reset(10, x, 0.5f, z, hx, 0.5f, hz, speed, 0.0f, col);
+        return k + 1;
+    }
+
+    static int cross(Obstacle[] o, int k, float x, float z, float hx, float speed, int col) {
+        Obstacle ob = o[k];
+        ob.reset(11, x, 1.1f, z, hx, 0.45f, 0.45f, speed, 0.0f, col);
+        return k + 1;
+    }
+
+    static int door(Obstacle[] o, int k, float x, float z, float hx, float speed, int col) {
+        Obstacle ob = o[k];
+        ob.reset(12, x, 2.0f, z, hx, 2.0f, 0.25f, speed, 0.0f, col);
+        return k + 1;
+    }
+}

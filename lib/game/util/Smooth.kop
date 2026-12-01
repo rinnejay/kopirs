@@ -1,0 +1,37 @@
+// util/Smooth.kop — trait smoothing & util warna.
+//
+// Dipakai lewat fitur trait/impl (v1.46+) — sekali impl, method
+// trait menjadi milik class target (impl + extends sekaligus):
+//
+//   import Smooth;
+//   impl Racer : Smooth { }      // class Racer kini punya expTo/lerpCol
+//
+// Method class tetap menang atas default trait (override aman),
+// dan Smooth::expTo(...) memanggil versi asli bila perlu.
+
+import F;
+
+trait Smooth {
+    // damping eksponensial bebas frame-rate: geser cur ke tgt
+    // dengan laju rate (per detik). rate besar = gerakan cepat.
+    float expTo(float cur, float tgt, float rate, float dt) {
+        float t = 1.0f - F.exp((0.0f - rate) * dt);
+        return cur + (tgt - cur) * t;
+    }
+
+    // lerp warna ARGB per channel (kanal A ikut naik saat t → 1,
+    // dipakai tint tombol: makin ditekan makin pekat)
+    int lerpCol(int a, int b, float t) {
+        int ar = (a >> 16) & 0xff;
+        int ag = (a >> 8) & 0xff;
+        int ab = a & 0xff;
+        int br = (b >> 16) & 0xff;
+        int bg = (b >> 8) & 0xff;
+        int bb = b & 0xff;
+        int rr = (int)(ar + (br - ar) * t);
+        int rg = (int)(ag + (bg - ag) * t);
+        int rb = (int)(ab + (bb - ab) * t);
+        int aa = (int)(255.0f * (0.35f + 0.65f * t));
+        return (int)((aa << 24) | (rr << 16) | (rg << 8) | rb);
+    }
+}

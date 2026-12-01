@@ -1,0 +1,208 @@
+// RacingState.kop — seluruh state game: menu, ekonomi, balapan,
+// dan variabel fisika visual (roll, drift, lompat, boost, tabrakan).
+
+class RacingState {
+    int screen;
+    float time;
+    int navSel;
+    int car;
+    int chapter;
+    int raceSel;
+    int garageTab;
+    int paint;
+
+    float carAngle;
+    int carDrag;
+    float carDragX;
+
+    int credits;
+    int tokens;
+    int level;
+    int xp;
+
+    int quality;
+    int music;
+    int sfx;
+    int haptics;
+    float volume;
+
+    // balapan
+    int phase;          // 0 countdown, 1 balap, 2 selesai
+    float countdown;
+    float goTimer;
+    float raceT;
+    float distance;
+    float speed;
+    float bestSpeed;
+    float nitro;
+    float steer;
+    float steerTarget;
+    int boost;
+    int place;
+    int lastPlace;
+    int lap;
+    int paused;
+    float finishDelay;
+    float shake;
+    float hudTimer;
+    // fisika visual 3D
+    float bodyRoll;
+    float bodyPitch;
+    float drift;
+    float carY;
+    float vy;
+    int airborne;
+    float jumpTimer;
+    float landFx;
+    float boostFx;
+    float hitFx;
+    float hitCool;
+    int fx;             // debug efek: 1 drift, 2 jump, 3 boost, 4 hit
+    float[] rivalDist;
+    float[] rivalSpeed;
+    int rivalCount;
+    int quit;
+
+    int rewardCredits;
+    int rewardTokens;
+    int rewardXp;
+
+    String[] carNames;
+    String[] carClass;
+    int[] carRank;
+    int[] carTop;
+    int[] carAcc;
+    int[] carHand;
+    int[] carNitro;
+
+    RacingState() {
+        this.screen = 0;
+        this.time = 0.0f;
+        this.navSel = 0;
+        this.car = 0;
+        this.chapter = 0;
+        this.raceSel = 0;
+        this.garageTab = 0;
+        this.paint = 0;
+        this.carAngle = 0.55f;
+        this.carDrag = 0;
+        this.carDragX = 0.0f;
+        this.credits = 12450;
+        this.tokens = 320;
+        this.level = 12;
+        this.xp = 640;
+        this.quality = 2;
+        this.music = 1;
+        this.sfx = 1;
+        this.haptics = 1;
+        this.volume = 0.72f;
+        this.phase = 0;
+        this.countdown = 3.6f;
+        this.goTimer = 0.0f;
+        this.raceT = 0.0f;
+        this.distance = 0.0f;
+        this.speed = 0.0f;
+        this.bestSpeed = 0.0f;
+        this.nitro = 0.42f;
+        this.steer = 0.0f;
+        this.steerTarget = 0.0f;
+        this.boost = 0;
+        this.place = 5;
+        this.lastPlace = 5;
+        this.lap = 1;
+        this.paused = 0;
+        this.finishDelay = 0.0f;
+        this.shake = 0.0f;
+        this.hudTimer = 0.0f;
+        this.bodyRoll = 0.0f;
+        this.bodyPitch = 0.0f;
+        this.drift = 0.0f;
+        this.carY = 0.0f;
+        this.vy = 0.0f;
+        this.airborne = 0;
+        this.jumpTimer = 7.5f;
+        this.landFx = 0.0f;
+        this.boostFx = 0.0f;
+        this.hitFx = 0.0f;
+        this.hitCool = 0.0f;
+        this.fx = 0;
+        this.rivalDist = new float[4];
+        this.rivalSpeed = new float[4];
+        this.rivalCount = 4;
+        this.quit = 0;
+        this.rewardCredits = 0;
+        this.rewardTokens = 0;
+        this.rewardXp = 0;
+
+        this.carNames = new String[3];
+        this.carNames[0] = "VANTAGE GT";
+        this.carNames[1] = "NEON RS";
+        this.carNames[2] = "TITAN X";
+        this.carClass = new String[3];
+        this.carClass[0] = "A";
+        this.carClass[1] = "B";
+        this.carClass[2] = "S";
+        this.carRank = new int[3];
+        this.carRank[0] = 1240;
+        this.carRank[1] = 980;
+        this.carRank[2] = 1520;
+        this.carTop = new int[3];
+        this.carTop[0] = 342;
+        this.carTop[1] = 310;
+        this.carTop[2] = 388;
+        this.carAcc = new int[3];
+        this.carAcc[0] = 78;
+        this.carAcc[1] = 86;
+        this.carAcc[2] = 90;
+        this.carHand = new int[3];
+        this.carHand[0] = 81;
+        this.carHand[1] = 88;
+        this.carHand[2] = 79;
+        this.carNitro = new int[3];
+        this.carNitro[0] = 74;
+        this.carNitro[1] = 70;
+        this.carNitro[2] = 88;
+    }
+
+    void resetRace() {
+        this.phase = 0;
+        this.countdown = 3.6f;
+        this.goTimer = 0.0f;
+        this.raceT = 0.0f;
+        this.distance = 0.0f;
+        this.speed = 0.0f;
+        this.bestSpeed = 0.0f;
+        this.nitro = 0.42f;
+        this.steer = 0.0f;
+        this.steerTarget = 0.0f;
+        this.boost = 0;
+        this.place = 5;
+        this.lastPlace = 5;
+        this.lap = 1;
+        this.paused = 0;
+        this.finishDelay = 0.0f;
+        this.shake = 0.0f;
+        this.hudTimer = 0.0f;
+        this.carDrag = 0;
+        this.bodyRoll = 0.0f;
+        this.bodyPitch = 0.0f;
+        this.drift = 0.0f;
+        this.carY = 0.0f;
+        this.vy = 0.0f;
+        this.airborne = 0;
+        this.jumpTimer = 7.5f;
+        this.landFx = 0.0f;
+        this.boostFx = 0.0f;
+        this.hitFx = 0.0f;
+        this.hitCool = 0.0f;
+        int i = 0;
+        while (i < 4) {
+            this.rivalDist[i] = 4.0f + (float)i * 3.5f;
+            if (i == 0) this.rivalSpeed[i] = 258.0f;
+            if (i == 1) this.rivalSpeed[i] = 262.0f;
+            if (i == 2) this.rivalSpeed[i] = 252.0f;
+            if (i == 3) this.rivalSpeed[i] = 248.0f;
+            i = i + 1;
+        }
+    }
+}

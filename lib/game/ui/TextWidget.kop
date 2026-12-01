@@ -1,0 +1,34 @@
+// ui/TextWidget.kop — label teks (Fase 8).
+//
+// Catatan: nama modul "Text" sudah dipakai lib/text/Text.kop (byte
+// builder), jadi modul UI ini dinamai TextWidget agar tidak bentrok.
+
+import Widget;
+import Color;
+
+class TextWidget {
+    static Widget make(String s) {
+        Widget w = Widget.make(Widget.TEXT());
+        w.text = s;
+        w.width = (float)s.length * 8.0f;
+        w.height = 14.0f;
+        w.textColor = Color.rgb(235, 235, 235);
+        return w;
+    }
+
+    static Widget makeSized(String s, float wd, float ht) {
+        Widget w = TextWidget.make(s);
+        w.width = wd;
+        w.height = ht;
+        return w;
+    }
+
+    static void setText(Widget w, String s) {
+        w.text = s;
+        w.width = (float)s.length * 8.0f;
+    }
+
+    static void setColor(Widget w, int c) { w.textColor = c; }
+
+    static float textWidth(Widget w) { return (float)w.text.length * 8.0f; }
+}

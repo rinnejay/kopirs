@@ -1,0 +1,27 @@
+// ui/AbsoluteLayout.kop — posisi bebas x/y (Fase 8).
+
+import Widget;
+
+class AbsoluteLayout {
+    static void arrange(Widget c) {
+        Widget ch = c.firstChild;
+        while (ch != c) {
+            if (ch.visible) {
+                ch.lx = c.paddingL + ch.x + ch.marginL;
+                ch.ly = c.paddingT + ch.y + ch.marginT;
+                ch.lw = ch.width;
+                ch.lh = ch.height;
+                if (ch.lw < ch.minWidth) ch.lw = ch.minWidth;
+                if (ch.lw > ch.maxWidth) ch.lw = ch.maxWidth;
+                if (ch.lh < ch.minHeight) ch.lh = ch.minHeight;
+                if (ch.lh > ch.maxHeight) ch.lh = ch.maxHeight;
+            }
+            ch = ch.nextSibling;
+        }
+    }
+
+    static void applyTo(Widget c) {
+        c.layoutKind = 2;
+        AbsoluteLayout.arrange(c);
+    }
+}

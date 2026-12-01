@@ -1,0 +1,148 @@
+//! KOP1 image reader, matching `vm/vm_core.inc::load_bytes`.
+//!
+//! ```text
+//! "KOP1" u16 methods u16 constants
+//! method: u8 name_len, name, u16 nparams, u16 nlocals, u32 code_len, code
+//! const : u32 len, bytes
+//! optional trailing version byte (2)
+//! ```
+
+/// Maximum methods the reference VM accepts (`MAXM`).
+pub const MAX_METHODS: usize = 4096;
+/// Maximum locals per frame (`MAXLOC`).
+pub const MAX_LOCALS: usize = 256;
+
+/// A parsed KOP1 program.
+#[derive(Debug, Clone)]
+pub struct Program {
+    /// Methods in emission order.
+    pub methods: Vec<Method>,
+    /// Interned strings (NUL-terminated in the C loader).
+    pub const_pool: Vec<Vec<u8>>,
+}
+
+/// One method.
+#[derive(Debug, Clone)]
+pub struct Method {
+    /// Method name.
+    pub name: Vec<u8>,
+    /// Parameter count (`nargs`).
+    pub nparams: u16,
+    /// Local slots to zero on entry.
+    pub nlocals: u16,
+    /// Instructions.
+    pub code: Vec<u8>,
+}
+
+/// Why an image was rejected. The message text matches the C `dievm` calls.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseError(pub &'static str);
+
+impl std::fmt::Display for ParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl std::error::Error for ParseError {}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+    end: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, n: usize, what: &'static str) -> Result<&'a [u8], ParseError> {
+        let stop = self
+            .pos
+            .checked_add(n)
+            .filter(|&s| s <= self.end)
+            .ok_or(ParseError(what))?;
+        let slice = &self.bytes[self.pos..stop];
+        self.pos = stop;
+        Ok(slice)
+    }
+
+    fn u8(&mut self, what: &'static str) -> Result<u8, ParseError> {
+        Ok(self.take(1, what)?[0])
+    }
+
+    fn u16(&mut self, what: &'static str) -> Result<u16, ParseError> {
+        let b = self.take(2, what)?;
+        Ok(u16::from_le_bytes([b[0], b[1]]))
+    }
+
+    fn u32(&mut self, what: &'static str) -> Result<u32, ParseError> {
+        let b = self.take(4, what)?;
+        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    }
+}
+
+/// Parses a KOP1 image exactly like the C loader.
+///
+/// # Errors
+///
+/// Returns [`ParseError`] with the reference message for a short image, bad
+/// magic, or any truncated field.
+pub fn parse(bytes: &[u8]) -> Result<Program, ParseError> {
+    if bytes.len() < 8 || &bytes[0..4] != b"KOP1" {
+        return Err(ParseError("magic tidak cocok — bukan file KOP1"));
+    }
+    let mut rd = Reader {
+        bytes,
+        pos: 4,
+        end: bytes.len(),
+    };
+    let method_count = usize::from(rd.u16("berkas korup (bytecode terpotong)")?);
+    let pool_count = usize::from(rd.u16("berkas korup (bytecode terpotong)")?);
+    if method_count > MAX_METHODS {
+        return Err(ParseError("terlalu banyak metode"));
+    }
+
+    let mut methods = Vec::with_capacity(method_count);
+    for _ in 0..method_count {
+        let name_len = usize::from(rd.u8("berkas korup (nama)")?);
+        if rd.pos + name_len >= rd.end {
+            return Err(ParseError("berkas korup (nama)"));
+        }
+        let name = rd.take(name_len, "berkas korup (nama)")?.to_vec();
+        let nparams = rd.u16("berkas korup (bytecode terpotong)")?;
+        let nlocals = rd.u16("berkas korup (bytecode terpotong)")?;
+        let code_len = rd.u32("berkas korup (bytecode terpotong)")? as usize;
+        let code = rd.take(code_len, "berkas korup (kode)")?.to_vec();
+        methods.push(Method {
+            name,
+            nparams,
+            nlocals,
+            code,
+        });
+    }
+
+    let mut const_pool = Vec::with_capacity(pool_count);
+    for _ in 0..pool_count {
+        let len = rd.u32("berkas korup (bytecode terpotong)")? as usize;
+        let mut text = rd.take(len, "berkas korup (string)")?.to_vec();
+        // C stores cpool[i] as a NUL-terminated C string; bytes past the first
+        // NUL are not printable.
+        if let Some(nul) = text.iter().position(|&b| b == 0) {
+            text.truncate(nul);
+        }
+        const_pool.push(text);
+    }
+
+    Ok(Program {
+        methods,
+        const_pool,
+    })
+}
+
+impl Program {
+    /// Finds the entry method: the first `main` taking zero or one argument.
+    #[must_use]
+    pub fn entry(&self) -> Option<usize> {
+        self.methods
+            .iter()
+            .position(|m| m.name == b"main" && m.nparams <= 1)
+    }
+}

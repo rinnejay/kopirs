@@ -1,0 +1,65 @@
+// F64.kop — konversi bit <-> double IEEE-754 (double precision).
+
+class F64 {
+    static double pow2(int n) {
+        double p = 1.0;
+        int i = 0;
+        if (n >= 0) {
+            while (i < n) { p = p * 2.0; i = i + 1; }
+        } else {
+            while (i < -n) { p = p * 0.5; i = i + 1; }
+        }
+        return p;
+    }
+
+    static long toBits(double d) {
+        if (d != d) { return 0x7FF8L << 48; }
+        int sign = 0;
+        if (d < 0.0) { sign = 1; d = 0.0 - d; }
+        if (d == 0.0) {
+            if (sign == 1) { return (0L - 0x7FFFFFFFFFFFFFFFL - 1L); }
+            return 0L;
+        }
+        int e = 0;
+        while (d >= 2.0) { d = d * 0.5; e = e + 1; }
+        while (d < 1.0) { d = d * 2.0; e = e - 1; }
+        long hi = 0L;
+        if (e > 1023) { hi = 0x7FF0L << 48; }
+        else if (e < -1022) {
+            int shift = -1022 - e;
+            if (shift > 53) { hi = 0L; }
+            else {
+                long m = (long)(d * pow2(52 - shift) + 0.5);
+                hi = m & 0xFFFFFFFFFFFFFL;
+            }
+        } else {
+            int exp = e + 1023;
+            double frac = d - 1.0;
+            long mant = (long)(frac * 4503599627370496.0 + 0.5);
+            if (mant >= 4503599627370496L) { mant = 0L; exp = exp + 1; }
+            hi = ((long)exp << 52) | (mant & 0xFFFFFFFFFFFFFL);
+        }
+        if (sign == 1) { hi = hi | (0L - 0x7FFFFFFFFFFFFFFFL - 1L); }
+        return hi;
+    }
+
+    static double fromBits(long b) {
+        double sign = 1.0;
+        if (b < 0L) {
+            sign = -1.0;
+            b = b & 0x7FFFFFFFFFFFFFFFL;
+        }
+        int exp = (int)((b >>> 52) & 0x7FFL);
+        long mant = b & 0xFFFFFFFFFFFFFL;
+        if (exp == 0x7FF) {
+            if (mant == 0L) { return sign * 1.0e308; }
+            return 0.0;
+        }
+        if (exp == 0) {
+            if (mant == 0L) { return 0.0 * sign; }
+            return sign * ((double)mant * pow2(-1074));
+        }
+        double v = 1.0 + ((double)mant * pow2(-52));
+        return sign * v * pow2(exp - 1023);
+    }
+}

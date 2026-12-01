@@ -1,0 +1,1100 @@
+// Viewer.kop — penampil model 3D Kopi untuk Android.
+//
+// Render 3D memakai Renderer3D + Camera3D + GlesSubmit. Lapisan UI
+// memakai lib/game/ui (Widget/UIManager/Theme + FlexLayout), lalu
+// diputar ke GPU oleh UiGles.
+//
+// Kontrol sentuh:
+//   - geser di area 3D  : putar kamera (orbit)
+//   - cubit dua jari    : zoom
+//   - tombol AUTO       : rotasi model otomatis
+//   - tombol LIGHT      : ganti arah cahaya
+//   - tombol RESET      : kembalikan kamera
+
+import Str;
+import F;
+import Vec3;
+import Mat4;
+import ObjReader;
+import ObjModel;
+import KcmModel;
+import Renderer3D;
+import Camera3D;
+import Touch;
+import Widget;
+import Button;
+import TextWidget;
+import UIEvent;
+import UIManager;
+import Theme;
+import Color;
+import UiGles;
+import FontAtlas;
+import UIRenderer;
+import GlesSubmit;
+import AntiAlias;
+import Anim;
+import Window;
+import Menu;
+import Layout;
+
+class ViewerState {
+    float yaw;
+    float pitch;
+    float dist;
+    float panX;
+    float panZ;
+    float modelAngle;
+    int autoRotate;
+    int lightMode;
+    int dragging;
+    int dragId;
+    float lastX;
+    float lastY;
+    float pinchLast;
+    int pinchOn;
+    float panLastX;
+    float panLastY;
+    float yawVel;       // rad/s — inersia setelah orbit
+    float pitchVel;
+    long lastTap;       // ms — deteksi double-tap pada area 3D
+    float lastTapX;
+    float lastTapY;
+    int quit;
+    int appFullscreen;  // 1 = jendela Android fullscreen/immersive
+
+    ViewerState() {
+        this.yaw = 0.72f;
+        this.pitch = 0.28f;
+        this.dist = 2.55f;
+        this.panX = 0.0f;
+        this.panZ = 0.0f;
+        this.modelAngle = 0.35f;
+        this.autoRotate = 1;
+        this.lightMode = 0;
+        this.dragging = 0;
+        this.dragId = -1;
+        this.lastX = 0.0f;
+        this.lastY = 0.0f;
+        this.pinchLast = 0.0f;
+        this.pinchOn = 0;
+        this.panLastX = 0.0f;
+        this.panLastY = 0.0f;
+        this.yawVel = 0.0f;
+        this.pitchVel = 0.0f;
+        this.lastTap = 0;
+        this.lastTapX = 0.0f;
+        this.lastTapY = 0.0f;
+        this.quit = 0;
+        this.appFullscreen = 1;
+    }
+
+    void reset() {
+        this.yaw = 0.72f;
+        this.pitch = 0.28f;
+        this.dist = 2.55f;
+        this.panX = 0.0f;
+        this.panZ = 0.0f;
+        this.modelAngle = 0.35f;
+        this.dragging = 0;
+        this.dragId = -1;
+        this.pinchOn = 0;
+        this.pinchLast = 0.0f;
+        this.yawVel = 0.0f;
+        this.pitchVel = 0.0f;
+    }
+}
+
+class ViewerUi {
+    UIManager ui;
+    Widget root;
+    Widget top;
+    Widget middle;
+    Widget bottom;
+    Widget btnAuto;
+    Widget btnLight;
+    Widget btnReset;
+    Widget status;
+    float scale;
+    // menu bar + dropdown
+    Widget menuBar;
+    Widget menuFile;
+    Widget menuView;
+    Widget menuHelp;
+    Widget quickMenu;
+    // jendela inspector
+    Widget inspector;
+    Widget insTabs;
+    Widget insPages;
+    Widget btnWinAuto;
+    Widget btnWinLight;
+    Widget btnWinLight2;
+    Widget btnWinReset;
+    Widget btnFX;
+    Widget btnMore;
+    Widget aboutDlg;
+    Widget statusWin;
+    FontAtlas metrics;      // metrik TTF untuk mengukur lebar label
+
+    ViewerUi() {
+        this.ui = new UIManager();
+        this.scale = 1.0f;
+        this.metrics = new FontAtlas();
+    }
+
+    // skala UI: tinggi layar / 240 unit logis
+    static float scaleFor(float w, float h) {
+        float s = h / 240.0f;
+        float sx = w / 560.0f;
+        if (sx < s) s = sx;
+        if (s < 1.0f) s = 1.0f;
+        return s;
+    }
+
+    static Widget makeButton(String label, float bw, float bh, float s,
+                             FontAtlas fm) {
+        Widget b = Button.makeSized(label, bw, bh);
+        float fs = 7.0f * s;
+        b.setFontSize(fs);
+        // teks selalu di tengah kotak; lebar tombol boleh berubah (flex)
+        b.textAlign = 1;
+        b.paddingL = 4.0f * s;
+        b.paddingR = 4.0f * s;
+        b.paddingT = (bh - fs) * 0.5f;
+        b.setColors(Color.rgb(236, 240, 248),
+                    Color.rgb(38, 44, 56),
+                    Color.rgb(84, 94, 112));
+        return b;
+    }
+
+    static Widget makeLabel(String s, float scale, int col) {
+        Widget t = TextWidget.makeSized(s, (float)s.length * 8.0f * scale,
+                                        7.0f * scale);
+        t.setFontSize(7.0f * scale);
+        t.setColors(col, 0, 0);
+        return t;
+    }
+
+    static ViewerUi build(float w, float h) {
+        ViewerUi v = new ViewerUi();
+        float s = ViewerUi.scaleFor(w, h);
+        v.scale = s;
+        float bar = 44.0f * s;
+        float pad = 10.0f * s;
+        float gap = 8.0f * s;
+
+        Theme th = Theme.dark();
+        th.setFonts(7.0f * s, 7.0f * s, 7.0f * s);
+        UIManager ui = v.ui;
+        ui.setTheme(th);
+
+        Widget root = Widget.make(Widget.PANEL());
+        root.setSize(w, h);
+        root.setLayout(Widget.LAYOUT_FLEX());
+        root.setFlexDirection(1);
+        root.setGap(0.0f);
+        root.setPadding(0.0f, 0.0f, 0.0f, 0.0f);
+
+        Widget top = Widget.make(Widget.PANEL());
+        top.setSize(w, bar);
+        top.setLayout(Widget.LAYOUT_FLEX());
+        top.setFlexDirection(0);
+        top.setAlign(2);
+        top.setGap(gap);
+        top.setPadding(pad, 0.0f, pad, 0.0f);
+
+        Widget title = ViewerUi.makeLabel("KOPI 3D", s, Color.rgb(255, 210, 130));
+        top.addChild(title);
+
+        String[] menuItems = new String[3];
+        menuItems[0] = "FILE";
+        menuItems[1] = "VIEW";
+        menuItems[2] = "HELP";
+        Widget mbar = Menu.bar(menuItems, s);
+        top.addChild(mbar);
+
+        Widget spacer = Widget.make(Widget.PANEL());
+        spacer.setSize(0.0f, 0.0f);
+        spacer.setFlex(1.0f, 1.0f, 0.0f);
+        spacer.setEnabled(false);
+        spacer.setColors(0, 0, 0);
+        top.addChild(spacer);
+
+        Widget status = ViewerUi.makeLabel("SEDAN-SPORTS", s,
+                                           Color.rgb(170, 182, 200));
+        top.addChild(status);
+
+        Widget aa = ViewerUi.makeLabel(AntiAlias.status(), s,
+                                       Color.rgb(120, 210, 160));
+        top.addChild(aa);
+
+
+        Widget middle = Widget.make(Widget.PANEL());
+        middle.setSize(w, 10.0f);
+        middle.setFlex(1.0f, 1.0f, 0.0f);
+        middle.setEnabled(false);
+
+        Widget bottom = Widget.make(Widget.PANEL());
+        bottom.setSize(w, bar);
+        bottom.setLayout(Widget.LAYOUT_FLEX());
+        bottom.setFlexDirection(0);
+        bottom.setJustify(1);
+        bottom.setAlign(2);
+        bottom.setGap(gap);
+        bottom.setPadding(pad, 0.0f, pad, 0.0f);
+
+        float bw = 62.0f * s;
+        float bh = 28.0f * s;
+        Widget autoB = ViewerUi.makeButton("AUTO", bw, bh, s, v.metrics);
+        Widget lightB = ViewerUi.makeButton("LIGHT", bw, bh, s, v.metrics);
+        Widget resetB = ViewerUi.makeButton("RESET", bw, bh, s, v.metrics);
+        Widget moreB = ViewerUi.makeButton("MORE", bw, bh, s, v.metrics);
+        bottom.addChild(autoB);
+        bottom.addChild(lightB);
+        bottom.addChild(resetB);
+        bottom.addChild(moreB);
+
+        root.addChild(top);
+        root.addChild(middle);
+        root.addChild(bottom);
+
+        ui.setRoot(root);
+        ui.relayout();
+
+        // panel root transparan supaya render 3D terlihat
+        root.setColors(0, 0, 0);
+        spacer.setColors(0, 0, 0);
+        top.setColors(0, Color.rgba(10, 13, 18, 196), 0);
+        bottom.setColors(0, Color.rgba(10, 13, 18, 196), 0);
+        middle.setColors(0, 0, 0);
+
+        v.root = root;
+        v.top = top;
+        v.middle = middle;
+        v.bottom = bottom;
+        v.btnAuto = autoB;
+        v.btnLight = lightB;
+        v.btnReset = resetB;
+        v.status = status;
+        v.menuBar = mbar;
+        v.btnMore = moreB;
+        ViewerUi.refresh(v, 1);
+
+        // dropdown menu (dibuat sekali, dibuka sesuai klik)
+        String[] fileItems = new String[3];
+        fileItems[0] = "INSPECTOR";
+        fileItems[1] = "RESET VIEW";
+        fileItems[2] = "CLOSE PANEL";
+        v.menuFile = Menu.dropdown(fileItems, 150.0f * s, s);
+
+        String[] viewItems = new String[4];
+        viewItems[0] = "AUTO ROTATE";
+        viewItems[1] = "NEXT LIGHT";
+        viewItems[2] = "FULLSCREEN";
+        viewItems[3] = "ANIM FX";
+        v.menuView = Menu.dropdown(viewItems, 160.0f * s, s);
+
+        String[] helpItems = new String[2];
+        helpItems[0] = "ABOUT";
+        helpItems[1] = "SHORTCUTS";
+        v.menuHelp = Menu.dropdown(helpItems, 160.0f * s, s);
+
+        String[] quickItems = new String[3];
+        quickItems[0] = "ORBIT 0,0";
+        quickItems[1] = "TOGGLE AUTO";
+        quickItems[2] = "CYCLE LIGHT";
+        v.quickMenu = Menu.context("QUICK", quickItems, 170.0f * s, s);
+
+        ViewerUi.buildInspector(v, w, h, s);
+        ViewerUi.buildAbout(v, w, h, s);
+        return v;
+    }
+
+    static Widget infoText(String text, float s, int col) {
+        Widget t = Widget.make(Widget.TEXT());
+        t.text = text;
+        t.setFontSize(7.0f * s);
+        t.setColors(col, 0, 0);
+        t.focusable = false;
+        return t;
+    }
+
+    // jendela inspector: tab MODEL / LIGHT / ABOUT
+    static void buildInspector(ViewerUi v, float sw, float sh, float s) {
+        float ww = 286.0f * s;
+        float hh = 196.0f * s;
+        float wx = sw - ww - 18.0f * s;
+        float wy = 56.0f * s;
+        if (wx < 8.0f * s) wx = 8.0f * s;
+        Widget win = Window.make("INSPECTOR", wx, wy, ww, hh, s);
+        Widget body = win.winBody;
+        float bw = ww - 20.0f * s;
+        float bodyH = hh - Window.barHeight(s);
+
+        String[] tabs = new String[3];
+        tabs[0] = "MODEL";
+        tabs[1] = "LIGHT";
+        tabs[2] = "ABOUT";
+        Widget strip = Menu.tabStrip(tabs, s);
+        strip.setPos(10.0f * s, 8.0f * s);
+        strip.fillWidth();
+        strip.marginR = 10.0f * s;
+        body.addChild(strip);
+
+        Widget pages = Menu.pages(3, 10.0f * s, 44.0f * s,
+                                  bw, bodyH - 54.0f * s);
+        pages.fillWidth();
+        pages.fillHeight();
+        pages.marginR = 10.0f * s;
+        pages.marginB = 10.0f * s;
+        Menu.bindTabs(strip, pages);
+        body.addChild(pages);
+
+        Widget p0 = pages.childAt(0);
+        Widget m1 = ViewerUi.infoText("SEDAN SPORTS", s,
+                                      Color.rgb(226, 232, 240));
+        m1.setPos(0.0f, 2.0f * s);
+        Widget m2 = ViewerUi.infoText("EGL + GLES / MSAA + FXAA", s,
+                                      Color.rgb(148, 163, 184));
+        m2.setPos(0.0f, 18.0f * s);
+        Widget m3 = ViewerUi.infoText("DRAG=ORBIT / PINCH+PAN / 2X-TAP=RESET", s,
+                                      Color.rgb(148, 163, 184));
+        m3.setPos(0.0f, 34.0f * s);
+        p0.addChild(m1);
+        p0.addChild(m2);
+        p0.addChild(m3);
+
+        float bhp = 24.0f * s;
+        Widget row1 = Widget.make(Widget.PANEL());
+        row1.setPos(0.0f, 52.0f * s);
+        row1.setSize(1.0f, bhp);
+        row1.fillWidth();
+        row1.setLayout(Widget.LAYOUT_FLEX());
+        row1.setFlexDirection(0);
+        row1.setGap(8.0f * s);
+        row1.setAlign(2);
+        row1.setColors(0, 0, 0);
+        row1.setBorder(0.0f, 0);
+        row1.setShadow(0.0f, 0.0f, 0.0f, 0);
+        Widget wa = ViewerUi.makeButton("AUTO", 82.0f * s, bhp, s, v.metrics);
+        wa.setFlex(1.0f, 1.0f, 0.0f);
+        Widget wl = ViewerUi.makeButton("LIGHT", 82.0f * s, bhp, s, v.metrics);
+        wl.setFlex(1.0f, 1.0f, 0.0f);
+        Widget wr = ViewerUi.makeButton("RESET", 82.0f * s, bhp, s, v.metrics);
+        wr.setFlex(1.0f, 1.0f, 0.0f);
+        row1.addChild(wa);
+        row1.addChild(wl);
+        row1.addChild(wr);
+        p0.addChild(row1);
+
+        Widget row2 = Widget.make(Widget.PANEL());
+        row2.setPos(0.0f, 82.0f * s);
+        row2.setSize(1.0f, bhp);
+        row2.fillWidth();
+        row2.setLayout(Widget.LAYOUT_FLEX());
+        row2.setFlexDirection(0);
+        row2.setAlign(2);
+        row2.setColors(0, 0, 0);
+        row2.setBorder(0.0f, 0);
+        row2.setShadow(0.0f, 0.0f, 0.0f, 0);
+        Widget fx = ViewerUi.makeButton("ANIM FX", 120.0f * s, bhp, s,
+                                        v.metrics);
+        fx.setFlex(1.0f, 1.0f, 0.0f);
+        row2.addChild(fx);
+        p0.addChild(row2);
+
+        Widget p1 = pages.childAt(1);
+        Widget l1 = ViewerUi.infoText("DIRECTIONAL LIGHT", s,
+                                      Color.rgb(226, 232, 240));
+        l1.setPos(0.0f, 2.0f * s);
+        Widget l2 = ViewerUi.infoText("MODE 0 / 3", s,
+                                      Color.rgb(148, 163, 184));
+        l2.setPos(0.0f, 18.0f * s);
+        Widget l3 = ViewerUi.infoText("TOMBOL LIGHT = GANTI ARAH", s,
+                                      Color.rgb(148, 163, 184));
+        l3.setPos(0.0f, 34.0f * s);
+        Widget rowL = Widget.make(Widget.PANEL());
+        rowL.setPos(0.0f, 52.0f * s);
+        rowL.setSize(1.0f, bhp);
+        rowL.fillWidth();
+        rowL.setLayout(Widget.LAYOUT_FLEX());
+        rowL.setFlexDirection(0);
+        rowL.setAlign(2);
+        rowL.setColors(0, 0, 0);
+        rowL.setBorder(0.0f, 0);
+        rowL.setShadow(0.0f, 0.0f, 0.0f, 0);
+        Widget wl2 = ViewerUi.makeButton("NEXT LIGHT", 110.0f * s, bhp, s,
+                                         v.metrics);
+        wl2.setFlex(1.0f, 1.0f, 0.0f);
+        rowL.addChild(wl2);
+        p1.addChild(l1);
+        p1.addChild(l2);
+        p1.addChild(l3);
+        p1.addChild(rowL);
+
+        Widget p2 = pages.childAt(2);
+        Widget a1 = ViewerUi.infoText("KOPI 3D VIEWER", s,
+                                      Color.rgb(255, 210, 130));
+        a1.setPos(0.0f, 2.0f * s);
+        Widget a2 = ViewerUi.infoText("400 TIPE ANIMASI UI", s,
+                                      Color.rgb(148, 163, 184));
+        a2.setPos(0.0f, 18.0f * s);
+        Widget a3 = ViewerUi.infoText("POPUP: MIN / MAX / CLOSE", s,
+                                      Color.rgb(148, 163, 184));
+        a3.setPos(0.0f, 34.0f * s);
+        Widget a4 = ViewerUi.infoText("MENU / TOAST / DIALOG / TABS", s,
+                                      Color.rgb(148, 163, 184));
+        a4.setPos(0.0f, 50.0f * s);
+        p2.addChild(a1);
+        p2.addChild(a2);
+        p2.addChild(a3);
+        p2.addChild(a4);
+
+        v.inspector = win;
+        v.insTabs = strip;
+        v.insPages = pages;
+        v.btnWinAuto = wa;
+        v.btnWinLight = wl;
+        v.btnWinReset = wr;
+        v.btnFX = fx;
+        v.btnWinLight2 = wl2;
+        v.statusWin = l2;
+        UIManager ui = v.ui;
+        ui.addWindow(win);
+        Window.layout(win);
+    }
+
+    static void buildAbout(ViewerUi v, float sw, float sh, float s) {
+        Widget d = Menu.dialog("ABOUT KOPI 3D",
+                               "400 animasi, menu, toast, dialog.",
+                               260.0f * s, s, "OK", "CLOSE");
+        v.aboutDlg = d;
+    }
+
+    // tampilkan / sembunyikan inspector
+    static void showInspector(ViewerUi v, boolean on) {
+        Widget win = v.inspector;
+        if (on) {
+            Widget par = win.parent;
+            UIManager ui = v.ui;
+            if (par == win) {
+                ui.addWindow(win);
+            } else {
+                win.show();
+                Anim.play(win, "pop-in-fast");
+            }
+            Window.reflow(win);
+        } else {
+            Window.close(win);
+        }
+    }
+
+    static void toastNow(ViewerUi v, String msg) {
+        UIManager ui = v.ui;
+        ui.showToast(Menu.toast(msg, v.scale));
+        Widget tw = ui.toastWidget();
+        if (tw != ui.miss) {
+            tw.y = tw.y - 44.0f * v.scale;   // di atas bar bawah
+            ui.relayout();
+        }
+    }
+
+    // perbarui warna tombol sesuai state
+    static void refresh(ViewerUi v, int autoOn) {
+        Widget a = v.btnAuto;
+        Widget l = v.btnLight;
+        if (autoOn != 0) {
+            a.setColors(Color.rgb(255, 255, 255),
+                        Color.rgb(56, 118, 206), Color.rgb(110, 168, 255));
+        } else {
+            a.setColors(Color.rgb(236, 240, 248),
+                        Color.rgb(38, 44, 56), Color.rgb(84, 94, 112));
+        }
+        l.setColors(Color.rgb(236, 240, 248),
+                    Color.rgb(38, 44, 56), Color.rgb(84, 94, 112));
+    }
+
+    // ── aksi menu / tombol jendela ──────────────────────────────
+    static void doView(ViewerUi v, ViewerState st, int idx) {
+        if (idx == 0) {
+            st.autoRotate = st.autoRotate == 0 ? 1 : 0;
+            ViewerUi.toastNow(v, st.autoRotate != 0 ? "AUTO ROTATE ON"
+                                                    : "AUTO ROTATE OFF");
+            ViewerUi.refresh(v, st.autoRotate);
+        } else if (idx == 1) {
+            st.lightMode = (st.lightMode + 1) % 3;
+            ViewerUi.toastNow(v, "LIGHT MODE");
+        } else if (idx == 2) {
+            st.appFullscreen = st.appFullscreen == 0 ? 1 : 0;
+            Net.platform(1, st.appFullscreen, 0);
+            ViewerUi.showInspector(v, true);
+            Window.maximize(v.inspector);
+            ViewerUi.toastNow(v, "TOGGLE FULLSCREEN");
+        } else if (idx == 3) {
+            ViewerUi.showInspector(v, true);
+            Widget win = v.inspector;
+            Widget body = win.winBody;
+            Widget tabs = v.insTabs;
+            Anim.play(win, "bounce-in");
+            Anim.play(body, "glow-in");
+            Anim.play(tabs, "slide-right-fast");
+            ViewerUi.toastNow(v, "ANIM FX");
+        }
+    }
+
+    static void doFile(ViewerUi v, ViewerState st, int idx) {
+        if (idx == 0) {
+            ViewerUi.showInspector(v, true);
+            ViewerUi.toastNow(v, "INSPECTOR");
+        } else if (idx == 1) {
+            st.reset();
+            ViewerUi.toastNow(v, "VIEW RESET");
+        } else if (idx == 2) {
+            ViewerUi.showInspector(v, false);
+            ViewerUi.toastNow(v, "PANEL CLOSED");
+        }
+    }
+
+    static void doHelp(ViewerUi v, float sw, float sh, int idx) {
+        if (idx == 0) {
+            Widget d = v.aboutDlg;
+            float dw = 260.0f * v.scale;
+            float dh = 132.0f * v.scale;
+            if (dh < 110.0f) dh = 110.0f;
+            UIManager ui = v.ui;
+            ui.openContext(d, (sw - dw) * 0.5f, (sh - dh) * 0.5f);
+        } else {
+            ViewerUi.toastNow(v, "SPACE AUTO / R RESET / L LIGHT");
+        }
+    }
+
+    static void doQuick(ViewerUi v, ViewerState st, int idx) {
+        if (idx == 0) {
+            st.reset();
+            ViewerUi.toastNow(v, "ORBIT RESET");
+        } else if (idx == 1) {
+            st.autoRotate = st.autoRotate == 0 ? 1 : 0;
+            ViewerUi.toastNow(v, "AUTO TOGGLED");
+        } else {
+            st.lightMode = (st.lightMode + 1) % 3;
+            ViewerUi.toastNow(v, "LIGHT CYCLED");
+        }
+    }
+
+    // proses klik menu bar, dropdown, dialog, tombol jendela
+    static void pollMenus(ViewerUi v, ViewerState st, float sw, float sh) {
+        UIManager ui = v.ui;
+        Widget mb = v.menuBar;
+        if (mb.action.length > 0) {
+            int idx = Menu.takeIndex(mb);
+            String act = Menu.takeAction(mb);
+            Widget it = mb.childAt(idx);
+            float mx = it.absX();
+            float my = it.absY() + it.lh;
+            if (idx == 0) ui.openMenuAt(v.menuFile, mx, my, 0);
+            else if (idx == 1) ui.openMenuAt(v.menuView, mx, my, 0);
+            else if (idx == 2) ui.openMenuAt(v.menuHelp, mx, my, 0);
+        }
+
+        Widget ctx = ui.contextWidget();
+        if (ctx != ui.miss) {
+            if (ctx.action.length > 0) {
+                int idx = Menu.takeIndex(ctx);
+                String act = Menu.takeAction(ctx);
+                if (ctx == v.menuFile) {
+                    ViewerUi.doFile(v, st, idx);
+                } else if (ctx == v.menuView) {
+                    ViewerUi.doView(v, st, idx);
+                } else if (ctx == v.menuHelp) {
+                    doHelp(v, sw, sh, idx);
+                } else if (ctx == v.quickMenu) {
+                    ViewerUi.doQuick(v, st, idx);
+                } else if (ctx == v.aboutDlg) {
+                    ViewerUi.toastNow(v, "ABOUT CLOSED");
+                    ui.closeMenu();
+                }
+            }
+        }
+
+        if (Button.consumeClick(v.btnWinAuto)) {
+            st.autoRotate = st.autoRotate == 0 ? 1 : 0;
+            ViewerUi.refresh(v, st.autoRotate);
+            ViewerUi.toastNow(v, "AUTO TOGGLED");
+        }
+        if (Button.consumeClick(v.btnWinLight) ||
+            Button.consumeClick(v.btnWinLight2)) {
+            st.lightMode = (st.lightMode + 1) % 3;
+            ViewerUi.toastNow(v, "LIGHT CYCLED");
+        }
+        if (Button.consumeClick(v.btnWinReset)) {
+            st.reset();
+            ViewerUi.toastNow(v, "VIEW RESET");
+        }
+        if (Button.consumeClick(v.btnFX)) {
+            doView(v, st, 3);
+        }
+        Widget bMore = v.btnMore;
+        if (Button.consumeClick(bMore)) {
+            Widget q = v.quickMenu;
+            ui.openMenuAt(q, bMore.absX(),
+                            bMore.absY() - q.height - 6.0f * v.scale, 0);
+        }
+    }
+}
+
+class Main {
+    static void prof(String label, long t0) {
+        if (Net.getenv("KOPI_PROFILE").length == 0) return;
+        long ms = Net.mono() - t0;
+        System.out.println("PROF " + label + " " + Str.fromInt((int)ms) + " ms");
+    }
+
+    static float clampf(float v, float lo, float hi) {
+        if (v < lo) return lo;
+        if (v > hi) return hi;
+        return v;
+    }
+
+    // jarak dua pointer aktif pertama (0 = kurang dari dua)
+    static float pinchDist(Touch t) {
+        int found = 0;
+        float x0 = 0.0f;
+        float y0 = 0.0f;
+        float x1 = 0.0f;
+        float y1 = 0.0f;
+        int i = 0;
+        while (i < 10) {
+            int id = t.slotId(i);
+            int stt = t.slotState(i);
+            if (id >= 0 && (stt == 1 || stt == 2)) {
+                if (found == 0) {
+                    x0 = t.slotX(i);
+                    y0 = t.slotY(i);
+                    found = 1;
+                } else if (found == 1) {
+                    x1 = t.slotX(i);
+                    y1 = t.slotY(i);
+                    found = 2;
+                    i = 10;
+                }
+            }
+            i = i + 1;
+        }
+        if (found < 2) return 0.0f;
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        return F.sqrt(dx * dx + dy * dy);
+    }
+
+    // titik tengah dua pointer aktif pertama (untuk pan dua jari)
+    static float pinchMidX(Touch t) {
+        int found = 0;
+        float x0 = 0.0f;
+        float x1 = 0.0f;
+        int i = 0;
+        while (i < 10) {
+            int id = t.slotId(i);
+            int stt = t.slotState(i);
+            if (id >= 0 && (stt == 1 || stt == 2)) {
+                if (found == 0) { x0 = t.slotX(i); found = 1; }
+                else if (found == 1) { x1 = t.slotX(i); found = 2; i = 10; }
+            }
+            i = i + 1;
+        }
+        if (found < 2) return 0.0f;
+        return (x0 + x1) * 0.5f;
+    }
+
+    static float pinchMidY(Touch t) {
+        int found = 0;
+        float y0 = 0.0f;
+        float y1 = 0.0f;
+        int i = 0;
+        while (i < 10) {
+            int id = t.slotId(i);
+            int stt = t.slotState(i);
+            if (id >= 0 && (stt == 1 || stt == 2)) {
+                if (found == 0) { y0 = t.slotY(i); found = 1; }
+                else if (found == 1) { y1 = t.slotY(i); found = 2; i = 10; }
+            }
+            i = i + 1;
+        }
+        if (found < 2) return 0.0f;
+        return (y0 + y1) * 0.5f;
+    }
+
+    // ── uji gestur headless (hanya bila KOPI_GESTURE di-set) ───────
+    static void injectGesture(String mode, int frame, float w, float h) {
+        // area 3D bebas widget (inspector ada di kanan)
+        float cx = w * 0.25f;
+        float cy = h * 0.55f;
+        if (mode == "orbit") {
+            if (frame == 5) {
+                Net.injectTouch(0, 0, cx, cy, Net.mono());
+            } else if (frame > 5 && frame <= 15) {
+                float d = (float)(frame - 5) * 7.0f;
+                Net.injectTouch(1, 0, cx + d, cy + d * 0.4f, Net.mono());
+            } else if (frame == 16) {
+                Net.injectTouch(2, 0, cx + 70.0f, cy + 28.0f, Net.mono());
+            }
+        } else if (mode == "pinch") {
+            if (frame == 5) {
+                Net.injectTouch(0, 0, cx - 60.0f, cy, Net.mono());
+                Net.injectTouch(0, 1, cx + 60.0f, cy, Net.mono());
+            } else if (frame > 5 && frame <= 15) {
+                float d = 60.0f + (float)(frame - 5) * 6.0f;
+                float my = cy - (float)(frame - 5) * 3.0f;
+                Net.injectTouch(1, 0, cx - d, my, Net.mono());
+                Net.injectTouch(1, 1, cx + d, my, Net.mono());
+            } else if (frame == 16) {
+                Net.injectTouch(2, 0, cx - 120.0f, cy - 30.0f, Net.mono());
+                Net.injectTouch(2, 1, cx + 120.0f, cy - 30.0f, Net.mono());
+            }
+        } else if (mode == "doubletap") {
+            if (frame == 5) {
+                Net.injectTouch(0, 0, cx, cy, Net.mono());
+                Net.injectTouch(2, 0, cx, cy, Net.mono());
+            } else if (frame == 7) {
+                Net.injectTouch(0, 0, cx + 2.0f, cy + 1.0f, Net.mono());
+                Net.injectTouch(2, 0, cx + 2.0f, cy + 1.0f, Net.mono());
+            }
+        }
+    }
+
+    // lanjutkan putaran setelah jari dilepas; redam ±5,5 per detik
+    static void applyInertia(ViewerState st, float dt) {
+        float ax = st.yawVel;
+        float ap = st.pitchVel;
+        if (ax == 0.0f && ap == 0.0f) return;
+        st.yaw = st.yaw + ax * dt;
+        st.pitch = Main.clampf(st.pitch + ap * dt, -1.35f, 1.35f);
+        float decay = 1.0f - 9.0f * dt;
+        if (decay < 0.0f) decay = 0.0f;
+        ax = ax * decay;
+        ap = ap * decay;
+        if (ax > -0.0003f && ax < 0.0003f) ax = 0.0f;
+        if (ap > -0.0003f && ap < 0.0003f) ap = 0.0f;
+        st.yawVel = ax;
+        st.pitchVel = ap;
+    }
+
+    static void pollInput(ViewerUi v, ViewerState st, Touch touch,
+                          float sw, float sh) {
+        UIManager ui = v.ui;
+        Widget root = v.root;
+        Widget miss = ui.miss;
+        int[] ev = new int[8];
+        while (Net.inputEvent(ev) == 1) {
+            // layout Kopi: [0]=kind, [1]=action, [2]=pointer,
+            // [3]=x*1000, [4]=y*1000, [5]=z*1000
+            int kind = (int)ev[0];
+            int action = (int)ev[1];
+            int a = (int)ev[2];
+            float x = (float)ev[3] / 1000.0f;
+            float y = (float)ev[4] / 1000.0f;
+            if (kind == 0) {
+                touch.onTouch(action, a, x, y);
+                int uk = 2;
+                if (action == 0) uk = 0;
+                if (action == 2) uk = 1;
+                UIEvent ue = UIEvent.touch(uk, x, y);
+                ui.onTouch(ue);
+                if (action == 0) {
+                    Widget h = ui.hit(x, y);
+                    if (h == root || h == miss) {
+                        long now = Net.mono();
+                        float ddx = x - st.lastTapX;
+                        float ddy = y - st.lastTapY;
+                        int dbl = 0;
+                        if (st.lastTap > 0 && now - st.lastTap < 330
+                            && ddx * ddx + ddy * ddy < 2704.0f) dbl = 1;
+                        st.lastTap = now;
+                        st.lastTapX = x;
+                        st.lastTapY = y;
+                        if (dbl == 1) {
+                            st.reset();          // double-tap = kembalikan kamera
+                            st.lastTap = 0;
+                        } else {
+                            st.dragging = 1;
+                            st.dragId = a;
+                            st.lastX = x;
+                            st.lastY = y;
+                            st.pinchOn = 0;
+                            st.yawVel = 0.0f;
+                            st.pitchVel = 0.0f;
+                        }
+                    }
+                } else if (action == 1) {
+                    if (st.dragging == 1 && a == st.dragId) {
+                        float dx = x - st.lastX;
+                        float dy = y - st.lastY;
+                        float vy = -dx * 0.0065f;
+                        float vp = dy * 0.0055f;
+                        st.yaw = st.yaw + vy;
+                        st.pitch = Main.clampf(st.pitch + vp, -1.35f, 1.35f);
+                        // simpan kecepatan (rad/s, asumsi event ~60 Hz)
+                        st.yawVel = st.yawVel * 0.35f + vy * 60.0f * 0.65f;
+                        st.pitchVel = st.pitchVel * 0.35f + vp * 60.0f * 0.65f;
+                        st.lastX = x;
+                        st.lastY = y;
+                    }
+                } else {
+                    if (a == st.dragId) st.dragging = 0;
+                }
+            } else if (kind == 1) {
+                if (action == 0) {
+                    // 32/82/76 = ASCII spasi/R/L; 62/46/40 = keycode Android
+                    if (a == 32 || a == 62) st.autoRotate = st.autoRotate == 0 ? 1 : 0;
+                    if (a == 82 || a == 46) st.reset();
+                    if (a == 76 || a == 40) st.lightMode = (st.lightMode + 1) % 3;
+                    if (a == 4) st.quit = 1;
+                }
+            }
+        }
+
+        if (touch.count() >= 2) {
+            float d = Main.pinchDist(touch);
+            float mx = Main.pinchMidX(touch);
+            float my = Main.pinchMidY(touch);
+            if (d > 0.0f) {
+                if (st.pinchOn == 0) {
+                    st.pinchOn = 1;
+                    st.pinchLast = d;
+                    st.panLastX = mx;
+                    st.panLastY = my;
+                    st.dragging = 0;
+                    st.yawVel = 0.0f;
+                    st.pitchVel = 0.0f;
+                } else {
+                    if (st.pinchLast > 0.0f) {
+                        float ratio = st.pinchLast / d;
+                        st.dist = Main.clampf(st.dist * ratio, 1.15f, 7.5f);
+                    }
+                    st.pinchLast = d;
+                    // geser titik tengah dua jari = pan bidang kamera
+                    float mdx = mx - st.panLastX;
+                    float mdy = my - st.panLastY;
+                    float kp = 0.0017f * st.dist;
+                    float cy = F.cos(st.yaw);
+                    float sy = F.sin(st.yaw);
+                    st.panX = Main.clampf(
+                        st.panX + (-cy * mdx - sy * mdy) * kp,
+                        -3.0f, 3.0f);
+                    st.panZ = Main.clampf(
+                        st.panZ + ( sy * mdx - cy * mdy) * kp,
+                        -3.0f, 3.0f);
+                    st.panLastX = mx;
+                    st.panLastY = my;
+                }
+            }
+        } else {
+            st.pinchOn = 0;
+            st.pinchLast = 0.0f;
+        }
+        touch.endFrame();
+        ViewerUi.pollMenus(v, st, sw, sh);
+
+        Widget bAuto = v.btnAuto;
+        Widget bLight = v.btnLight;
+        Widget bReset = v.btnReset;
+        if (Button.consumeClick(bAuto)) {
+            st.autoRotate = st.autoRotate == 0 ? 1 : 0;
+        }
+        if (Button.consumeClick(bLight)) {
+            st.lightMode = (st.lightMode + 1) % 3;
+        }
+        if (Button.consumeClick(bReset)) {
+            st.reset();
+        }
+        ViewerUi.refresh(v, st.autoRotate);
+    }
+
+    static void applyLight(Renderer3D r, int mode) {
+        if (mode == 1) {
+            r.setLight(0.7f, -0.8f, 0.3f);
+        } else if (mode == 2) {
+            r.setLight(0.0f, 1.0f, -0.9f);
+        } else {
+            r.setLight(-0.45f, -1.0f, -0.55f);
+        }
+    }
+
+    public static void main(String[] args) {
+        int maxFrames = 0;
+        String shot = "";
+        if (Net.argc() > 0) maxFrames = Str.toInt(Net.argv(0));
+        if (Net.argc() > 1) shot = Net.argv(1);
+
+        // AA: argumen ke-3 atau env KOPI_AA = off|msaa|fxaa|auto
+        String aaArg = "";
+        if (Net.argc() > 2) aaArg = Net.argv(2);
+        if (aaArg.length == 0) aaArg = Net.getenv("KOPI_AA");
+        if (aaArg.length > 0) AntiAlias.configure(AntiAlias.fromString(aaArg));
+
+        // ── pengaturan jendela lewat VM native (bukan Java) ──────
+        // op: 1=fullscreen, 2=refresh Hz (0=tertinggi), 3=orientasi, 4=keep-on
+        Net.platform(1, 1, 0);   // immersive + gambar sampai poni
+        Net.platform(2, 0, 0);   // pilih refresh tertinggi panel
+        Net.platform(3, 1, 0);   // landscape
+        Net.platform(4, 1, 0);   // layar tetap menyala
+
+        malloc {
+        long pt0 = Net.mono();
+        UiGles g = new UiGles(1280, 720);
+        if (!g.init()) {
+            System.out.println("GLES tidak tersedia");
+            return;
+        }
+        Main.prof("gles-init", pt0);
+        pt0 = Net.mono();
+        float w = (float)g.width();
+        float h = (float)g.height();
+
+        ViewerUi v = ViewerUi.build(w, h);
+        Main.prof("ui-build", pt0);
+        pt0 = Net.mono();
+        ViewerState st = new ViewerState();
+
+        // mode demo untuk tangkapan layar headless (tidak dipakai di APK)
+        String demo = Net.getenv("KOPI_DEMO");
+        String gesture = Net.getenv("KOPI_GESTURE");
+        if (gesture == "doubletap") st.yaw = 2.0f;
+        int snapFrame = 2;
+        if (demo.length > 0) snapFrame = maxFrames;
+        if (demo == "menu") {
+            UIManager dui = v.ui;
+            float dx = w * 0.34f;
+            float dy = 44.0f * v.scale + 4.0f;
+            dui.openMenuAt(v.menuView, dx, dy, 0);
+            ViewerUi.toastNow(v, "UI INTERAKTIF 400 ANIMASI");
+        } else if (demo == "dialog") {
+            ViewerUi.doHelp(v, w, h, 0);
+        } else if (demo == "full") {
+            Window.maximize(v.inspector);
+        } else if (demo == "tabs") {
+            Menu.selectTab(v.insTabs, 1);
+        } else if (demo == "still") {
+            st.autoRotate = 0;
+        }
+
+        // frame UI awal: tampilkan shell UI lebih dulu supaya layar tidak
+        // kosong selama model dimuat.
+        g.beginFrame(0x101826ff);
+        UIManager eu = v.ui;
+        eu.update(0.016f);
+        eu.render();
+        g.presentList(eu.getRenderer());
+        g.present();
+        Main.prof("first-ui", pt0);
+        pt0 = Net.mono();
+
+        ObjModel model = new ObjModel();
+        if (Net.getenv("KOPI_OBJ").length == 0)
+            model = KcmModel.loadEx("models/sedan-sports.kcm", 0);
+        Main.prof("kcm-load", pt0);
+        if (model.partCount == 0) {
+            pt0 = Net.mono();
+            model = ObjReader.fromFile("models/sedan-sports.obj");
+            Main.prof("obj-load", pt0);
+        }
+        pt0 = Net.mono();
+        model.normalizeToUnitBox();
+        Main.prof("obj-norm", pt0);
+        pt0 = Net.mono();
+
+        Renderer3D r3d = new Renderer3D();
+        Main.applyLight(r3d, st.lightMode);
+        Camera3D cam = new Camera3D();
+        cam.setViewport(w, h);
+        cam.pos = Vec3.from(0.0f, 0.7f, 2.5f);
+        cam.target = Vec3.from(0.0f, 0.0f, 0.0f);
+        cam.update();
+
+        Touch touch = new Touch();
+        long prev = Net.mono();
+        int frame = 0;
+
+        while (true) {
+            long now = Net.mono();
+            float dt = (float)(now - prev) * 0.001f;
+            if (dt < 0.0f) dt = 0.0f;
+            if (dt > 0.1f) dt = 0.1f;
+            prev = now;
+
+            // surface hilang (pause) → glSize = -1; tunggu resume
+            long sizeKey = Net.glSize();
+            if (sizeKey == -1) {
+                // surface Android hilang; present memicu window_sync di VM
+                // sehingga surface baru terpasang saat resume.
+                Net.glPresent();
+                Net.sleep(30);
+                prev = Net.mono();
+                continue;
+            }
+            int nw = (int)(sizeKey >> 16);
+            int nh = (int)(sizeKey & 65535);
+            if (nw > 0 && nh > 0 && ((float)nw != w || (float)nh != h)) {
+                w = (float)nw;
+                h = (float)nh;
+                v = ViewerUi.build(w, h);
+                cam.setViewport(w, h);
+                // surface baru (resume / rotasi): tegaskan lagi pengaturan
+                // jendela lewat VM native.
+                Net.platform(1, st.appFullscreen, 0);
+            }
+
+            if (gesture.length > 0) Main.injectGesture(gesture, frame, w, h);
+            Main.pollInput(v, st, touch, w, h);
+            if (st.dragging == 0 && st.pinchOn == 0 && dt > 0.0f) {
+                Main.applyInertia(st, dt);
+            }
+            Main.applyLight(r3d, st.lightMode);
+            if (st.autoRotate != 0) st.modelAngle = st.modelAngle + dt * 0.55f;
+            if (st.quit != 0) break;
+
+            float cp = F.cos(st.pitch);
+            float sp = F.sin(st.pitch);
+            float cy = F.cos(st.yaw);
+            float sy = F.sin(st.yaw);
+            float ex = st.panX + st.dist * cp * sy;
+            float ey = st.dist * sp;
+            float ez = st.panZ + st.dist * cp * cy;
+            cam.pos = Vec3.from(ex, ey, ez);
+            cam.target = Vec3.from(st.panX, 0.0f, st.panZ);
+            cam.update();
+
+            g.beginFrame(0x101826ff);
+            Mat4 xform = Mat4.rotationY(st.modelAngle);
+            model.draw(r3d, xform, cam, g.gles(), w, h);
+            g.flushScene();
+
+            UIManager uim = v.ui;
+            uim.update(dt);
+            uim.render();
+            UIRenderer ur = uim.getRenderer();
+            g.presentList(ur);
+            g.present();
+            if (frame == 0) Main.prof("first-frame", pt0);
+
+            frame = frame + 1;
+            if (shot.length > 0 && frame == snapFrame) {
+                GlesSubmit gsnap = g.gles();
+                gsnap.snapPPM(shot);
+            }
+            if (maxFrames > 0 && frame >= maxFrames) break;
+        }
+
+        if (gesture.length > 0) {
+            System.out.println("GESTURE " + gesture
+                + " yaw=" + Str.fromInt((int)(st.yaw * 1000.0f))
+                + " pitch=" + Str.fromInt((int)(st.pitch * 1000.0f))
+                + " dist=" + Str.fromInt((int)(st.dist * 1000.0f))
+                + " panX=" + Str.fromInt((int)(st.panX * 1000.0f))
+                + " panZ=" + Str.fromInt((int)(st.panZ * 1000.0f))
+                + " vel=" + Str.fromInt((int)(st.yawVel * 1000.0f)));
+        }
+        g.shutdown();
+        System.out.println("viewer selesai");
+        }
+    }
+}

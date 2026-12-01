@@ -1,0 +1,129 @@
+import Vec3;
+import F;
+// Vec4.kop — 4D Vector (float) untuk Kopi Game Engine.
+
+class Vec4 {
+    float x;
+    float y;
+    float z;
+    float w;
+
+    // ── factories ─────────────────────────────────────────────
+
+    static Vec4 zero() {
+        Vec4 v = new Vec4();
+        v.x = 0.0f; v.y = 0.0f; v.z = 0.0f; v.w = 0.0f;
+        return v;
+    }
+
+    static Vec4 one() {
+        Vec4 v = new Vec4();
+        v.x = 1.0f; v.y = 1.0f; v.z = 1.0f; v.w = 1.0f;
+        return v;
+    }
+
+    static Vec4 from(float x, float y, float z, float w) {
+        Vec4 v = new Vec4();
+        v.x = x; v.y = y; v.z = z; v.w = w;
+        return v;
+    }
+
+    static Vec4 fromArray(float[] a) {
+        Vec4 v = new Vec4();
+        v.x = a[0]; v.y = a[1]; v.z = a[2]; v.w = a[3];
+        return v;
+    }
+
+    static Vec4 fromVec3(Vec3 v, float w) {
+        Vec4 r = new Vec4();
+        r.x = v.x; r.y = v.y; r.z = v.z; r.w = w;
+        return r;
+    }
+
+    // ── arithmetic ─────────────────────────────────────────────────
+
+    Vec4 add(Vec4 b) {
+        Vec4 v = new Vec4();
+        v.x = this.x + b.x; v.y = this.y + b.y; v.z = this.z + b.z; v.w = this.w + b.w;
+        return v;
+    }
+
+    Vec4 sub(Vec4 b) {
+        Vec4 v = new Vec4();
+        v.x = this.x - b.x; v.y = this.y - b.y; v.z = this.z - b.z; v.w = this.w - b.w;
+        return v;
+    }
+
+    Vec4 mul(float s) {
+        Vec4 v = new Vec4();
+        v.x = this.x * s; v.y = this.y * s; v.z = this.z * s; v.w = this.w * s;
+        return v;
+    }
+
+    Vec4 div(float s) {
+        if (s == 0.0f) return Vec4.zero();
+        float inv = 1.0f / s;
+        Vec4 v = new Vec4();
+        v.x = this.x * inv; v.y = this.y * inv; v.z = this.z * inv; v.w = this.w * inv;
+        return v;
+    }
+
+    Vec4 neg() {
+        Vec4 v = new Vec4();
+        v.x = (0.0f - this.x); v.y = (0.0f - this.y); v.z = (0.0f - this.z); v.w = (0.0f - this.w);
+        return v;
+    }
+
+    // ── properties ─────────────────────────────────────────────────
+
+    float length() {
+        return F.sqrt(this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w);
+    }
+
+    float lengthSq() {
+        return this.x * this.x + this.y * this.y + this.z * this.z + this.w * this.w;
+    }
+
+    Vec4 normalize() {
+        float len = this.length();
+        if (len < 1e-7f) return Vec4.zero();
+        return this.div(len);
+    }
+
+    float dot(Vec4 b) {
+        return this.x * b.x + this.y * b.y + this.z * b.z + this.w * b.w;
+    }
+
+    // ── interpolation ─────────────────────────────────────────────
+
+    Vec4 lerp(Vec4 b, float t) {
+        Vec4 v = new Vec4();
+        v.x = this.x + (b.x - this.x) * t;
+        v.y = this.y + (b.y - this.y) * t;
+        v.z = this.z + (b.z - this.z) * t;
+        v.w = this.w + (b.w - this.w) * t;
+        return v;
+    }
+
+    // ── comparison ─────────────────────────────────────────────────
+
+    boolean equals(Vec4 b) {
+        return F.abs(this.x - b.x) < 1e-7f &&
+               F.abs(this.y - b.y) < 1e-7f &&
+               F.abs(this.z - b.z) < 1e-7f &&
+               F.abs(this.w - b.w) < 1e-7f;
+    }
+
+    boolean notEquals(Vec4 b) { return !this.equals(b); }
+
+    // ── conversion ────────────────────────────────────────────────
+
+    Vec2 toVec2() { return Vec2.from(this.x, this.y); }
+    Vec3 toVec3() { return Vec3.from(this.x, this.y, this.z); }
+
+    Vec4 toArray(float[] out) {
+        out[0] = this.x; out[1] = this.y; out[2] = this.z; out[3] = this.w;
+        return this;
+    }
+
+}

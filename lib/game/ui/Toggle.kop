@@ -1,0 +1,39 @@
+// ui/Toggle.kop — sakelar on/off (Fase 8).
+
+import Widget;
+import Color;
+
+class Toggle {
+    static Widget make(String label, boolean on) {
+        Widget w = Widget.make(Widget.TOGGLE());
+        w.text = label;
+        w.checked = on ? 1 : 0;
+        w.bgColor = Color.rgb(50, 54, 62);
+        w.borderColor = Color.rgb(90, 96, 108);
+        w.textColor = Color.rgb(235, 235, 235);
+        w.focusable = true;
+        return w;
+    }
+
+    static boolean isOn(Widget w) { return w.checked != 0; }
+
+    static void setOn(Widget w, boolean on) { w.checked = on ? 1 : 0; }
+
+    static boolean toggle(Widget w) {
+        w.checked = w.checked == 0 ? 1 : 0;
+        return w.checked != 0;
+    }
+
+    // klik = ubah state + tandai clicked sekali
+    static boolean click(Widget w) {
+        boolean v = Toggle.toggle(w);
+        w.clicked = 1;
+        w.clickCount = w.clickCount + 1;
+        return v;
+    }
+
+    static int knobX(Widget w) {
+        if (w.checked != 0) return 1;
+        return 0;
+    }
+}

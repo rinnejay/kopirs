@@ -1,0 +1,48 @@
+// carfile.kop — render satu FCM dari env KOPI_CARFILE ke KOPI_SHOT.
+import F;
+import Net;
+import Vec3;
+import Mat4;
+import Mesh;
+import Camera3D;
+import Renderer3D;
+import UiGles;
+import GlesSubmit;
+import RaceScene;
+import CarModel;
+
+class CarView {
+    public static void main(String[] args) {
+        UiGles g = new UiGles(640, 360);
+        if (!g.init()) return;
+        String f = Net.getenv("KOPI_CARFILE");
+        String shot = Net.getenv("KOPI_SHOT");
+        Mesh chi = CarModel.load(f);
+        if (chi.fCount == 0) { System.out.println("load gagal"); return; }
+        Renderer3D r = new Renderer3D();
+        Camera3D cam = new Camera3D();
+        GlesSubmit gs = g.gles();
+        int n = 0;
+        while (n < 2) {
+            g.beginFrame(0x05070dff);
+            gs.bindTexture(gs.whiteTex);
+            r.setLight(0.35f, 0.9f, 0.5f);
+            r.setFog(60.0f, 160.0f, RaceScene.c3(5, 7, 13));
+            r.setTwoSided(1);
+            r.setSpec(0.18f, 16);
+            cam.fov = 0.78f;
+            cam.setViewport(640.0f, 360.0f);
+            cam.pos = Vec3.from(0.0f, 1.4f, 6.2f);
+            cam.target = Vec3.from(0.0f, 0.6f, 0.0f);
+            cam.update();
+            Mat4 id = Mat4.identity();
+            Mat4 ry = Mat4.rotationY(0.0f);
+            r.draw(chi, ry.mul(id), cam, gs, 640.0f, 360.0f, -1);
+            g.flushScene();
+            g.present();
+            if (n == 1) gs.snapPPM(shot);
+            n = n + 1;
+        }
+        g.shutdown();
+    }
+}

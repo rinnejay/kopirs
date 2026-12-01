@@ -1,0 +1,102 @@
+// physics/2d/BroadPhase.kop — Sweep and Prune deterministik (Fase 7).
+//
+// AABB body diurutkan berdasarkan minX (insertion sort — stabil dan
+// deterministik untuk seed yang sama), lalu pasangan yang tumpang
+// tindih pada sumbu X diuji pada sumbu Y. Filter group/mask diterapkan
+// di sini supaya narrow phase tidak memproses pasangan terlarang.
+
+class BroadPhase {
+    int[] pairA;
+    int[] pairB;
+    int pairCount;
+    int pairCap;
+
+    int tests;
+    int hits;
+    int lastSorted;
+
+    BroadPhase(int cap) {
+        this.pairCap = cap;
+        this.pairA = new int[cap];
+        this.pairB = new int[cap];
+        this.pairCount = 0;
+        this.tests = 0;
+        this.hits = 0;
+        this.lastSorted = 0;
+    }
+
+    void clear() { this.pairCount = 0; this.tests = 0; this.hits = 0; }
+
+    // n body; minX/minY/maxX/maxY = AABB; group/mask = filter
+    int update(int n, float[] minX, float[] minY, float[] maxX, float[] maxY,
+               int[] group, int[] mask) {
+        this.clear();
+        if (n <= 0) return 0;
+        int[] idx = new int[n];
+        int i = 0;
+        while (i < n) { idx[i] = i; i = i + 1; }
+        // insertion sort berdasarkan minX (stabil)
+        i = 1;
+        while (i < n) {
+            int key = idx[i];
+            float kv = minX[key];
+            int j = i - 1;
+            while (j >= 0 && minX[idx[j]] > kv) {
+                idx[j + 1] = idx[j];
+                j = j - 1;
+            }
+            idx[j + 1] = key;
+            i = i + 1;
+        }
+        this.lastSorted = n;
+        i = 0;
+        while (i < n) {
+            int a = idx[i];
+            int j = i + 1;
+            while (j < n) {
+                int b = idx[j];
+                if (minX[b] > maxX[a]) break;       // sapuan berhenti
+                this.tests = this.tests + 1;
+                boolean overlap = minY[b] <= maxY[a] && maxY[b] >= minY[a];
+                boolean filter = (group[a] & mask[b]) != 0 && (group[b] & mask[a]) != 0;
+                if (overlap && filter) {
+                    this.addPair(a, b);
+                    this.hits = this.hits + 1;
+                }
+                j = j + 1;
+            }
+            i = i + 1;
+        }
+        return this.pairCount;
+    }
+
+    void addPair(int a, int b) {
+        if (this.pairCount >= this.pairCap) {
+            this.grow();
+        }
+        this.pairA[this.pairCount] = a;
+        this.pairB[this.pairCount] = b;
+        this.pairCount = this.pairCount + 1;
+    }
+
+    void grow() {
+        int nc = this.pairCap * 2;
+        int[] aa = new int[nc];
+        int[] ab = new int[nc];
+        int i = 0;
+        while (i < this.pairCap) {
+            aa[i] = this.pairA[i];
+            ab[i] = this.pairB[i];
+            i = i + 1;
+        }
+        this.pairA = aa;
+        this.pairB = ab;
+        this.pairCap = nc;
+    }
+
+    int getPairCount() { return this.pairCount; }
+    int getTests() { return this.tests; }
+    int getHits() { return this.hits; }
+    int pairFirst(int i) { return this.pairA[i]; }
+    int pairSecond(int i) { return this.pairB[i]; }
+}

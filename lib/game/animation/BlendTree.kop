@@ -1,0 +1,89 @@
+// animation/BlendTree.kop — blend 1D antar klip (Fase 9).
+//
+// Node disimpan sebagai linked list berurutan menurut threshold.
+
+import AnimationClip;
+
+class BlendNode {
+    AnimationClip clip;
+    float threshold;
+    int hasClip;
+    BlendNode next;
+
+    BlendNode() {
+        this.clip = new AnimationClip();
+        this.threshold = 0.0f;
+        this.hasClip = 0;
+        this.next = this;
+    }
+
+    static BlendNode make(AnimationClip c, float t) {
+        BlendNode n = new BlendNode();
+        n.clip = c;
+        n.threshold = t;
+        n.hasClip = 1;
+        return n;
+    }
+}
+
+class BlendTree {
+    String param;
+    BlendNode head;
+    int nodeCount;
+
+    BlendTree() {
+        this.param = "speed";
+        this.head = new BlendNode();
+        this.head.threshold = -1000000.0f;
+        this.nodeCount = 0;
+    }
+
+    void add(AnimationClip clip, float threshold) {
+        BlendNode n = BlendNode.make(clip, threshold);
+        BlendNode cur = this.head;
+        while (cur.next != this.head && cur.next.threshold < threshold) {
+            cur = cur.next;
+        }
+        n.next = cur.next;
+        cur.next = n;
+        this.nodeCount = this.nodeCount + 1;
+    }
+
+    int count() { return this.nodeCount; }
+
+    float sample(int kind, float p) {
+        if (this.nodeCount == 0) return 0.0f;
+        BlendNode a = this.head.next;
+        if (p <= a.threshold) {
+            AnimationClip c = a.clip;
+            return c.sample(kind, 0.0f);
+        }
+        BlendNode cur = a;
+        while (cur.next != this.head) {
+            BlendNode nx = cur.next;
+            if (p <= nx.threshold) {
+                float span = nx.threshold - cur.threshold;
+                float u = 1.0f;
+                if (span > 0.0f) u = (p - cur.threshold) / span;
+                AnimationClip c0 = cur.clip;
+                AnimationClip c1 = nx.clip;
+                return c0.sample(kind, 0.0f) * (1.0f - u) +
+                       c1.sample(kind, 0.0f) * u;
+            }
+            cur = nx;
+        }
+        AnimationClip cl = cur.clip;
+        return cl.sample(kind, 0.0f);
+    }
+
+    float weightAt(float p) {
+        // bobot node terakhir yang dilewati (untuk inspeksi)
+        BlendNode cur = this.head.next;
+        float w = 0.0f;
+        while (cur != this.head) {
+            if (p >= cur.threshold) w = cur.threshold;
+            cur = cur.next;
+        }
+        return w;
+    }
+}

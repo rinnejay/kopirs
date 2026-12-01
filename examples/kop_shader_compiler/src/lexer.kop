@@ -1,0 +1,185 @@
+// lexer.kop — lexer untuk bahasa shader Kopi (.kshader).
+//
+// Token menyimpan kind, lexeme, line, dan column. Komentar // dan /* */
+// dilewati, tetapi posisi baris/kolom token sesudahnya tetap akurat.
+
+import Str;
+import "ast.kop";
+
+class TokBuf {
+    Token[] a;
+    int n;
+
+    TokBuf() {
+        this.a = new Token[0];
+        this.n = 0;
+    }
+
+    void add(int kind, String text, int line, int col) {
+        if (this.n >= this.a.length) {
+            int cap = this.a.length * 2 + 16;
+            Token[] b = new Token[cap];
+            for (int i = 0; i < this.n; i++) b[i] = this.a[i];
+            this.a = b;
+        }
+        this.a[this.n] = new Token(kind, text, line, col);
+        this.n = this.n + 1;
+    }
+}
+
+class Lexer {
+    static int T_EOF = 0;
+    static int T_IDENT = 1;
+    static int T_INT = 2;
+    static int T_FLOAT = 3;
+    static int T_LBRACE = 4;
+    static int T_RBRACE = 5;
+    static int T_LPAREN = 6;
+    static int T_RPAREN = 7;
+    static int T_SEMI = 8;
+    static int T_COMMA = 9;
+    static int T_DOT = 10;
+    static int T_PLUS = 11;
+    static int T_MINUS = 12;
+    static int T_STAR = 13;
+    static int T_SLASH = 14;
+    static int T_ASSIGN = 15;
+    static int T_AT = 16;
+
+    static boolean isDigit(int c) { return c >= 48 && c <= 57; }
+
+    static boolean isAlpha(int c) {
+        return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95;
+    }
+
+    static boolean isIdent(int c) { return isAlpha(c) || isDigit(c); }
+
+    static Token[] lex(String src, Diag d) {
+        TokBuf b = new TokBuf();
+        int i = 0;
+        int line = 1;
+        int col = 1;
+
+        while (i < src.length) {
+            int c = src[i];
+
+            if (c == 10) {                       // '\n'
+                i = i + 1;
+                line = line + 1;
+                col = 1;
+                continue;
+            }
+            if (c == 13) {                       // '\r' (CRLF)
+                i = i + 1;
+                col = col + 1;
+                continue;
+            }
+            if (c == 32 || c == 9 || c == 11 || c == 12) {
+                i = i + 1;
+                col = col + 1;
+                continue;
+            }
+
+            // komentar baris
+            if (c == 47 && i + 1 < src.length && src[i + 1] == 47) {
+                i = i + 2;
+                col = col + 2;
+                while (i < src.length && src[i] != 10) {
+                    i = i + 1;
+                    col = col + 1;
+                }
+                continue;
+            }
+
+            // komentar blok (boleh lintas baris)
+            if (c == 47 && i + 1 < src.length && src[i + 1] == 42) {
+                int sl = line;
+                int sc = col;
+                i = i + 2;
+                col = col + 2;
+                boolean closed = false;
+                while (i < src.length) {
+                    if (src[i] == 42 && i + 1 < src.length && src[i + 1] == 47) {
+                        i = i + 2;
+                        col = col + 2;
+                        closed = true;
+                        break;
+                    }
+                    if (src[i] == 10) {
+                        i = i + 1;
+                        line = line + 1;
+                        col = 1;
+                    } else {
+                        i = i + 1;
+                        col = col + 1;
+                    }
+                }
+                if (!closed) {
+                    d.failAt("LexerError", sl, sc, "Unterminated block comment");
+                    return new Token[0];
+                }
+                continue;
+            }
+
+            // identifier / keyword
+            if (isAlpha(c)) {
+                int start = i;
+                int sc = col;
+                while (i < src.length && isIdent(src[i])) {
+                    i = i + 1;
+                    col = col + 1;
+                }
+                b.add(T_IDENT, Str.sub(src, start, i - start), line, sc);
+                continue;
+            }
+
+            // angka: int atau float (satu titik desimal)
+            if (isDigit(c)) {
+                int start = i;
+                int sc = col;
+                boolean dot = false;
+                while (i < src.length && isDigit(src[i])) {
+                    i = i + 1;
+                    col = col + 1;
+                }
+                if (i < src.length && src[i] == 46) {
+                    dot = true;
+                    i = i + 1;
+                    col = col + 1;
+                    while (i < src.length && isDigit(src[i])) {
+                        i = i + 1;
+                        col = col + 1;
+                    }
+                }
+                int kind = T_INT;
+                if (dot) kind = T_FLOAT;
+                b.add(kind, Str.sub(src, start, i - start), line, sc);
+                continue;
+            }
+
+            int sc2 = col;
+            if (c == 123) { b.add(T_LBRACE, "{", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 125) { b.add(T_RBRACE, "}", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 40)  { b.add(T_LPAREN, "(", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 41)  { b.add(T_RPAREN, ")", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 59)  { b.add(T_SEMI, ";", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 44)  { b.add(T_COMMA, ",", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 46)  { b.add(T_DOT, ".", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 43)  { b.add(T_PLUS, "+", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 45)  { b.add(T_MINUS, "-", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 42)  { b.add(T_STAR, "*", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 47)  { b.add(T_SLASH, "/", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 61)  { b.add(T_ASSIGN, "=", line, sc2); i = i + 1; col = col + 1; continue; }
+            if (c == 64)  { b.add(T_AT, "@", line, sc2); i = i + 1; col = col + 1; continue; }
+
+            d.failAt("LexerError", line, col,
+                              "Unexpected character '" + Str.fromChar(c) + "'");
+            return new Token[0];
+        }
+
+        b.add(T_EOF, "", line, col);
+        Token[] out = new Token[b.n];
+        for (int j = 0; j < b.n; j++) out[j] = b.a[j];
+        return out;
+    }
+}

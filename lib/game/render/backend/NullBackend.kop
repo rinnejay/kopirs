@@ -1,0 +1,155 @@
+// render/backend/NullBackend.kop — backend headless (Fase 5).
+//
+// Tidak menyentuh GPU: semua perintah dicatat ke ring buffer supaya
+// test bisa memverifikasi urutan draw tanpa device. Dipakai juga di
+// desktop VM sebagai pengganti Vulkan.
+
+import RenderBackend;
+
+class NullBackend {
+    RenderBackend core;
+    int[] cmds;          // kode perintah (1=clear, 2=rect, 3=circle, 4=line, 5=text)
+    int[] arg0;
+    int[] arg1;
+    int[] arg2;
+    int[] arg3;
+    int cmdCount;
+    int cmdCap;
+    int dropped;         // perintah saat buffer penuh
+
+    NullBackend(int w, int h) {
+        RenderConfig cfg = new RenderConfig();
+        cfg.width = w;
+        cfg.height = h;
+        this.core = RenderBackend.make(RenderBackend.NULL_BACKEND(), cfg);
+        this.cmdCap = 256;
+        this.cmds = new int[256];
+        this.arg0 = new int[256];
+        this.arg1 = new int[256];
+        this.arg2 = new int[256];
+        this.arg3 = new int[256];
+        this.cmdCount = 0;
+        this.dropped = 0;
+    }
+
+    static String name() { return "null"; }
+
+    int init() {
+        RenderBackend c = this.core;
+        int r = c.init();
+        this.cmdCount = 0;
+        return r;
+    }
+
+    int shutdown() {
+        RenderBackend c = this.core;
+        return c.shutdown();
+    }
+
+    int width() { return this.core.width; }
+    int height() { return this.core.height; }
+    int isInit() { return this.core.initialized; }
+
+    int clear(int rgba) {
+        RenderBackend c = this.core;
+        int r = c.clear(rgba);
+        if (r == 0) this.record(1, rgba, 0, 0, 0);
+        return r;
+    }
+
+    int drawRect(int x, int y, int w, int h, int rgba) {
+        RenderBackend c = this.core;
+        int r = c.drawRect(x, y, w, h, rgba);
+        if (r == 0) this.record(2, x, y, w, rgba);
+        return r;
+    }
+
+    int drawCircle(int cx, int cy, int radius, int rgba) {
+        RenderBackend c = this.core;
+        int r = c.drawCircle(cx, cy, radius, rgba);
+        if (r == 0) this.record(3, cx, cy, radius, rgba);
+        return r;
+    }
+
+    int drawLine(int x1, int y1, int x2, int y2, int rgba) {
+        RenderBackend c = this.core;
+        int r = c.drawLine(x1, y1, x2, y2, rgba);
+        if (r == 0) this.record(4, x1, y1, x2, rgba);
+        return r;
+    }
+
+    int drawText(int x, int y, String text, int rgba) {
+        RenderBackend c = this.core;
+        int r = c.drawText(x, y, text, rgba);
+        if (r == 0) this.record(5, x, y, text.length, rgba);
+        return r;
+    }
+
+    int present() {
+        RenderBackend c = this.core;
+        return c.present();
+    }
+
+    int createPipeline(String vert, String frag) {
+        RenderBackend c = this.core;
+        return c.createPipeline(vert, frag, 0);
+    }
+
+    int draw(int pipeline, int vcount, int instances) {
+        RenderBackend c = this.core;
+        int r = c.draw(pipeline, vcount, instances, 0, 0);
+        if (r == 0) this.record(6, pipeline, vcount, instances, 0);
+        return r;
+    }
+
+    int drawIndexed(int pipeline, int vb, int ib, int count) {
+        RenderBackend c = this.core;
+        int r = c.drawIndexed(pipeline, vb, ib, count, 1);
+        if (r == 0) this.record(7, pipeline, count, 0, 0);
+        return r;
+    }
+
+    int createTexture(int w, int h) {
+        RenderBackend c = this.core;
+        return c.createTexture(w, h, RenderBackend.FMT_RGBA8());
+    }
+
+    int createBuffer(int usage, int size) {
+        RenderBackend c = this.core;
+        return c.createBuffer(usage, size);
+    }
+
+    void record(int code, int a, int b, int c, int d) {
+        if (this.cmdCount >= this.cmdCap) { this.dropped = this.dropped + 1; return; }
+        int i = this.cmdCount;
+        this.cmds[i] = code;
+        this.arg0[i] = a;
+        this.arg1[i] = b;
+        this.arg2[i] = c;
+        this.arg3[i] = d;
+        this.cmdCount = this.cmdCount + 1;
+    }
+
+    int commandCount() { return this.cmdCount; }
+    int commandAt(int i) { if (i < 0 || i >= this.cmdCount) return -1; return this.cmds[i]; }
+    int argAt(int i, int k) {
+        if (i < 0 || i >= this.cmdCount) return 0;
+        if (k == 0) return this.arg0[i];
+        if (k == 1) return this.arg1[i];
+        if (k == 2) return this.arg2[i];
+        return this.arg3[i];
+    }
+
+    // salin perintah ke out[0..4]: kode, a, b, c, d
+    int capture(int idx, int[] out) {
+        if (idx < 0 || idx >= this.cmdCount) return 0;
+        out[0] = this.cmds[idx];
+        out[1] = this.arg0[idx];
+        out[2] = this.arg1[idx];
+        out[3] = this.arg2[idx];
+        out[4] = this.arg3[idx];
+        return out[0];
+    }
+
+    int getDropped() { return this.dropped; }
+}

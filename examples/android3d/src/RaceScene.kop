@@ -1,0 +1,974 @@
+// RaceScene.kop — panggung 3D balapan + showroom garage.
+// Versi ringan: geometri dunia digabung jadi beberapa mesh besar dengan
+// warna per-face, mobil prosedural low-poly, dan sprite glow murah.
+import Str;
+import F;
+import Vec3;
+import Mat4;
+import Mesh;
+import Renderer3D;
+import Camera3D;
+import UiGles;
+import GlesSubmit;
+import RacingTheme;
+import RacingState;
+
+class RaceScene {
+    // Renderer3D memakai warna 0xAARRGGBB (bukan 0xRRGGBBAA seperti UI).
+    static int c3(int r, int g, int b) {
+        return -16777216 | (r << 16) | (g << 8) | b;
+    }
+
+    static int c3a(int r, int g, int b, int a) {
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    static int swap(int c) {
+        int a = c & 255;
+        int r = (c >> 24) & 255;
+        int g = (c >> 16) & 255;
+        int b = (c >> 8) & 255;
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    Renderer3D r3d;
+    Camera3D cam;
+    Mesh ground;
+    Mesh road;
+    Mesh stage;
+    Mesh quadXZ;      // datar 1x1 di XZ (flat/decal)
+    Mesh decal;
+    Mesh edgeM;       // marka tepi, curb, barrier
+    Mesh dashM;       // marka tengah (discroll)
+    Mesh lampM;       // tiang lampu (discroll)
+    Mesh cityM;       // gedung (discroll parallax)
+    Mesh speedM;      // garis kecepatan boost
+    Mesh rival0;
+    Mesh rival1;
+    Mesh rival2;
+    Mesh rival3;
+    Mesh car0;
+    Mesh car1;
+    Mesh car2;
+    int glowTex;
+    int built;
+    float[] bX;
+    float[] bZ;
+    float[] bW;
+    float[] bH;
+    float[] bD;
+    int[] bCol;
+    int[] bNeon;
+    int bN;
+    int[] poleSide;
+    float[] poleZ;
+    int poleN;
+    GlesSubmit gs;
+    float sw;
+    float sh;
+    long profT;
+    int profOn;
+
+    static final float WORLD = 198.0f;
+
+    RaceScene() {
+        this.r3d = new Renderer3D();
+        this.cam = new Camera3D();
+        this.cam.fov = 1.02f;
+        this.ground = Mesh.plane(150.0f, 240.0f, 1, 2);
+        this.road = Mesh.plane(13.0f, 220.0f, 2, 8);
+        this.stage = Mesh.plane(300.0f, 300.0f, 1, 1);
+        this.quadXZ = Mesh.plane(1.0f, 1.0f, 1, 1);
+        this.decal = Mesh.plane(1.0f, 1.0f, 1, 1);
+
+        this.bN = 10;
+        this.bX = new float[10];
+        this.bZ = new float[10];
+        this.bW = new float[10];
+        this.bH = new float[10];
+        this.bD = new float[10];
+        this.bCol = new int[10];
+        this.bNeon = new int[10];
+        int i = 0;
+        int seed = 12345;
+        while (i < 10) {
+            seed = (seed * 1103515245 + 12345) & 2147483647;
+            int side = 1;
+            if ((seed >> 8) % 2 == 0) side = -1;
+            float r1 = (float)((seed >> 4) % 1000) / 1000.0f;
+            seed = (seed * 1103515245 + 12345) & 2147483647;
+            float r2 = (float)((seed >> 4) % 1000) / 1000.0f;
+            seed = (seed * 1103515245 + 12345) & 2147483647;
+            float r3 = (float)((seed >> 4) % 1000) / 1000.0f;
+            seed = (seed * 1103515245 + 12345) & 2147483647;
+            float r4 = (float)((seed >> 4) % 1000) / 1000.0f;
+
+            this.bX[i] = (float)side * (16.0f + r1 * 12.0f);
+            this.bZ[i] = (float)i * 19.8f + r2 * 2.5f;
+            this.bW[i] = 6.0f + r3 * 9.0f;
+            this.bH[i] = 8.0f + r4 * 40.0f;
+            this.bD[i] = 5.0f + r2 * 8.0f;
+            int cr = 26 + (int)(r1 * 22.0f);
+            int cg = 34 + (int)(r3 * 26.0f);
+            int cb = 52 + (int)(r4 * 38.0f);
+            this.bCol[i] = RaceScene.c3(cr, cg, cb);
+            this.bNeon[i] = 0;
+            int nr = (int)(r2 * 100.0f);
+            if (nr < 52) this.bNeon[i] = RaceScene.swap(Pal.cyan());
+            else if (nr < 74) this.bNeon[i] = RaceScene.swap(Pal.orange());
+            else if (nr < 90) this.bNeon[i] = RaceScene.swap(Pal.magenta());
+            i = i + 1;
+        }
+
+        this.poleN = 10;
+        this.poleSide = new int[10];
+        this.poleZ = new float[10];
+        i = 0;
+        while (i < 10) {
+            int side = 1;
+            if (i % 2 == 1) side = -1;
+            this.poleSide[i] = side;
+            this.poleZ[i] = (float)i * 15.4f;
+            i = i + 1;
+        }
+        this.buildWorld();
+        this.car0 = this.buildCar(0);
+        this.car1 = this.buildCar(1);
+        this.car2 = this.buildCar(2);
+        this.rival0 = this.buildRival(0);
+        this.rival1 = this.buildRival(1);
+        this.rival2 = this.buildRival(2);
+        this.rival3 = this.buildRival(3);
+        this.speedM = this.buildSpeed();
+        this.built = 1;
+    }
+
+    // ── pembentuk quad berwarna dengan orientasi normal otomatis ──
+    void addQ(Mesh m, float ax, float ay, float az,
+              float bx, float by, float bz,
+              float cx, float cy, float cz,
+              float dx, float dy, float dz,
+              float ox, float oy, float oz, int col) {
+        float ux = bx - ax; float uy = by - ay; float uz = bz - az;
+        float vx = cx - ax; float vy = cy - ay; float vz = cz - az;
+        float nx = uy * vz - uz * vy;
+        float ny = uz * vx - ux * vz;
+        float nz = ux * vy - uy * vx;
+        float mxc = (ax + bx + cx + dx) * 0.25f;
+        float myc = (ay + by + cy + dy) * 0.25f;
+        float mzc = (az + bz + cz + dz) * 0.25f;
+        // Renderer3D memakai winding terbalik (lihat ObjReader: a,d,c,b),
+        // jadi normal geometris harus menunjuk MENJAUHI titik acuan agar
+        // quad terlihat dari sisi acuan.
+        if (nx * (mxc - ox) + ny * (myc - oy) + nz * (mzc - oz) > 0.0f) {
+            float tx = bx; float ty = by; float tz = bz;
+            bx = dx; by = dy; bz = dz;
+            dx = tx; dy = ty; dz = tz;
+        }
+        int ia = m.addVert(ax, ay, az);
+        int ib = m.addVert(bx, by, bz);
+        int ic = m.addVert(cx, cy, cz);
+        int idv = m.addVert(dx, dy, dz);
+        m.pushFaceC(ia, ib, ic, idv, col);
+    }
+
+    // quad datar horizontal (menghadap +Y)
+    void addFlat(Mesh m, float x, float y, float z,
+                 float sx, float sz, int col) {
+        float hx = sx * 0.5f;
+        float hz = sz * 0.5f;
+        this.addQ(m, x - hx, y, z - hz, x + hx, y, z - hz,
+                  x + hx, y, z + hz, x - hx, y, z + hz,
+                  x, y - 1.0f, z, col);
+    }
+
+    // dinding pada bidang XY di z tertentu (lebar sx, tinggi sy).
+    // refZ < z → menghadap +Z; refZ > z → menghadap -Z.
+    void addWallZ(Mesh m, float x, float y, float z,
+                  float sx, float sy, float refZ, int col) {
+        float hx = sx * 0.5f;
+        float hy = sy * 0.5f;
+        this.addQ(m, x - hx, y - hy, z, x + hx, y - hy, z,
+                  x + hx, y + hy, z, x - hx, y + hy, z,
+                  x, y, refZ, col);
+    }
+
+    // dinding pada bidang ZY di x tertentu (lebar sz, tinggi sy).
+    // refX > x → menghadap +X; refX < x → menghadap -X.
+    void addWallX(Mesh m, float x, float y, float z,
+                  float sz, float sy, float refX, int col) {
+        float hz = sz * 0.5f;
+        float hy = sy * 0.5f;
+        this.addQ(m, x, y - hy, z - hz, x, y - hy, z + hz,
+                  x, y + hy, z + hz, x, y + hy, z - hz,
+                  refX, y, z, col);
+    }
+
+    void profStart(String label) {
+        if (this.profOn == 0) return;
+        long now = Net.mono();
+        if (this.profT != 0)
+            System.out.println("SCENE " + label + " "
+                + Str.fromInt((int)(now - this.profT)) + " ms");
+        this.profT = now;
+    }
+
+    // ── bangun mesh dunia sekali ────────────────────────────────
+    void buildWorld() {
+        int i = 0;
+        // marka tepi + curb + barrier + refleksi curb (statis)
+        Mesh e = new Mesh();
+        this.addFlat(e, -5.55f, 0.032f, -90.0f, 0.16f, 200.0f,
+                     RaceScene.c3(205, 215, 228));
+        this.addFlat(e, 5.55f, 0.032f, -90.0f, 0.16f, 200.0f,
+                     RaceScene.c3(205, 215, 228));
+        this.addFlat(e, -6.55f, 0.085f, -90.0f, 1.30f, 200.0f,
+                     RaceScene.c3(0, 138, 190));
+        this.addFlat(e, 6.55f, 0.085f, -90.0f, 1.30f, 200.0f,
+                     RaceScene.c3(190, 40, 118));
+        this.addWallX(e, -5.90f, 0.09f, -90.0f, 200.0f, 0.17f,
+                      -5.2f, RaceScene.c3(0, 100, 140));
+        this.addWallX(e, 5.90f, 0.09f, -90.0f, 200.0f, 0.17f,
+                      5.2f, RaceScene.c3(150, 32, 92));
+        this.addWallX(e, -7.30f, 0.55f, -90.0f, 200.0f, 1.10f,
+                      -6.0f, RaceScene.c3(22, 48, 72));
+        this.addWallX(e, 7.30f, 0.55f, -90.0f, 200.0f, 1.10f,
+                      6.0f, RaceScene.c3(22, 48, 72));
+        this.addFlat(e, -5.15f, 0.040f, -90.0f, 0.52f, 200.0f,
+                     RaceScene.c3a(0, 150, 200, 40));
+        this.addFlat(e, 5.15f, 0.040f, -90.0f, 0.52f, 200.0f,
+                     RaceScene.c3a(190, 45, 120, 40));
+        this.edgeM = e;
+
+        // marka tengah putus-putus (22 garis, satu mesh)
+        Mesh d = new Mesh();
+        i = 0;
+        while (i < 14) {
+            float z = 4.0f - (float)i * 14.0f;
+            this.addFlat(d, 0.0f, 0.035f, z, 0.18f, 3.4f,
+                         RaceScene.c3(225, 235, 245));
+            i = i + 1;
+        }
+        this.dashM = d;
+
+        // tiang lampu: 14 tiang, satu mesh, warna per face
+        Mesh lp = new Mesh();
+        i = 0;
+        while (i < 10) {
+            int side = this.poleSide[i];
+            float px = (float)side * 8.2f;
+            float pz = 16.0f - this.poleZ[i];
+            int pc = RaceScene.swap(Pal.cyan());
+            if (i % 3 == 0) pc = RaceScene.swap(Pal.orange());
+            int armc = RaceScene.c3(40, 58, 78);
+            // dua quad silang untuk tiang
+            this.addWallZ(lp, px, 2.05f, pz, 0.18f, 4.1f, pz - 1.0f,
+                          armc);
+            this.addWallX(lp, px, 2.05f, pz, 0.18f, 4.1f,
+                          px + (float)side, armc);
+            // lengan ke arah jalan
+            this.addFlat(lp, px - (float)side * 0.34f, 4.02f, pz,
+                         0.68f, 0.16f, RaceScene.c3(55, 72, 92));
+            // kepala lampu
+            this.addFlat(lp, px - (float)side * 0.34f, 4.13f, pz,
+                         0.62f, 0.46f, pc);
+            int pr = (pc >> 16) & 255;
+            int pg = (pc >> 8) & 255;
+            int pb = pc & 255;
+            // pantulan memanjang di aspal (satu quad)
+            this.addFlat(lp, px, 0.046f, pz + 2.0f, 0.42f, 6.0f,
+                         RaceScene.c3a(pr, pg, pb, 96));
+            i = i + 1;
+        }
+        this.lampM = lp;
+
+        // gedung: badan 4 sisi + jendela + neon + refleksi
+        Mesh ct = new Mesh();
+        i = 0;
+        while (i < this.bN) {
+            float bx = this.bX[i];
+            float lz = 12.0f - this.bZ[i];
+            float bw = this.bW[i];
+            float bh = this.bH[i];
+            float bd = this.bD[i];
+            int col = this.bCol[i];
+            int cr = (col >> 16) & 255;
+            int cg = (col >> 8) & 255;
+            int cb = col & 255;
+            int sideCol = RaceScene.c3(cr * 3 / 4, cg * 3 / 4, cb * 3 / 4);
+            int topCol = RaceScene.c3(cr + 12, cg + 14, cb + 18);
+            float zf = lz + bd * 0.5f;
+            this.addWallZ(ct, bx, bh * 0.5f, zf, bw, bh, zf - 1.0f, col);
+            if (bx > 0.0f) {
+                this.addWallX(ct, bx - bw * 0.5f, bh * 0.5f, lz, bd, bh,
+                              bx - bw * 0.5f - 1.0f, sideCol);
+            } else {
+                this.addWallX(ct, bx + bw * 0.5f, bh * 0.5f, lz, bd, bh,
+                              bx + bw * 0.5f + 1.0f, sideCol);
+            }
+            this.addFlat(ct, bx, bh, lz, bw, bd, topCol);
+            // jendela (satu pita lebar supaya murah)
+            int wc = RaceScene.c3(255, 196, 110);
+            if (i % 4 == 1) wc = RaceScene.c3(110, 200, 255);
+            if (i % 4 == 2) wc = RaceScene.c3(236, 245, 255);
+            this.addWallZ(ct, bx, bh * 0.44f, zf + 0.04f,
+                          bw * 0.56f, bh * 0.18f, zf - 1.0f, wc);
+
+            if (this.bNeon[i] != 0) {
+                int nv = this.bNeon[i];
+                float nx = bx + (bx > 0.0f ? 0.0f - bw * 0.42f
+                                           : bw * 0.42f);
+                this.addWallX(ct, nx, bh * 0.55f, lz, 0.26f, bh * 0.74f,
+                              nx + (bx > 0.0f ? 1.0f : -1.0f), nv);
+                int nr = (nv >> 16) & 255;
+                int ng = (nv >> 8) & 255;
+                int nb = nv & 255;
+                this.addFlat(ct, bx, 0.042f, zf + 2.2f, bw * 0.34f, 6.4f,
+                             RaceScene.c3a(nr, ng, nb, 70));
+            }
+            i = i + 1;
+        }
+        this.cityM = ct;
+    }
+
+    // ── mobil prosedural (3 varian) ────────────────────────────
+    // kotak tertutup murah: atap + 4 dinding (alas tak pernah terlihat)
+    void addBox(Mesh m, float cx, float cy, float cz,
+                float sx, float sy, float sz,
+                int top, int side, int front, int back) {
+        this.addFlat(m, cx, cy + sy * 0.5f, cz, sx, sz, top);
+        this.addWallX(m, cx - sx * 0.5f, cy, cz, sz, sy,
+                      cx - sx * 0.5f - 1.0f, side);
+        this.addWallX(m, cx + sx * 0.5f, cy, cz, sz, sy,
+                      cx + sx * 0.5f + 1.0f, side);
+        this.addWallZ(m, cx, cy, cz + sz * 0.5f, sx, sy,
+                      cz + sz * 0.5f - 1.0f, front);
+        this.addWallZ(m, cx, cy, cz - sz * 0.5f, sx, sy,
+                      cz - sz * 0.5f + 1.0f, back);
+    }
+
+    // ── mobil prosedural (3 varian) ────────────────────────────
+    Mesh buildCar(int cid) {
+        float fx = 1.0f;
+        float fy = 1.0f;
+        float fz = 1.0f;
+        int body = RaceScene.c3(226, 58, 52);
+        int accent = RaceScene.c3(255, 96, 86);
+        if (cid == 1) {
+            fx = 0.97f; fy = 0.96f; fz = 0.98f;
+            body = RaceScene.c3(0, 150, 205);
+            accent = RaceScene.c3(0, 232, 255);
+        } else if (cid == 2) {
+            fx = 1.04f; fy = 1.05f; fz = 1.02f;
+            body = RaceScene.c3(222, 156, 46);
+            accent = RaceScene.c3(255, 205, 82);
+        }
+        int dark = RaceScene.c3(14, 18, 26);
+        int glass = RaceScene.c3(26, 46, 72);
+        int tire = RaceScene.c3(9, 11, 15);
+        int rim = RaceScene.c3(150, 162, 180);
+        int tailc = RaceScene.c3(255, 48, 42);
+        int headc = RaceScene.c3(212, 240, 255);
+        int platec = RaceScene.c3(196, 206, 218);
+
+        float W = 0.95f * fx;      // setengah lebar
+        float HL = 2.15f * fz;     // setengah panjang
+        float G = 0.20f * fy;      // celah ground
+        float B = 0.78f * fy;      // tinggi atap bodi
+        float RF = 1.20f * fy;     // tinggi atap kabin
+        float wy = 0.36f * fy;
+        Mesh m = new Mesh();
+
+        // bodi utama (atap rata, sisi + bumper)
+        this.addBox(m, 0.0f, (G + B) * 0.5f + 0.02f, 0.0f,
+                    W * 2.0f, B - G - 0.04f, HL * 2.0f,
+                    body, body, body, body);
+
+        // skirt samping gelap
+        this.addWallX(m, 0.0f - W - 0.012f, G + 0.10f, 0.0f,
+                      HL * 1.34f, 0.16f, 0.0f - W - 1.0f, dark);
+        this.addWallX(m, W + 0.012f, G + 0.10f, 0.0f,
+                      HL * 1.34f, 0.16f, W + 1.0f, dark);
+
+        // kabin: kaca depan + atap + kaca belakang + kaca samping
+        float cw = W * 0.80f;
+        this.addQ(m, 0.0f - cw, B, 0.96f,
+                  cw, B, 0.96f,
+                  cw * 0.88f, RF, 0.22f,
+                  0.0f - cw * 0.88f, RF, 0.22f,
+                  0.0f, B, 0.45f, glass);
+        this.addFlat(m, 0.0f, RF, 0.0f - 0.42f, cw * 1.76f, 1.10f, body);
+        this.addQ(m, 0.0f - cw * 0.88f, RF, 0.0f - 0.98f,
+                  cw * 0.88f, RF, 0.0f - 0.98f,
+                  cw, B, 0.0f - 1.86f,
+                  0.0f - cw, B, 0.0f - 1.86f,
+                  0.0f, B, 0.0f - 1.20f, glass);
+        this.addWallX(m, 0.0f - cw * 0.88f, (B + RF) * 0.5f, 0.0f - 0.38f,
+                      1.20f, RF - B, 0.0f - W - 1.0f, glass);
+        this.addWallX(m, cw * 0.88f, (B + RF) * 0.5f, 0.0f - 0.38f,
+                      1.20f, RF - B, W + 1.0f, glass);
+
+        // roda: kotak tapak + disc rim di sisi luar
+        int sxw = -1;
+        while (sxw <= 1) {
+            int zw = -1;
+            while (zw <= 1) {
+                float wx = (float)sxw * (W - 0.02f);
+                float wz = (float)zw * 1.36f * fz;
+                this.addBox(m, wx, wy, wz, 0.24f * fx, 0.64f * fy,
+                            0.74f * fz, tire, tire, tire, tire);
+                float ox = (float)sxw * (W + 0.105f);
+                this.addWallX(m, ox, wy, wz, 0.34f * fz, 0.34f * fy,
+                              ox + (float)sxw * 1.0f, rim);
+                zw = zw + 2;
+            }
+            sxw = sxw + 2;
+        }
+
+        // lampu depan + gril
+        this.addWallZ(m, 0.0f - W * 0.55f, B - 0.16f * fy, HL + 0.006f,
+                      W * 0.62f, 0.14f * fy, HL - 1.0f, headc);
+        this.addWallZ(m, W * 0.55f, B - 0.16f * fy, HL + 0.006f,
+                      W * 0.62f, 0.14f * fy, HL - 1.0f, headc);
+        this.addWallZ(m, 0.0f, G + 0.12f * fy, HL + 0.006f,
+                      W * 0.90f, 0.12f * fy, HL - 1.0f, dark);
+
+        // lampu belakang + plat + knalpot
+        this.addWallZ(m, 0.0f - W * 0.52f, B - 0.13f * fy,
+                      0.0f - HL - 0.006f, W * 0.56f, 0.15f * fy,
+                      0.0f - HL + 1.0f, tailc);
+        this.addWallZ(m, W * 0.52f, B - 0.13f * fy,
+                      0.0f - HL - 0.006f, W * 0.56f, 0.15f * fy,
+                      0.0f - HL + 1.0f, tailc);
+        this.addWallZ(m, 0.0f, G + 0.15f * fy, 0.0f - HL - 0.010f,
+                      W * 0.34f, 0.12f * fy, 0.0f - HL + 1.0f, platec);
+        this.addWallZ(m, 0.0f - W * 0.40f, G + 0.04f * fy,
+                      0.0f - HL - 0.008f, 0.16f, 0.09f * fy,
+                      0.0f - HL + 1.0f, dark);
+        this.addWallZ(m, W * 0.40f, G + 0.04f * fy,
+                      0.0f - HL - 0.008f, 0.16f, 0.09f * fy,
+                      0.0f - HL + 1.0f, dark);
+
+        // sayap belakang: dua penopang + bilah
+        this.addWallX(m, 0.0f - W * 0.56f, B + 0.12f * fy,
+                      0.0f - HL * 0.84f, 0.16f, 0.22f * fy,
+                      0.0f - W - 1.0f, dark);
+        this.addWallX(m, W * 0.56f, B + 0.12f * fy,
+                      0.0f - HL * 0.84f, 0.16f, 0.22f * fy,
+                      W + 1.0f, dark);
+        this.addBox(m, 0.0f, B + 0.25f * fy, 0.0f - HL * 0.84f,
+                    W * 1.58f, 0.055f * fy, 0.38f, dark, dark, dark, dark);
+        this.addFlat(m, 0.0f, B + 0.283f * fy, 0.0f - HL * 0.84f,
+                     W * 1.26f, 0.20f, accent);
+
+        // aksen per varian
+        if (cid == 0) {
+            this.addFlat(m, 0.0f - 0.16f, B + 0.008f, 0.55f,
+                         0.16f, 2.30f, accent);
+            this.addFlat(m, 0.16f, B + 0.008f, 0.55f,
+                         0.16f, 2.30f, accent);
+        } else if (cid == 1) {
+            this.addFlat(m, 0.0f, RF + 0.010f, 0.0f - 0.42f,
+                         0.34f, 1.06f, accent);
+        } else {
+            this.addBox(m, 0.0f, B + 0.06f * fy, 0.62f,
+                        0.52f, 0.11f * fy, 0.86f, dark, dark, accent, dark);
+        }
+        return m;
+    }
+
+    Mesh buildRival(int cid) {
+        int body = RaceScene.c3(150, 48, 58);
+        if (cid == 1) body = RaceScene.c3(44, 96, 158);
+        if (cid == 2) body = RaceScene.c3(150, 128, 46);
+        if (cid == 3) body = RaceScene.c3(58, 142, 106);
+        int r = (body >> 16) & 255;
+        int g = (body >> 8) & 255;
+        int b = body & 255;
+        int dark = RaceScene.c3(r / 2 + 10, g / 2 + 10, b / 2 + 12);
+        int glass = RaceScene.c3(18, 30, 46);
+        int tail = RaceScene.c3(255, 52, 52);
+        int tire = RaceScene.c3(10, 12, 16);
+        Mesh m = new Mesh();
+        this.addBox(m, 0.0f, 0.52f, 0.0f, 1.86f, 0.52f, 4.10f,
+                    dark, body, body, body);
+        this.addBox(m, 0.0f, 0.94f, 0.20f, 1.46f, 0.40f, 2.00f,
+                    dark, glass, glass, glass);
+        // roda cukup satu quad hitam per sisi
+        this.addWallX(m, 0.0f - 0.95f, 0.34f, 0.0f, 3.10f, 0.58f,
+                      0.0f - 1.94f, tire);
+        this.addWallX(m, 0.95f, 0.34f, 0.0f, 3.10f, 0.58f, 1.94f, tire);
+        this.addWallZ(m, 0.0f - 0.50f, 0.54f, 2.056f, 0.46f, 0.13f,
+                      1.2f, tail);
+        this.addWallZ(m, 0.50f, 0.54f, 2.056f, 0.46f, 0.13f, 1.2f, tail);
+        this.addFlat(m, 0.0f, 0.024f, 0.0f, 2.10f, 4.20f,
+                     RaceScene.c3a(0, 0, 0, 95));
+        return m;
+    }
+
+    Mesh buildSpeed() {
+        Mesh m = new Mesh();
+        int i = 0;
+        while (i < 8) {
+            float side = 1.0f;
+            if (i % 2 == 0) side = -1.0f;
+            float x = side * (7.4f + (float)(i / 2) * 0.55f);
+            float y = 0.85f + (float)(i % 4) * 0.28f;
+            float z = 6.0f - (float)i * 7.5f;
+            float len = 5.0f + (float)(i % 3) * 2.4f;
+            this.addWallZ(m, x, y, z, 0.05f, 0.05f, z - 1.0f,
+                          RaceScene.c3a(170, 225, 255, 120));
+            i = i + 1;
+        }
+        return m;
+    }
+
+    // ── glow / decal ────────────────────────────────────────────
+    void ensureGlowTex() {
+        if (this.glowTex > 0) return;
+        int n = 64;
+        int[] px = new int[n * n * 4];
+        int y = 0;
+        while (y < n) {
+            int x = 0;
+            while (x < n) {
+                float dx = ((float)x + 0.5f) / (float)n * 2.0f - 1.0f;
+                float dy = ((float)y + 0.5f) / (float)n * 2.0f - 1.0f;
+                float d = F.sqrt(dx * dx + dy * dy);
+                if (d > 1.0f) d = 1.0f;
+                float a = 1.0f - d;
+                a = a * a;
+                int ai = (int)(a * 255.0f);
+                int o = (y * n + x) * 4;
+                px[o] = 255;
+                px[o + 1] = 255;
+                px[o + 2] = 255;
+                px[o + 3] = ai;
+                x = x + 1;
+            }
+            y = y + 1;
+        }
+        this.glowTex = Net.glCreateTexture(n, n, 0, px);
+        if (this.glowTex > 0) Net.glTexParams(this.glowTex, 1, 1);
+    }
+
+    void beginGlow() {
+        this.ensureGlowTex();
+        GlesSubmit g = this.gs;
+        g.bindTexture(this.glowTex);
+    }
+
+    void endGlow() {
+        GlesSubmit g = this.gs;
+        g.bindTexture(g.whiteTex);
+    }
+
+    void drawDecalCol(float x, float y, float z, float sx, float sz,
+                      int col, int alpha) {
+        int rr = (col >> 16) & 255;
+        int gg = (col >> 8) & 255;
+        int bb = col & 255;
+        Renderer3D r = this.r3d;
+        int of = r.flat;
+        int ot = r.twoSided;
+        r.flat = 1;
+        r.setTwoSided(1);
+        Mat4 t = Mat4.translation(x, y, z);
+        Mat4 sc = Mat4.scale(sx * 2.0f, 1.0f, sz * 2.0f);
+        Mat4 mm = t.mul(sc);
+        r.drawTex(this.decal, mm, this.cam, this.gs, this.sw, this.sh,
+                  RaceScene.c3a(rr, gg, bb, alpha));
+        r.flat = of;
+        r.setTwoSided(ot);
+    }
+
+    void drawGlow(float x, float y, float z, float size, int col, int alpha) {
+        int rr = (col >> 16) & 255;
+        int gg = (col >> 8) & 255;
+        int bb = col & 255;
+        Renderer3D r = this.r3d;
+        r.drawBillboard(x, y, z, size, this.cam, this.gs, this.sw, this.sh,
+                        RaceScene.c3a(rr, gg, bb, alpha));
+    }
+
+    // datar berwarna (marka, refleksi, skid)
+    void flat(float x, float y, float z, float sx, float sz, int col) {
+        Mat4 mt = Mat4.translation(x, y, z);
+        Mat4 ms = Mat4.scale(sx, 1.0f, sz);
+        Mat4 mm = mt.mul(ms);
+        Renderer3D r = this.r3d;
+        int of = r.flat;
+        r.flat = 1;
+        r.draw(this.quadXZ, mm, this.cam, this.gs, this.sw, this.sh, col);
+        r.flat = of;
+    }
+
+    void drawMesh(Mesh m, float dz) {
+        Mat4 mt = Mat4.translation(0.0f, 0.0f, dz);
+        Renderer3D r = this.r3d;
+        r.draw(m, mt, this.cam, this.gs, this.sw, this.sh, -1);
+    }
+
+    void smokePuff(float x, float y, float z, float sz, int alpha) {
+        this.drawGlow(x, y, z, sz * 2.2f,
+                      RaceScene.c3(120, 134, 152), alpha);
+    }
+
+    // ── mobil pemain ────────────────────────────────────────────
+    void drawCar(RacingState st, float x, float y, float yaw,
+                 float kx, float ky, float kz, float boostFx) {
+        int cid = st.car;
+        Mesh m = this.car0;
+        if (cid == 1) m = this.car1;
+        else if (cid == 2) m = this.car2;
+        float cs = kz / 4.25f;
+        Renderer3D r = this.r3d;
+
+        int accent = RaceScene.c3(255, 82, 72);
+        if (cid == 1) accent = RaceScene.c3(0, 225, 255);
+        else if (cid == 2) accent = RaceScene.c3(255, 194, 66);
+        int ar = (accent >> 16) & 255;
+        int ag = (accent >> 8) & 255;
+        int ab = accent & 255;
+
+        // underglow lembut
+        this.flat(x, 0.043f, 0.0f, kx * 0.30f, kz * 0.32f,
+                  RaceScene.c3a(ar, ag, ab, 52));
+        if (boostFx > 0.02f)
+            this.flat(x, 0.047f, 2.7f, kx * 0.24f, 3.2f,
+                      RaceScene.c3a(ar, ag, ab, (int)(boostFx * 60.0f)));
+
+        float wob = 0.0f;
+        if (st.hitFx > 0.02f)
+            wob = F.sin(st.time * 57.0f) * 0.055f * st.hitFx;
+        Mat4 ct = Mat4.translation(x, y + 0.02f, 0.0f);
+        Mat4 cy = Mat4.rotationY(yaw);
+        Mat4 cz = Mat4.rotationZ(st.bodyRoll + wob);
+        Mat4 cx = Mat4.rotationX(st.bodyPitch);
+        Mat4 csc = Mat4.scale(cs, cs, cs);
+        Mat4 tmp = ct.mul(cy);
+        tmp = tmp.mul(cz);
+        tmp = tmp.mul(cx);
+        Mat4 mm = tmp.mul(csc);
+        r.setSpec(0.40f, 24);
+        r.draw(m, mm, this.cam, this.gs, this.sw, this.sh, -1);
+        r.setSpec(0.0f, 1);
+
+        // lampu belakang + knalpot + boost
+        float cc = F.cos(yaw);
+        float ss = F.sin(yaw);
+        float tlz = 0.0f - 2.50f * cs;
+        this.beginGlow();
+        float t1x = x + (0.0f - 0.62f * cs) * cc + tlz * ss;
+        float t1z = 0.0f - (0.0f - 0.62f * cs) * ss + tlz * cc;
+        float t2x = x + 0.62f * cs * cc + tlz * ss;
+        float t2z = 0.0f - 0.62f * cs * ss + tlz * cc;
+        this.drawGlow(t1x, y + 0.72f * cs, t1z, 0.24f * cs,
+                      RaceScene.c3(255, 40, 36), 190);
+        this.drawGlow(t2x, y + 0.72f * cs, t2z, 0.24f * cs,
+                      RaceScene.c3(255, 40, 36), 190);
+        if (boostFx > 0.02f) {
+            float fl = (0.30f + boostFx * 0.34f
+                        + F.sin(st.time * 43.0f) * 0.045f) * cs;
+            int fa = (int)(boostFx * 220.0f);
+            int fcol = RaceScene.c3(255, 130, 58);
+            if (cid == 1) fcol = RaceScene.c3(120, 215, 255);
+            float exZ = 0.0f - 2.42f * cs;
+            float elx = 0.0f - 0.48f * cs;
+            float erx = 0.48f * cs;
+            float e1x = x + elx * cc + exZ * ss;
+            float e1z = 0.0f - elx * ss + exZ * cc;
+            float e2x = x + erx * cc + exZ * ss;
+            float e2z = 0.0f - erx * ss + exZ * cc;
+            float ey = y + 0.34f * cs;
+            this.drawGlow(e1x, ey, e1z, fl, fcol, fa);
+            this.drawGlow(e2x, ey, e2z, fl, fcol, fa);
+            this.drawGlow(x + (e1x - x) * 0.5f, ey, (e1z + e2z) * 0.5f
+                          + 0.30f * cc, fl * 2.1f, fcol,
+                          (int)(boostFx * 62.0f));
+        }
+        this.endGlow();
+    }
+
+    // ── frame balapan ───────────────────────────────────────────
+    void draw(RacingState st, UiGles g, float w, float h,
+              float carX, float scroll) {
+        this.profOn = 0;
+        if (Net.getenv("KOPI_PROFILE").length > 0) this.profOn = 1;
+        this.profT = 0;
+        GlesSubmit gs = g.gles();
+        this.gs = gs;
+        this.sw = w;
+        this.sh = h;
+        gs.bindTexture(gs.whiteTex);
+        Renderer3D r = this.r3d;
+        float[] bXa = this.bX;
+        float[] bZa = this.bZ;
+        int[] bNeona = this.bNeon;
+        float[] pzA = this.poleZ;
+        int[] psA = this.poleSide;
+        float[] rda = st.rivalDist;
+
+        float shk = 0.0f;
+        float bob = 0.0f;
+        if (st.shake > 0.0f) {
+            shk = F.sin(st.time * 53.0f) * 0.05f * st.shake;
+            bob = F.sin(st.time * 37.0f) * 0.012f * st.shake;
+        }
+        float boostFx = st.boostFx;
+        float drift = st.drift;
+        Camera3D cam = this.cam;
+        cam.fov = 1.02f + boostFx * 0.095f + st.hitFx * 0.018f;
+        cam.setViewport(w, h);
+        cam.pos = Vec3.from(carX * 0.40f + shk + st.steer * drift * 0.42f,
+                            1.66f + bob + st.carY * 0.38f,
+                            6.10f - boostFx * 0.30f + drift * 0.15f);
+        cam.target = Vec3.from(carX * 0.82f + shk * 2.0f
+                               + st.steer * drift * 0.85f,
+                               0.56f + st.carY * 0.82f, -13.0f);
+        cam.update();
+
+        r.setLight(0.28f, 0.90f, 0.50f);
+        r.setFog(45.0f, 168.0f, RaceScene.c3(13, 23, 40));
+
+        this.profStart("ground");
+        r.setTwoSided(1);
+        Mat4 gt = Mat4.translation(0.0f, 0.0f, -90.0f);
+        r.draw(this.ground, gt, cam, gs, w, h, RaceScene.c3(13, 18, 30));
+        r.envRefl = 0.26f;
+        r.tintR = 0.62f;
+        r.tintG = 0.74f;
+        r.tintB = 0.98f;
+        r.setSpec(0.30f, 22);
+        Mat4 rt = Mat4.translation(0.0f, 0.02f, -90.0f);
+        r.draw(this.road, rt, cam, gs, w, h, RaceScene.c3(46, 51, 64));
+        r.envRefl = 0.0f;
+        r.tintR = 1.0f;
+        r.tintG = 1.0f;
+        r.tintB = 1.0f;
+        r.setSpec(0.0f, 1);
+        r.setTwoSided(1);
+
+        this.profStart("edge");
+        this.drawMesh(this.edgeM, 0.0f);
+
+        float sd = F.mod(scroll, WORLD);
+        this.profStart("dash");
+        this.drawMesh(this.dashM, sd);
+        if (sd > 4.0f) this.drawMesh(this.dashM, sd - WORLD);
+
+        float sl = F.mod(scroll, 154.0f);
+        this.profStart("lamps");
+        this.drawMesh(this.lampM, sl);
+        this.drawMesh(this.lampM, sl - 154.0f);
+
+        float scd = F.mod(scroll * 0.55f, WORLD);
+        this.profStart("city");
+        this.drawMesh(this.cityM, scd);
+        this.drawMesh(this.cityM, scd - WORLD);
+
+        // rival
+        this.profStart("rivals");
+        int i = 0;
+        while (i < st.rivalCount) {
+            float gap = rda[i] - st.distance;
+            float rz = 0.0f - gap;
+            if (rz < 1.0f && rz > -160.0f) {
+                float lane = -2.9f;
+                if (i == 1) lane = 2.7f;
+                if (i == 2) lane = -1.1f;
+                if (i == 3) lane = 1.4f;
+                float rx = lane + F.sin(st.time * 0.7f + (float)i) * 0.42f;
+                Mesh rm = this.rival0;
+                if (i == 1) rm = this.rival1;
+                if (i == 2) rm = this.rival2;
+                if (i == 3) rm = this.rival3;
+                Mat4 rmt = Mat4.translation(rx, 0.0f, rz);
+                r.draw(rm, rmt, cam, gs, w, h, -1);
+            }
+            i = i + 1;
+        }
+
+        int cid = st.car;
+        float kx = 3.45f;
+        float kz = 4.25f;
+        int accent = RaceScene.c3(255, 82, 72);
+        if (cid == 1) {
+            kx = 3.25f; kz = 4.02f;
+            accent = RaceScene.c3(0, 225, 255);
+        } else if (cid == 2) {
+            kx = 3.66f; kz = 4.45f;
+            accent = RaceScene.c3(255, 194, 66);
+        }
+        int ar = (accent >> 16) & 255;
+        int ag = (accent >> 8) & 255;
+        int ab = accent & 255;
+
+        // jejak ban
+        this.profStart("car");
+        if (drift > 0.08f) {
+            int sa = (int)(170.0f * drift);
+            if (sa > 170) sa = 170;
+            float slide = st.steer * drift * 0.45f;
+            this.flat(carX - 0.54f + slide, 0.041f, 4.2f, 0.19f, 4.2f,
+                      RaceScene.c3a(6, 8, 12, sa));
+            this.flat(carX + 0.54f + slide, 0.041f, 4.2f, 0.19f, 4.2f,
+                      RaceScene.c3a(6, 8, 12, sa));
+        }
+        // refleksi mobil + bayangan lembut
+        this.flat(carX, 0.044f, 3.35f, 0.95f, 3.4f,
+                  RaceScene.c3a(ar, ag, ab, 26));
+        float shsc = 1.0f - st.carY * 0.17f;
+        if (shsc < 0.55f) shsc = 0.55f;
+        int shal = (int)(118.0f - st.carY * 42.0f);
+        if (shal < 24) shal = 24;
+        this.flat(carX - st.steer * drift * 0.30f, 0.026f, -0.35f,
+                  1.52f * shsc, 4.10f * shsc,
+                  RaceScene.c3a(0, 0, 0, shal));
+
+        float yaw = 3.1415927f + (0.0f - st.steer) * 0.16f
+                    + st.steer * drift * 0.42f;
+        float slideX = st.steer * drift * 0.38f;
+        this.drawCar(st, carX - slideX, st.carY, yaw,
+                     kx, 0.0f, kz, boostFx);
+
+        // asap drift + debu
+        this.profStart("fx");
+        if (drift > 0.12f || st.landFx > 0.05f) {
+            this.beginGlow();
+            int p = 0;
+            while (p < 5) {
+                float ph = st.time * 2.8f + (float)p * 1.7f;
+                float px = carX - 0.56f + F.sin(ph) * 0.22f;
+                float pz = 2.35f + (float)p * 0.62f;
+                float py = 0.20f + (float)p * 0.055f;
+                float psz = 0.28f + (float)p * 0.12f + drift * 0.20f;
+                int pa = (int)((92.0f - (float)p * 11.0f) * drift);
+                if (pa < 0) pa = 0;
+                if (st.landFx > 0.05f)
+                    pa = pa + (int)(st.landFx * (34.0f - (float)p * 4.0f));
+                if (pa > 0) this.smokePuff(px, py, pz, psz, pa);
+                this.smokePuff(carX + 0.56f - F.sin(ph) * 0.20f,
+                               py + 0.02f, pz + 0.25f,
+                               psz * 0.90f, pa);
+                p = p + 1;
+            }
+            this.endGlow();
+        }
+        if (st.landFx > 0.05f) {
+            this.beginGlow();
+            this.smokePuff(carX - 0.90f, 0.16f, 0.9f,
+                           0.40f + st.landFx * 0.25f,
+                           (int)(st.landFx * 76.0f));
+            this.smokePuff(carX + 0.90f, 0.14f, 0.6f,
+                           0.36f + st.landFx * 0.22f,
+                           (int)(st.landFx * 68.0f));
+            this.endGlow();
+        }
+
+        // percikan tabrakan (sprite, bukan kubus)
+        if (st.hitFx > 0.05f) {
+            this.beginGlow();
+            int sp = 0;
+            while (sp < 10) {
+                float ha = st.time * 9.5f + (float)sp * 0.63f;
+                float sx = carX + F.cos(ha) * (0.75f + st.hitFx * 0.55f);
+                float sy = 0.30f + F.abs(F.sin(ha * 1.7f)) * 0.95f;
+                float sz = 0.30f + F.sin(ha * 1.2f) * 1.15f;
+                int sc = RaceScene.c3(255, 225, 130);
+                if (sp % 2 == 0) sc = RaceScene.c3(255, 130, 52);
+                this.drawGlow(sx, sy, sz, 0.16f, sc,
+                              (int)(st.hitFx * 210.0f));
+                sp = sp + 1;
+            }
+            this.endGlow();
+        }
+
+        // garis kecepatan
+        if (boostFx > 0.05f) {
+            Mat4 stm = Mat4.translation(0.0f, 0.0f,
+                                        F.mod(scroll * 2.6f, 60.0f));
+            r.draw(this.speedM, stm, cam, gs, w, h, -1);
+        }
+
+        // glow lampu + neon gedung
+        this.profStart("glow");
+        this.beginGlow();
+        i = 0;
+        while (i < 10) {
+            float pz = 16.0f - F.mod(pzA[i] - scroll, 154.0f);
+            if (pz > 22.0f) pz = pz - 154.0f;
+            float px = (float)psA[i] * 8.2f;
+            if (pz < 4.5f && pz > -150.0f) {
+                int pc = RaceScene.swap(Pal.cyan());
+                if (i % 3 == 0) pc = RaceScene.swap(Pal.orange());
+                this.drawGlow(px, 4.17f, pz, 0.62f, pc, 170);
+            }
+            i = i + 1;
+        }
+        i = 0;
+        while (i < this.bN) {
+            float bz = 12.0f - F.mod(bZa[i] - scroll * 0.55f, WORLD);
+            if (bNeona[i] != 0 && bz > -70.0f && bz < 4.5f)
+                this.drawGlow(bXa[i], this.bH[i] + 0.16f, bz, 0.40f,
+                              bNeona[i], 85);
+            i = i + 1;
+        }
+        this.endGlow();
+        this.profStart("end");
+    }
+
+    // ── showroom garage ────────────────────────────────────────
+    void drawShowroom(RacingState st, UiGles g, float w, float h) {
+        GlesSubmit gs = g.gles();
+        this.gs = gs;
+        this.sw = w;
+        this.sh = h;
+        gs.bindTexture(gs.whiteTex);
+        Renderer3D r = this.r3d;
+        Camera3D cam = this.cam;
+        cam.fov = 0.80f;
+        cam.setViewport(w, h);
+        cam.pos = Vec3.from(2.55f, 1.22f, 7.10f);
+        cam.target = Vec3.from(0.24f, 0.58f, 0.0f);
+        cam.update();
+
+        r.setLight(0.38f, 0.90f, 0.58f);
+        r.setFog(18.0f, 92.0f, RaceScene.c3(5, 7, 13));
+        r.envRefl = 0.0f;
+        r.setSpec(0.0f, 1);
+        r.setTwoSided(1);
+
+        Mat4 ft = Mat4.translation(0.0f, -0.02f, 0.0f);
+        r.draw(this.stage, ft, cam, gs, w, h, RaceScene.c3(9, 13, 22));
+
+        // kolam + piringan turntable (decal, murah)
+        this.beginGlow();
+        this.drawDecalCol(0.0f, 0.005f, 0.0f, 2.60f, 2.60f,
+                          RaceScene.c3(0, 140, 205), 34);
+        this.endGlow();
+        this.flat(0.0f, 0.016f, 0.0f, 3.70f, 3.70f,
+                  RaceScene.c3(19, 27, 41));
+        this.flat(0.0f, 0.020f, 0.0f, 3.86f, 3.86f,
+                  RaceScene.c3a(45, 185, 235, 96));
+        this.flat(0.0f, 0.024f, 0.0f, 4.06f, 4.06f,
+                  RaceScene.c3(12, 18, 30));
+
+        float ang = 0.55f + st.time * 0.22f;
+        this.drawCar(st, 0.0f, 0.0f, ang, 3.45f, 0.0f, 4.25f, 0.0f);
+
+        int accent = RaceScene.c3(255, 82, 72);
+        if (st.car == 1) accent = RaceScene.c3(0, 225, 255);
+        if (st.car == 2) accent = RaceScene.c3(255, 194, 66);
+        int ar = (accent >> 16) & 255;
+        int ag = (accent >> 8) & 255;
+        int ab = accent & 255;
+        r.setTwoSided(1);
+        this.beginGlow();
+        this.drawDecalCol(0.0f, 0.020f, 0.30f, 1.30f, 2.20f,
+                          accent, 34);
+        this.endGlow();
+        this.flat(0.0f, 0.026f, 0.85f, 0.48f, 3.30f,
+                  RaceScene.c3a(ar, ag, ab, 16));
+    }
+}

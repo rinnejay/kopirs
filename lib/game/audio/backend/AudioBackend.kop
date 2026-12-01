@@ -1,0 +1,309 @@
+// audio/backend/AudioBackend.kop — antarmuka audio + tabel resource (Fase 10).
+//
+// Seperti RenderBackend: class konkret dengan id backend (0=NULL,
+// 1=OpenSL, 2=OpenAL). Backend nyata membungkus instance ini dan
+// memanggil primitif JNI di host. Semua method mengembalikan int.
+
+import Math2D;
+import Caps;
+
+class AudioBackend {
+    static int NULL_BACKEND() { return 0; }
+    static int OPENSL() { return 1; }
+    static int OPENAL() { return 2; }
+    static int BAD_BACKEND() { return -99; }
+
+    int backendId;
+    int initialized;
+    int sampleRate;
+    int channels;
+    int maxVoices;
+
+    int bufferCap;
+    int bufferCount;
+    int[] bufAlive;
+    int[] bufChannels;
+    int[] bufRate;
+    int[] bufFrames;
+    int[] bufNative;
+
+    int sourceCap;
+    int sourceCount;
+    int[] srcAlive;
+    int[] srcBuffer;
+    int[] srcLoop;
+    int[] srcNative;
+    float[] srcVolume;
+    float[] srcPitch;
+    float[] srcX;
+    float[] srcY;
+    float[] srcZ;
+
+    int playCount;
+    int stopCount;
+    int activeVoices;
+    int nativeReady;
+
+    float masterVolume;
+    float listenerX;
+    float listenerY;
+    float listenerZ;
+
+    AudioBackend() {
+        this.backendId = 0;
+        this.initialized = 0;
+        this.sampleRate = 48000;
+        this.channels = 2;
+        this.maxVoices = 64;
+        this.bufferCap = 32;
+        this.bufferCount = 0;
+        this.bufAlive = new int[this.bufferCap + 1];
+        this.bufChannels = new int[this.bufferCap + 1];
+        this.bufRate = new int[this.bufferCap + 1];
+        this.bufFrames = new int[this.bufferCap + 1];
+        this.bufNative = new int[this.bufferCap + 1];
+        this.sourceCap = 64;
+        this.sourceCount = 0;
+        this.srcAlive = new int[this.sourceCap + 1];
+        this.srcBuffer = new int[this.sourceCap + 1];
+        this.srcLoop = new int[this.sourceCap + 1];
+        this.srcNative = new int[this.sourceCap + 1];
+        this.srcVolume = new float[this.sourceCap + 1];
+        this.srcPitch = new float[this.sourceCap + 1];
+        this.srcX = new float[this.sourceCap + 1];
+        this.srcY = new float[this.sourceCap + 1];
+        this.srcZ = new float[this.sourceCap + 1];
+        this.playCount = 0;
+        this.stopCount = 0;
+        this.activeVoices = 0;
+        this.nativeReady = 0;
+        this.masterVolume = 1.0f;
+        this.listenerX = 0.0f;
+        this.listenerY = 0.0f;
+        this.listenerZ = 0.0f;
+    }
+
+    static AudioBackend make(int id) {
+        AudioBackend b = new AudioBackend();
+        if (id != 0 && id != 1 && id != 2) {
+            b.backendId = -99;
+        } else {
+            b.backendId = id;
+        }
+        return b;
+    }
+
+    int id() { return this.backendId; }
+
+    int init() {
+        if (this.backendId == -99) return -1;
+        if (this.initialized != 0) return 0;
+        this.initialized = 1;
+        /* Sambungkan langsung ke backend native VM bila tersedia.
+         * Kegagalan init native tidak mengubah hasil engine (fallback
+         * ke jalur software) supaya perilaku a64/VM tetap sama. */
+        if (Caps.hasAudio()) {
+            if (this.backendId == 1) {
+                if (Net.audioInit(1) == 0) this.nativeReady = 1;
+            } else if (this.backendId == 2) {
+                if (Net.audioInit(2) == 0) this.nativeReady = 1;
+            }
+        }
+        return 0;
+    }
+
+    int shutdown() {
+        if (this.initialized == 0) return -1;
+        if (this.nativeReady != 0) {
+            Net.audioShutdown();
+            this.nativeReady = 0;
+        }
+        this.initialized = 0;
+        this.activeVoices = 0;
+        int i = 0;
+        while (i <= this.sourceCap) {
+            this.srcAlive[i] = 0;
+            i = i + 1;
+        }
+        return 0;
+    }
+
+    int isInit() { return this.initialized; }
+
+    void growBuffers() {
+        int nc = this.bufferCap * 2;
+        int[] na = new int[nc + 1];
+        int[] nch = new int[nc + 1];
+        int[] nr = new int[nc + 1];
+        int[] nf = new int[nc + 1];
+        int[] nn = new int[nc + 1];
+        int i = 0;
+        while (i <= this.bufferCap) {
+            na[i] = this.bufAlive[i];
+            nch[i] = this.bufChannels[i];
+            nr[i] = this.bufRate[i];
+            nf[i] = this.bufFrames[i];
+            nn[i] = this.bufNative[i];
+            i = i + 1;
+        }
+        this.bufferCap = nc;
+        this.bufAlive = na;
+        this.bufChannels = nch;
+        this.bufRate = nr;
+        this.bufFrames = nf;
+        this.bufNative = nn;
+    }
+
+    int createBuffer(int ch, int rate, int frames) {
+        if (this.initialized == 0) return -1;
+        int slot = 0;
+        int i = 1;
+        while (i <= this.bufferCap) {
+            if (this.bufAlive[i] == 0) {
+                slot = i;
+                i = this.bufferCap + 1;
+            } else {
+                i = i + 1;
+            }
+        }
+        if (slot == 0) {
+            this.growBuffers();
+            slot = this.bufferCount + 1;
+        }
+        this.bufAlive[slot] = 1;
+        this.bufChannels[slot] = ch;
+        this.bufRate[slot] = rate;
+        this.bufFrames[slot] = frames;
+        if (slot > this.bufferCount) this.bufferCount = slot;
+        if (this.nativeReady != 0) {
+            int bytes = frames * ch * 2;
+            if (bytes > 0 && bytes <= 1048576) {
+                int[] pcm = new int[bytes];
+                this.bufNative[slot] = Net.audioCreateBuffer(ch, rate, pcm);
+            }
+        }
+        return slot;
+    }
+
+    int bufferChannels(int b) { return this.bufChannels[b]; }
+    int bufferRate(int b) { return this.bufRate[b]; }
+    int bufferFrames(int b) { return this.bufFrames[b]; }
+    int getBufferCount() { return this.bufferCount; }
+
+    int play(int buffer, float volume, float pitch, int loop) {
+        if (this.initialized == 0) return -1;
+        if (buffer < 1 || buffer > this.bufferCap) return -1;
+        if (this.bufAlive[buffer] == 0) return -1;
+        int slot = 0;
+        int i = 1;
+        while (i <= this.sourceCap) {
+            if (this.srcAlive[i] == 0) {
+                slot = i;
+                i = this.sourceCap + 1;
+            } else {
+                i = i + 1;
+            }
+        }
+        if (slot == 0) return -1;
+        this.srcAlive[slot] = 1;
+        this.srcBuffer[slot] = buffer;
+        this.srcVolume[slot] = volume;
+        this.srcPitch[slot] = pitch;
+        this.srcLoop[slot] = loop;
+        this.srcX[slot] = 0.0f;
+        this.srcY[slot] = 0.0f;
+        this.srcZ[slot] = 0.0f;
+        if (slot > this.sourceCount) this.sourceCount = slot;
+        this.activeVoices = this.activeVoices + 1;
+        this.playCount = this.playCount + 1;
+        if (this.nativeReady != 0 && this.bufNative[buffer] > 0) {
+            this.srcNative[slot] = Net.audioPlay(this.bufNative[buffer], volume,
+                                                 pitch, loop);
+        }
+        return slot;
+    }
+
+    int stop(int source) {
+        if (source < 1 || source > this.sourceCap) return -1;
+        if (this.srcAlive[source] == 0) return -1;
+        if (this.nativeReady != 0 && this.srcNative[source] > 0) {
+            Net.audioStop(this.srcNative[source]);
+            this.srcNative[source] = 0;
+        }
+        this.srcAlive[source] = 0;
+        this.activeVoices = this.activeVoices - 1;
+        this.stopCount = this.stopCount + 1;
+        return 0;
+    }
+
+    int stopAll() {
+        int i = 1;
+        while (i <= this.sourceCap) {
+            if (this.srcAlive[i] != 0) {
+                if (this.nativeReady != 0 && this.srcNative[i] > 0) {
+                    Net.audioStop(this.srcNative[i]);
+                    this.srcNative[i] = 0;
+                }
+                this.srcAlive[i] = 0;
+                this.stopCount = this.stopCount + 1;
+            }
+            i = i + 1;
+        }
+        this.activeVoices = 0;
+        return 0;
+    }
+
+    int setVolume(int source, float v) {
+        if (source < 1 || source > this.sourceCap) return -1;
+        this.srcVolume[source] = v;
+        return 0;
+    }
+
+    int setPitch(int source, float p) {
+        if (source < 1 || source > this.sourceCap) return -1;
+        this.srcPitch[source] = p;
+        return 0;
+    }
+
+    int setSourcePos(int source, float x, float y, float z) {
+        if (source < 1 || source > this.sourceCap) return -1;
+        this.srcX[source] = x;
+        this.srcY[source] = y;
+        this.srcZ[source] = z;
+        if (this.nativeReady != 0 && this.srcNative[source] > 0) {
+            Net.audioSetSourcePos(this.srcNative[source], x, y, z);
+        }
+        return 0;
+    }
+
+    int setListener(float x, float y, float z, float fx, float fy, float fz) {
+        this.listenerX = x;
+        this.listenerY = y;
+        this.listenerZ = z;
+        if (this.nativeReady != 0) {
+            Net.audioSetListener(x, y, z, fx, fy, fz);
+        }
+        return 0;
+    }
+
+    int getActiveVoices() { return this.activeVoices; }
+    int getPlayCount() { return this.playCount; }
+    int getStopCount() { return this.stopCount; }
+    int getMaxVoices() { return this.maxVoices; }
+    boolean sourceAlive(int s) {
+        if (s < 1 || s > this.sourceCap) return false;
+        return this.srcAlive[s] != 0;
+    }
+    float sourceVolume(int s) { return this.srcVolume[s]; }
+    float sourcePitch(int s) { return this.srcPitch[s]; }
+
+    float distanceGain(float x, float y, float z, float minD, float maxD) {
+        float dx = x - this.listenerX;
+        float dy = y - this.listenerY;
+        float dz = z - this.listenerZ;
+        float d = Math2D.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d <= minD) return 1.0f;
+        if (d >= maxD) return 0.0f;
+        return 1.0f - (d - minD) / (maxD - minD);
+    }
+}

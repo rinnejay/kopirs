@@ -1,0 +1,10 @@
+{
+  "schema": "rust-anything/front-door@1",
+  "name": "kopi",
+  "commands": [
+    "build",
+    "run",
+    "test"
+  ],
+  "units": []
+}

@@ -1,0 +1,23 @@
+// src/obstacles/Turntable.kop — piringan berputar yang mendorong bean ke samping.
+import "../Obstacle.kop";
+import "../BeanRunner.kop";
+import F;
+
+class Turntable {
+    static void update(Obstacle ob, float dt) {
+        ob.angle = ob.angle + ob.speed * dt;
+    }
+
+    static void collide(BeanRunner b, Obstacle ob, float dt) {
+        float dx = b.x - ob.x;
+        float dz = b.z - ob.z;
+        float dist = F.sqrt(dx * dx + dz * dz);
+        if (dist < ob.hx + 0.25f && F.abs(b.y - ob.y) < ob.hy + 0.95f) {
+            float nx = (dist > 0.001f) ? (dx / dist) : 0.0f;
+            float nz = (dist > 0.001f) ? (dz / dist) : -1.0f;
+            float push = ob.speed * 4.5f * dt;
+            b.vx = b.vx - nz * push;
+            b.vz = b.vz + nx * push;
+        }
+    }
+}

@@ -1,0 +1,95 @@
+// Font.kop — font piksel 3x5 (0-9 A-Z), quad per piksel.
+// Digambar langsung ke SpriteBatch dunia (bebas bug atlas font).
+
+import SpriteBatch;
+
+class Font {
+    SpriteBatch b;
+    String chars;
+    String[] g;
+
+    Font(SpriteBatch batch) {
+        this.b = batch;
+        this.chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        this.g = new String[36];
+        this.g[0]  = "111101101101111"; // 0
+        this.g[1]  = "010110010010111"; // 1
+        this.g[2]  = "111001111100111"; // 2
+        this.g[3]  = "111001111001111"; // 3
+        this.g[4]  = "101101111001001"; // 4
+        this.g[5]  = "111100111001111"; // 5
+        this.g[6]  = "111100111101111"; // 6
+        this.g[7]  = "111001001001001"; // 7
+        this.g[8]  = "111101111101111"; // 8
+        this.g[9]  = "111101111001111"; // 9
+        this.g[10] = "010101111101101"; // A
+        this.g[11] = "110101110101110"; // B
+        this.g[12] = "011100100100011"; // C
+        this.g[13] = "110101101101110"; // D
+        this.g[14] = "111100111100111"; // E
+        this.g[15] = "111100111100100"; // F
+        this.g[16] = "011100101101011"; // G
+        this.g[17] = "101101111101101"; // H
+        this.g[18] = "111010010010111"; // I
+        this.g[19] = "001001001101010"; // J
+        this.g[20] = "101101110101101"; // K
+        this.g[21] = "100100100100111"; // L
+        this.g[22] = "101111111101101"; // M
+        this.g[23] = "101111111111101"; // N
+        this.g[24] = "010101101101010"; // O
+        this.g[25] = "110101110100100"; // P
+        this.g[26] = "111101101111001"; // Q
+        this.g[27] = "110101110101101"; // R
+        this.g[28] = "011100010001110"; // S
+        this.g[29] = "111010010010010"; // T
+        this.g[30] = "101101101101111"; // U
+        this.g[31] = "101101101101010"; // V
+        this.g[32] = "101101111111101"; // W
+        this.g[33] = "101101010101101"; // X
+        this.g[34] = "101101010010010"; // Y
+        this.g[35] = "111001010100111"; // Z
+    }
+
+    int glyphIndex(int ch) {
+        int i = 0;
+        while (i < this.chars.length) {
+            if (this.chars.charAt(i) == ch) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    float textW(String text, float scale) {
+        return text.length * 4.0f * scale;
+    }
+
+    void tiny(String text, float x, float y, float scale, int color) {
+        SpriteBatch bb = this.b;
+        int n = text.length;
+        int i = 0;
+        float cx = x;
+        while (i < n) {
+            int ch = text.charAt(i);
+            if (ch != 32) {
+                int gi = this.glyphIndex(ch);
+                if (gi >= 0) {
+                    String gl = this.g[gi];
+                    int row = 0;
+                    while (row < 5) {
+                        int col = 0;
+                        while (col < 3) {
+                            if (gl.charAt(row * 3 + col) == 49) {
+                                bb.drawQuad(cx + col * scale, y + row * scale,
+                                            scale + 1.0f, scale + 1.0f, color);
+                            }
+                            col = col + 1;
+                        }
+                        row = row + 1;
+                    }
+                }
+            }
+            cx = cx + 4.0f * scale;
+            i = i + 1;
+        }
+    }
+}

@@ -1,0 +1,25 @@
+// Positif: sampler2D, UV vec2, variabel lokal, konstruktor, dan swizzle.
+shader TexturedBindings {
+    uniform sampler2D uTex @binding(0, 0);
+    uniform mat4 uMVP @binding(0, 1);
+    uniform vec4 uTint @binding(0, 2);
+
+    in vec3 aPos @location(0);
+    in vec2 aUV @location(1);
+
+    out vec2 vUV @location(0);
+    out vec4 vColor @location(1);
+
+    stage vertex {
+        vec2 uv = aUV;
+        vUV = uv.xy;
+        vColor = uTint.rgba;
+        position = uMVP * vec4(aPos, 1.0);
+    }
+
+    stage fragment {
+        vec4 tint = vColor;
+        vec4 fallback = vec4(1.0, 1.0, 1.0, 1.0);
+        color = vec4(tint.rgb, fallback.a);
+    }
+}

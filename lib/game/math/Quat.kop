@@ -1,0 +1,173 @@
+import F;
+import Vec3;
+// Quat.kop — Quaternion untuk rotasi 3D.
+
+class Quat {
+    float x;
+    float y;
+    float z;
+    float w;
+
+    // ── factories ─────────────────────────────────────────────
+
+    static Quat identity() {
+        Quat q = new Quat();
+        q.x = 0.0f; q.y = 0.0f; q.z = 0.0f; q.w = 1.0f;
+        return q;
+    }
+
+    static Quat from(float x, float y, float z, float w) {
+        Quat q = new Quat();
+        q.x = x; q.y = y; q.z = z; q.w = w;
+        return q.normalize();
+    }
+
+    static Quat fromAxisAngle(Vec3 axis, float angle) {
+        float half = angle * 0.5f;
+        float s = F.sin(half);
+        Quat q = new Quat();
+        q.x = axis.x * s;
+        q.y = axis.y * s;
+        q.z = axis.z * s;
+        q.w = F.cos(half);
+        return q.normalize();
+    }
+
+    static Quat fromEuler(float x, float y, float z) {
+        float cx = F.cos(x * 0.5f); float sx = F.sin(x * 0.5f);
+        float cy = F.cos(y * 0.5f); float sy = F.sin(y * 0.5f);
+        float cz = F.cos(z * 0.5f); float sz = F.sin(z * 0.5f);
+        Quat q = new Quat();
+        q.x = sx * cy * cz - cx * sy * sz;
+        q.y = cx * sy * cz + sx * cy * sz;
+        q.z = cx * cy * sz - sx * sy * cz;
+        q.w = cx * cy * cz + sx * sy * sz;
+        return q.normalize();
+    }
+
+    static Quat lookRotation(Vec3 forward, Vec3 up) {
+        Vec3 f = forward.normalize();
+        Vec3 cr = up.cross(f);
+        Vec3 r = cr.normalize();
+        Vec3 u = f.cross(r);
+        float m00 = r.x, m01 = r.y, m02 = r.z;
+        float m10 = u.x, m11 = u.y, m12 = u.z;
+        float m20 = f.x, m21 = f.y, m22 = f.z;
+        float trace = m00 + m11 + m22;
+        Quat q = new Quat();
+        if (trace > 0.0f) {
+            float s = F.sqrt(trace + 1.0f) * 2.0f;
+            q.w = 0.25f * s; q.x = (m21 - m12) / s; q.y = (m02 - m20) / s; q.z = (m10 - m01) / s;
+        } else if (m00 > m11 && m00 > m22) {
+            float s = F.sqrt(1.0f + m00 - m11 - m22) * 2.0f;
+            q.w = (m21 - m12) / s; q.x = 0.25f * s; q.y = (m01 + m10) / s; q.z = (m02 + m20) / s;
+        } else if (m11 > m22) {
+            float s = F.sqrt(1.0f + m11 - m00 - m22) * 2.0f;
+            q.w = (m02 - m20) / s; q.x = (m01 + m10) / s; q.y = 0.25f * s; q.z = (m12 + m21) / s;
+        } else {
+            float s = F.sqrt(1.0f + m22 - m00 - m11) * 2.0f;
+            q.w = (m10 - m01) / s; q.x = (m02 + m20) / s; q.y = (m12 + m21) / s; q.z = 0.25f * s;
+        }
+        return q.normalize();
+    }
+
+    // ── operations ────────────────────────────────────────────────
+
+    Quat mul(Quat b) {
+        Quat r = new Quat();
+        r.x = this.w*b.x + this.x*b.w + this.y*b.z - this.z*b.y;
+        r.y = this.w*b.y - this.x*b.z + this.y*b.w + this.z*b.x;
+        r.z = this.w*b.z + this.x*b.y - this.y*b.x + this.z*b.w;
+        r.w = this.w*b.w - this.x*b.x - this.y*b.y - this.z*b.z;
+        return r;
+    }
+
+    Vec3 mulVec3(Vec3 v) {
+        Vec3 qv = Vec3.from(this.x, this.y, this.z);
+        Vec3 uv = qv.cross(v);
+        Vec3 uuv = qv.cross(uv);
+        uv = uv.mul(2.0f * this.w);
+        uuv = uuv.mul(2.0f);
+        Vec3 s1 = v.add(uv);
+        return s1.add(uuv);
+    }
+
+    Quat conjugate() {
+        Quat q = new Quat();
+        q.x = (0.0f - this.x);
+        q.y = (0.0f - this.y);
+        q.z = (0.0f - this.z);
+        q.w = this.w;
+        return q;
+    }
+
+    Quat inverse() {
+        float lenSq = this.x*this.x + this.y*this.y + this.z*this.z + this.w*this.w;
+        if (lenSq < 1e-7f) return Quat.identity();
+        float inv = 1.0f / lenSq;
+        Quat q = new Quat();
+        q.x = -(this.x * inv);
+        q.y = -(this.y * inv);
+        q.z = -(this.z * inv);
+        q.w = this.w * inv;
+        return q;
+    }
+
+    Quat normalize() {
+        float len = F.sqrt(this.x*this.x + this.y*this.y + this.z*this.z + this.w*this.w);
+        if (len < 1e-7f) return Quat.identity();
+        float inv = 1.0f / len;
+        Quat q = new Quat();
+        q.x = this.x * inv; q.y = this.y * inv; q.z = this.z * inv; q.w = this.w * inv;
+        return q;
+    }
+
+    Quat slerp(Quat b, float t) {
+        float dot = this.x*b.x + this.y*b.y + this.z*b.z + this.w*b.w;
+        float bx = b.x, by = b.y, bz = b.z, bw = b.w;
+        if (dot < 0.0f) { dot = -dot; bx = -bx; by = -by; bz = -bz; bw = -bw; }
+        if (dot > 0.9995f) {
+            Quat r = new Quat();
+            r.x = this.x + (bx - this.x) * t; r.y = this.y + (by - this.y) * t;
+            r.z = this.z + (bz - this.z) * t; r.w = this.w + (bw - this.w) * t;
+            return r.normalize();
+        }
+        float theta0 = F.acos(dot);
+        float theta = theta0 * t;
+        float sinTheta = F.sin(theta);
+        float sinTheta0 = F.sin(theta0);
+        float s0 = F.cos(theta) - dot * sinTheta / sinTheta0;
+        float s1 = sinTheta / sinTheta0;
+        Quat r = new Quat();
+        r.x = this.x * s0 + bx * s1; r.y = this.y * s0 + by * s1;
+        r.z = this.z * s0 + bz * s1; r.w = this.w * s0 + bw * s1;
+        return r;
+    }
+
+    Vec3 toEuler() {
+        Quat q = this.normalize();
+        float sinr = 2.0f * (q.w*q.x + q.y*q.z);
+        float cosr = 1.0f - 2.0f * (q.x*q.x + q.y*q.y);
+        float x = F.atan2(sinr, cosr);
+        float sinp = 2.0f * (q.w*q.y - q.z*q.x);
+        float y = 0.0f;
+        if (F.abs(sinp) >= 1.0f) y = F.sign(sinp) * F.PI_2();
+        else y = F.asin(sinp);
+        float siny = 2.0f * (q.w*q.z + q.x*q.y);
+        float cosy = 1.0f - 2.0f * (q.y*q.y + q.z*q.z);
+        float z = F.atan2(siny, cosy);
+        return Vec3.from(x, y, z);
+    }
+
+
+    float dot(Quat b) { return this.x*b.x + this.y*b.y + this.z*b.z + this.w*b.w; }
+    float length() { return F.sqrt(this.x*this.x + this.y*this.y + this.z*this.z + this.w*this.w); }
+
+    boolean equals(Quat b) {
+        return (F.abs(this.x - b.x) < 1e-7f && F.abs(this.y - b.y) < 1e-7f &&
+                F.abs(this.z - b.z) < 1e-7f && F.abs(this.w - b.w) < 1e-7f) ||
+               (F.abs(this.x + b.x) < 1e-7f && F.abs(this.y + b.y) < 1e-7f &&
+                F.abs(this.z + b.z) < 1e-7f && F.abs(this.w + b.w) < 1e-7f);
+    }
+
+}

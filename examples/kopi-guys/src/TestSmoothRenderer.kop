@@ -1,0 +1,60 @@
+// TestSmoothRenderer.kop — Test SmoothRenderer3D
+import F;
+import Str;
+import Vec3;
+import Mat4;
+import Mesh;
+import Camera3D;
+import GlesSubmit;
+import SmoothRenderer3D;
+
+class Main {
+    public static void main() {
+        malloc<64mb> {
+            GlesSubmit gs = new GlesSubmit(1280, 720);
+            if (!gs.init()) {
+                System.out.println("GLES tidak tersedia");
+                return;
+            }
+
+            SmoothRenderer3D r3d = new SmoothRenderer3D();
+            Mesh m = new Mesh();
+            // Create a simple cube
+            float h = 0.5f;
+            int v0 = m.addVert(-h, -h, -h);
+            int v1 = m.addVert( h, -h, -h);
+            int v2 = m.addVert( h,  h, -h);
+            int v3 = m.addVert(-h,  h, -h);
+            int v4 = m.addVert(-h, -h,  h);
+            int v5 = m.addVert( h, -h,  h);
+            int v6 = m.addVert( h,  h,  h);
+            int v7 = m.addVert(-h,  h,  h);
+
+            m.pushFace(v3, v2, v6, v7);
+            m.pushFace(v4, v5, v1, v0);
+            m.pushFace(v4, v5, v6, v7);
+            m.pushFace(v1, v0, v3, v2);
+            m.pushFace(v5, v1, v2, v6);
+            m.pushFace(v0, v4, v7, v3);
+
+            int[] cnt = new int[1];
+            int packed = r3d.uploadMesh12(m, (int)0xFFFF8C42, cnt);
+
+            Camera3D cam = new Camera3D();
+            cam.setViewport(1280.0f, 720.0f);
+            cam.pos = Vec3.from(0.0f, 0.0f, 3.0f);
+            cam.target = Vec3.from(0.0f, 0.0f, 0.0f);
+            cam.update();
+
+            gs.clear((int)0xFF888888);
+            gs.begin();
+            Mat4 model = Mat4.identity();
+            r3d.drawPacked(packed, cnt[0], model, cam, 0);
+            gs.flush();
+            gs.present();
+
+            gs.snapPPM("build/test_smooth.ppm");
+            System.out.println("Test smooth renderer OK");
+        }
+    }
+}

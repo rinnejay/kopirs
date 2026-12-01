@@ -1,0 +1,49 @@
+// audio/backend/OpenSLBackend.kop — backend OpenSL ES (Android) (Fase 10).
+//
+// Di host nyata method ini memanggil GameJNI_audio*; di sini state
+// dilacak di AudioBackend agar deterministik untuk test.
+
+import AudioBackend;
+
+class OpenSLBackend {
+    AudioBackend core;
+
+    OpenSLBackend() {
+        this.core = AudioBackend.make(1);
+    }
+
+    int init() {
+        AudioBackend c = this.core;
+        return c.init();
+    }
+
+    int shutdown() {
+        AudioBackend c = this.core;
+        return c.shutdown();
+    }
+
+    int createBuffer(int ch, int rate, int frames) {
+        AudioBackend c = this.core;
+        return c.createBuffer(ch, rate, frames);
+    }
+
+    int play(int buffer, float volume, float pitch, int loop) {
+        AudioBackend c = this.core;
+        return c.play(buffer, volume, pitch, loop);
+    }
+
+    int stop(int source) {
+        AudioBackend c = this.core;
+        return c.stop(source);
+    }
+
+    int setListener(float x, float y, float z, float fx, float fy, float fz) {
+        AudioBackend c = this.core;
+        return c.setListener(x, y, z, fx, fy, fz);
+    }
+
+    int getActiveVoices() { return this.core.getActiveVoices(); }
+    int getBufferCount() { return this.core.getBufferCount(); }
+    int getPlayCount() { return this.core.getPlayCount(); }
+    String name() { return "OpenSL"; }
+}

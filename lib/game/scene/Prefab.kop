@@ -1,0 +1,161 @@
+// scene/Prefab.kop — cetak biru entity + override (Fase 11).
+//
+// Prefab menyimpan nilai komponen; instantiate membuat entity baru di
+// World lalu menyalin nilai. Override dilakukan dengan copy() lalu
+// mengubah field, atau lewat instantiateAt / overrideTag.
+
+import World;
+
+class Prefab {
+    String name;
+    int hasPos;
+    float px;
+    float py;
+    int hasSprite;
+    int spriteLayer;
+    int spriteColor;
+    float sw;
+    float sh;
+    int hasBody;
+    float radius;
+    float mass;
+    float rest;
+    int bodyStatic;
+    int hasHealth;
+    int hp;
+    int hpMax;
+    int hasTag;
+    String tagName;
+    int tagGroup;
+
+    Prefab() {
+        this.name = "";
+        this.hasPos = 0;
+        this.px = 0.0f;
+        this.py = 0.0f;
+        this.hasSprite = 0;
+        this.spriteLayer = 0;
+        this.spriteColor = -1;
+        this.sw = 16.0f;
+        this.sh = 16.0f;
+        this.hasBody = 0;
+        this.radius = 8.0f;
+        this.mass = 1.0f;
+        this.rest = 0.5f;
+        this.bodyStatic = 0;
+        this.hasHealth = 0;
+        this.hp = 10;
+        this.hpMax = 10;
+        this.hasTag = 0;
+        this.tagName = "";
+        this.tagGroup = 0;
+    }
+
+    static Prefab make(String n) {
+        Prefab p = new Prefab();
+        p.name = n;
+        return p;
+    }
+
+    Prefab copy() {
+        Prefab p = new Prefab();
+        p.name = this.name;
+        p.hasPos = this.hasPos;
+        p.px = this.px;
+        p.py = this.py;
+        p.hasSprite = this.hasSprite;
+        p.spriteLayer = this.spriteLayer;
+        p.spriteColor = this.spriteColor;
+        p.sw = this.sw;
+        p.sh = this.sh;
+        p.hasBody = this.hasBody;
+        p.radius = this.radius;
+        p.mass = this.mass;
+        p.rest = this.rest;
+        p.bodyStatic = this.bodyStatic;
+        p.hasHealth = this.hasHealth;
+        p.hp = this.hp;
+        p.hpMax = this.hpMax;
+        p.hasTag = this.hasTag;
+        p.tagName = this.tagName;
+        p.tagGroup = this.tagGroup;
+        return p;
+    }
+
+    void setPos(float x, float y) {
+        this.hasPos = 1;
+        this.px = x;
+        this.py = y;
+    }
+
+    void setSprite(int layer, int color, float w, float h) {
+        this.hasSprite = 1;
+        this.spriteLayer = layer;
+        this.spriteColor = color;
+        this.sw = w;
+        this.sh = h;
+    }
+
+    void setSpriteColor(int color) {
+        this.hasSprite = 1;
+        this.spriteColor = color;
+    }
+
+    void setBody(float r, float m, float e, boolean isStatic) {
+        this.hasBody = 1;
+        this.radius = r;
+        this.mass = m;
+        this.rest = e;
+        this.bodyStatic = isStatic ? 1 : 0;
+    }
+
+    void setHealth(int cur, int max) {
+        this.hasHealth = 1;
+        this.hp = cur;
+        this.hpMax = max;
+    }
+
+    void setTag(String n, int group) {
+        this.hasTag = 1;
+        this.tagName = n;
+        this.tagGroup = group;
+    }
+
+    void overrideTag(String n) {
+        this.hasTag = 1;
+        this.tagName = n;
+    }
+
+    int instantiate(World w) { return this.instantiateAt(w, 0.0f, 0.0f); }
+
+    int instantiateAt(World w, float dx, float dy) {
+        World ww = w;
+        int e = ww.createEntity();
+        if (this.hasTag != 0) ww.addTag(e, this.tagName, this.tagGroup);
+        if (this.hasPos != 0) {
+            ww.addPos(e);
+            ww.setPosX(e, this.px + dx);
+            ww.setPosY(e, this.py + dy);
+        }
+        if (this.hasSprite != 0) {
+            ww.addSprite(e);
+            ww.setSpriteLayer(e, this.spriteLayer);
+            ww.setSpriteColor(e, this.spriteColor);
+            ww.setSpriteW(e, this.sw);
+            ww.setSpriteH(e, this.sh);
+        }
+        if (this.hasBody != 0) {
+            ww.addBody(e);
+            ww.setBodyRadius(e, this.radius);
+            ww.setBodyMass(e, this.mass);
+            ww.setBodyRest(e, this.rest);
+            ww.setBodyStatic(e, this.bodyStatic);
+        }
+        if (this.hasHealth != 0) {
+            ww.addHealth(e);
+            ww.setHp(e, this.hp);
+            ww.setHpMax(e, this.hpMax);
+        }
+        return e;
+    }
+}

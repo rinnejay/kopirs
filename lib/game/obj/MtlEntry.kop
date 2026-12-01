@@ -1,0 +1,7 @@
+import MtlMaterial;
+
+class MtlEntry {
+    MtlMaterial mat;
+    MtlEntry next;
+    MtlEntry(MtlMaterial m, MtlEntry n) { this.mat = m; this.next = n; }
+}

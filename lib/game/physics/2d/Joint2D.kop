@@ -1,0 +1,48 @@
+// physics/2d/Joint2D.kop — deskriptor joint (Fase 7).
+//
+// Joint disimpan SOA di PhysicsWorld2D. Anchor dalam koordinat lokal
+// body A/B; untuk revolute kedua anchor menunjuk titik dunia yang sama.
+
+import JointType;
+
+class Joint2D {
+    int type;
+    int bodyA;
+    int bodyB;
+    float anchorAX;
+    float anchorAY;
+    float anchorBX;
+    float anchorBY;
+    float restLength;
+    float stiffness;
+    float damping;
+    float axisX;
+    float axisY;
+    float motorSpeed;
+    float maxMotorForce;
+    int enableMotor;
+    int enableLimit;
+    float lowerLimit;
+    float upperLimit;
+
+    Joint2D() {
+        this.type = 0;
+        this.bodyA = -1;
+        this.bodyB = -1;
+        this.anchorAX = 0.0f;
+        this.anchorAY = 0.0f;
+        this.anchorBX = 0.0f;
+        this.anchorBY = 0.0f;
+        this.restLength = 1.0f;
+        this.stiffness = 1.0f;
+        this.damping = 0.0f;
+        this.axisX = 1.0f;
+        this.axisY = 0.0f;
+        this.motorSpeed = 0.0f;
+        this.maxMotorForce = 100.0f;
+        this.enableMotor = 0;
+        this.enableLimit = 0;
+        this.lowerLimit = 0.0f;
+        this.upperLimit = 0.0f;
+    }
+}

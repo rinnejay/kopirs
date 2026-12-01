@@ -1,0 +1,184 @@
+import F;
+// Easing.kop — Interpolation functions untuk animasi & tweening.
+// Semua fungsi menerima t ∈ [0, 1], mengembalikan value ∈ [0, 1].
+
+class Easing {
+    // ── linear ──────────────────────────────────────────────────
+
+    static float linear(float t) { return t; }
+
+    // ── quadratic ───────────────────────────────────────────────
+
+    static float easeInQuad(float t) { return t * t; }
+
+    static float easeOutQuad(float t) {
+        float u = 1.0f - t;
+        return 1.0f - u * u;
+    }
+
+    static float easeInOutQuad(float t) {
+        if (t < 0.5f) return 2.0f * t * t;
+        float u = -2.0f * t + 2.0f;
+        return 1.0f - u * u * 0.5f;
+    }
+
+    // ── cubic ────────────────────────────────────────────────────
+
+    static float easeInCubic(float t) { return t * t * t; }
+
+    static float easeOutCubic(float t) {
+        float u = 1.0f - t;
+        return 1.0f - u * u * u;
+    }
+
+    static float easeInOutCubic(float t) {
+        if (t < 0.5f) return 4.0f * t * t * t;
+        float u = -2.0f * t + 2.0f;
+        return 1.0f - u * u * u * 0.5f;
+    }
+
+    // ── quartic ──────────────────────────────────────────────────
+
+    static float easeInQuart(float t) { return t * t * t * t; }
+
+    static float easeOutQuart(float t) {
+        float u = 1.0f - t;
+        return 1.0f - u * u * u * u;
+    }
+
+    static float easeInOutQuart(float t) {
+        if (t < 0.5f) return 8.0f * t * t * t * t;
+        float u = -2.0f * t + 2.0f;
+        return 1.0f - u * u * u * u * 0.5f;
+    }
+
+    // ── sine ────────────────────────────────────────────────────
+
+    static float easeInSine(float t) { return 1.0f - F.cos(t * 1.57079632679f); }
+    static float easeOutSine(float t) { return F.sin(t * 1.57079632679f); }
+    static float easeInOutSine(float t) {
+        return 0.5f * (1.0f - F.cos(3.14159265359f * t));
+    }
+
+    // ── exponential ──────────────────────────────────────────────
+
+    static float easeInExpo(float t) {
+        if (t == 0.0f) return 0.0f;
+        int ex = (int)(10.0f * t) - 10;
+        return F.pow(2.0f, ex);
+    }
+
+    static float easeOutExpo(float t) {
+        if (t == 1.0f) return 1.0f;
+        int ex = (int)(-10.0f * t);
+        return 1.0f - F.pow(2.0f, ex);
+    }
+
+    // ── circular ─────────────────────────────────────────────────
+
+    static float easeInCirc(float t) {
+        float u = 1.0f - t * t;
+        return 1.0f - F.sqrt(u);
+    }
+
+    static float easeOutCirc(float t) {
+        float u = t - 1.0f;
+        return F.sqrt(1.0f - u * u);
+    }
+
+    // ── back ────────────────────────────────────────────────────
+
+    static float easeInBack(float t) {
+        float c1 = 1.70158f;
+        float c3 = c1 + 1.0f;
+        return c3 * t * t * t - c1 * t * t;
+    }
+
+    static float easeOutBack(float t) {
+        float c1 = 1.70158f;
+        float c3 = c1 + 1.0f;
+        float u = t - 1.0f;
+        return 1.0f + c3 * u * u * u + c1 * u * u;
+    }
+
+    // ── elastic ──────────────────────────────────────────────────
+
+    static float easeInElastic(float t) {
+        if (t == 0.0f) return 0.0f;
+        if (t == 1.0f) return 1.0f;
+        float c4 = 2.09439510239f; // 2π/3
+        int ex1 = (int)(10.0f * t) - 10;
+        float p = F.pow(2.0f, ex1);
+        float s = F.sin((t * 10.0f - 10.75f) * c4);
+        return -p * s;
+    }
+
+    static float easeOutElastic(float t) {
+        if (t == 0.0f) return 0.0f;
+        if (t == 1.0f) return 1.0f;
+        float c4 = 2.09439510239f;
+        int ex2 = (int)(-10.0f * t);
+        float p = F.pow(2.0f, ex2);
+        float s = F.sin((t * 10.0f - 0.75f) * c4);
+        return p * s + 1.0f;
+    }
+
+    // ── bounce ───────────────────────────────────────────────────
+
+    static float easeOutBounce(float t) {
+        float n1 = 7.5625f;
+        float d1 = 2.75f;
+        if (t < 1.0f / d1) return n1 * t * t;
+        if (t < 2.0f / d1) {
+            float u = t - 1.5f / d1;
+            return n1 * u * u + 0.75f;
+        }
+        if (t < 2.5f / d1) {
+            float u = t - 2.25f / d1;
+            return n1 * u * u + 0.9375f;
+        }
+        float u = t - 2.625f / d1;
+        return n1 * u * u + 0.984375f;
+    }
+
+    static float easeInBounce(float t) {
+        return 1.0f - Easing.easeOutBounce(1.0f - t);
+    }
+
+    static float easeInOutBounce(float t) {
+        if (t < 0.5f) return 0.5f * Easing.easeInBounce(2.0f * t);
+        return 0.5f * Easing.easeOutBounce(2.0f * t - 1.0f) + 0.5f;
+    }
+
+    // ── utility ──────────────────────────────────────────────────
+
+    // selector by index (0=linear, dst); idx 0..28
+    static float apply(int idx, float t) {
+        if (t <= 0.0f) return 0.0f;
+        if (t >= 1.0f) return 1.0f;
+        if (idx == 0)  return Easing.linear(t);
+        if (idx == 1)  return Easing.easeInQuad(t);
+        if (idx == 2)  return Easing.easeOutQuad(t);
+        if (idx == 3)  return Easing.easeInOutQuad(t);
+        if (idx == 4)  return Easing.easeInCubic(t);
+        if (idx == 5)  return Easing.easeOutCubic(t);
+        if (idx == 6)  return Easing.easeInOutCubic(t);
+        if (idx == 7)  return Easing.easeInQuart(t);
+        if (idx == 8)  return Easing.easeOutQuart(t);
+        if (idx == 9)  return Easing.easeInSine(t);
+        if (idx == 10) return Easing.easeOutSine(t);
+        if (idx == 11) return Easing.easeInOutSine(t);
+        if (idx == 12) return Easing.easeInExpo(t);
+        if (idx == 13) return Easing.easeOutExpo(t);
+        if (idx == 14) return Easing.easeInCirc(t);
+        if (idx == 15) return Easing.easeOutCirc(t);
+        if (idx == 16) return Easing.easeInBack(t);
+        if (idx == 17) return Easing.easeOutBack(t);
+        if (idx == 18) return Easing.easeInElastic(t);
+        if (idx == 19) return Easing.easeOutElastic(t);
+        if (idx == 20) return Easing.easeInBounce(t);
+        if (idx == 21) return Easing.easeOutBounce(t);
+        if (idx == 22) return Easing.easeInOutBounce(t);
+        return Easing.linear(t);
+    }
+}

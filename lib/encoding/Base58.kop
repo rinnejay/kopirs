@@ -1,0 +1,100 @@
+/* Base58.kop — encoding Base58 (alfabet Bitcoin).
+ *
+ * Encoding, bukan enkripsi. Alfabet membuang 0/O/I/l supaya tidak
+ * tertukar saat dibaca manusia:
+ *   123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz
+ *
+ * Nol byte di awal dipertahankan sebagai '1' (konvensi Bitcoin).
+ *
+ *   Base58.enc(data) → String
+ *   Base58.dec(txt)  → int[]   (karakter di luar alfabet → dilewati)
+ */
+
+class Base58 {
+
+    private static int[] tab() {
+        int[] t = new int[58];
+        int i = 0;
+        int c = 49;                               /* '1'..'9' */
+        while (c <= 57)  { t[i] = c; i++; c++; }
+        c = 65;                                   /* 'A'..'Z' tanpa I,O */
+        while (c <= 90)  {
+            if (c != 73 && c != 79) { t[i] = c; i++; }
+            c++;
+        }
+        c = 97;                                   /* 'a'..'z' tanpa l */
+        while (c <= 122) {
+            if (c != 108) { t[i] = c; i++; }
+            c++;
+        }
+        return t;
+    }
+
+    private static int val(int c) {
+        int[] t = tab();
+        for (int i = 0; i < 58; i++)
+            if (t[i] == c) return i;
+        return -1;
+    }
+
+    static String enc(int[] data) {
+        int n = data.length;
+        int zeros = 0;
+        while (zeros < n && (data[zeros] & 255) == 0) zeros++;
+
+        int[] dig = new int[n * 138 / 100 + 2];
+        int nd = 0;
+        for (int i = zeros; i < n; i++) {
+            int carry = data[i] & 255;
+            for (int j = 0; j < nd; j++) {
+                carry = carry + dig[j] * 256;
+                dig[j] = carry % 58;
+                carry = carry / 58;
+            }
+            while (carry > 0) {
+                dig[nd] = carry % 58;
+                nd++;
+                carry = carry / 58;
+            }
+        }
+
+        int[] t = tab();
+        int ol = zeros + nd;
+        int[] out = new int[ol];
+        int o = 0;
+        for (int i = 0; i < zeros; i++) { out[o] = 49; o++; }   /* '1' */
+        for (int i = nd - 1; i >= 0; i--) { out[o] = t[dig[i]]; o++; }
+        return Net.mkstr(out);
+    }
+
+    static int[] dec(String txt) {
+        int n = txt.length;
+        int ones = 0;
+        while (ones < n && (txt[ones] & 255) == 49) ones++;
+
+        int[] acc = new int[n + 1];
+        int na = 0;
+        for (int i = ones; i < n; i++) {
+            int v = val(txt[i] & 255);
+            if (v < 0) continue;
+            int carry = v;
+            for (int j = 0; j < na; j++) {
+                carry = carry + acc[j] * 58;
+                acc[j] = carry % 256;
+                carry = carry / 256;
+            }
+            while (carry > 0) {
+                acc[na] = carry % 256;
+                na++;
+                carry = carry / 256;
+            }
+        }
+
+        int ol = ones + na;
+        int[] out = new int[ol];
+        int o = 0;
+        for (int i = 0; i < ones; i++) { out[o] = 0; o++; }
+        for (int i = na - 1; i >= 0; i--) { out[o] = acc[i]; o++; }
+        return out;
+    }
+}

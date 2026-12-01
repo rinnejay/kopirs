@@ -1,0 +1,347 @@
+import ComponentPool;
+import List;
+
+// World.kop — kontainer ECS utama (Fase 2).
+//
+// Desain SOA tanpa generics/fn-field/static-field-class:
+//   - entity = int (0 = tidak valid, id dimulai dari 1)
+//   - tiap tipe komponen punya kolam ComponentPool (live-mark int[])
+//     + array data primitif SOA (float[]/int[]/String[])
+//   - capacity tumbuh otomatis (kelipatan 2)
+//   - query = loop manual atas entity aktif dengan cek hasX(e)
+
+class World {
+    int[] liveEntities;      // penanda entity aktif
+    int entityCount;
+    int capacity;
+    int nextEntity;
+    int[] freeList;          // entity id yang sudah dihancurkan (pakai ulang)
+    int freeCount;
+
+    // kolam live-mark per tipe komponen
+    ComponentPool posPool;
+    ComponentPool velPool;
+    ComponentPool spritePool;
+    ComponentPool bodyPool;
+    ComponentPool healthPool;
+    ComponentPool tagPool;
+    ComponentPool lifePool;
+
+    // SOA data (indeks = entity id * stride)
+    float[] posData;       // stride 2: x, y
+    float[] velData;       // stride 2: vx, vy
+    float[] spriteData;    // stride 4: layer, color, w, h
+    float[] bodyData;      // stride 4: radius, mass, restitution, static
+    float[] healthData;    // stride 2: hp, hpMax
+    float[] lifeData;      // stride 2: t, max
+    int[] tagData;         // group
+    String[] tagName;      // nama
+
+    World() {
+        this.capacity = 64;
+        this.liveEntities = new int[this.capacity];
+        this.freeList = new int[this.capacity];
+        this.freeCount = 0;
+        this.entityCount = 0;
+        this.nextEntity = 1;
+        this.posPool    = new ComponentPool(64);
+        this.velPool    = new ComponentPool(64);
+        this.spritePool = new ComponentPool(64);
+        this.bodyPool   = new ComponentPool(64);
+        this.healthPool = new ComponentPool(64);
+        this.tagPool    = new ComponentPool(64);
+        this.lifePool   = new ComponentPool(64);
+        this.posData    = new float[128];
+        this.velData    = new float[128];
+        this.spriteData = new float[256];
+        this.bodyData   = new float[256];
+        this.healthData = new float[128];
+        this.lifeData   = new float[128];
+        this.tagData    = new int[64];
+        this.tagName    = new String[64];
+    }
+
+    // ── siklus hidup entity ──────────────────────────────────────
+
+    int createEntity() {
+        int e = 0;
+        if (this.freeCount > 0) {
+            this.freeCount = this.freeCount - 1;
+            e = this.freeList[this.freeCount];
+        } else {
+            e = this.nextEntity;
+            this.nextEntity = this.nextEntity + 1;
+        }
+        if (e >= this.capacity) this.growEntities(e + 1);
+        if (this.liveEntities[e] == 0) this.entityCount = this.entityCount + 1;
+        this.liveEntities[e] = 1;
+        return e;
+    }
+
+    void destroyEntity(int e) {
+        if (e <= 0 || e >= this.capacity) return;
+        if (this.liveEntities[e] == 0) return;
+        this.liveEntities[e] = 0;
+        this.entityCount = this.entityCount - 1;
+        // hapus semua komponen entity ini
+        ComponentPool tmpposPool = this.posPool;
+        tmpposPool.unmark(e);
+        ComponentPool tmpvelPool = this.velPool;
+        tmpvelPool.unmark(e);
+        ComponentPool tmpspritePool = this.spritePool;
+        tmpspritePool.unmark(e);
+        ComponentPool tmpbodyPool = this.bodyPool;
+        tmpbodyPool.unmark(e);
+        ComponentPool tmphealthPool = this.healthPool;
+        tmphealthPool.unmark(e);
+        ComponentPool tmptagPool = this.tagPool;
+        tmptagPool.unmark(e);
+        ComponentPool tmplifePool = this.lifePool;
+        tmplifePool.unmark(e);
+        if (this.freeCount >= this.freeList.length) {
+            int[] nf = new int[this.freeList.length * 2];
+            int i = 0;
+            while (i < this.freeList.length) { nf[i] = this.freeList[i]; i = i + 1; }
+            this.freeList = nf;
+        }
+        this.freeList[this.freeCount] = e;
+        this.freeCount = this.freeCount + 1;
+    }
+
+    boolean isAlive(int e) {
+        if (e <= 0 || e >= this.capacity) return false;
+        return this.liveEntities[e] != 0;
+    }
+
+    void growEntities(int need) {
+        int nc = this.capacity;
+        while (nc <= need) nc = nc * 2;
+        int[] nl = new int[nc];
+        int[] nf = new int[nc];
+        int i = 0;
+        while (i < this.capacity) { nl[i] = this.liveEntities[i]; i = i + 1; }
+        i = 0;
+        while (i < this.freeList.length && i < nc) { nf[i] = this.freeList[i]; i = i + 1; }
+        this.liveEntities = nl;
+        this.freeList = nf;
+        // growth kolam data mengikuti kebutuhan (lazy di addX)
+        this.capacity = nc;
+    }
+
+    // ── helper growth array ─────────────────────────────────────
+
+    float[] growF(float[] a, int need) {
+        if (need < a.length) return a;
+        int nc = a.length;
+        while (nc <= need) nc = nc * 2;
+        float[] na = new float[nc];
+        int i = 0;
+        while (i < a.length) { na[i] = a[i]; i = i + 1; }
+        return na;
+    }
+
+    int[] growI(int[] a, int need) {
+        if (need < a.length) return a;
+        int nc = a.length;
+        while (nc <= need) nc = nc * 2;
+        int[] na = new int[nc];
+        int i = 0;
+        while (i < a.length) { na[i] = a[i]; i = i + 1; }
+        return na;
+    }
+
+    String[] growS(String[] a, int need) {
+        if (need < a.length) return a;
+        int nc = a.length;
+        while (nc <= need) nc = nc * 2;
+        String[] na = new String[nc];
+        int i = 0;
+        while (i < a.length) { na[i] = a[i]; i = i + 1; }
+        return na;
+    }
+
+    // ── Pos2 ────────────────────────────────────────────────────
+
+    void addPos(int e) {
+        this.posData = this.growF(this.posData, e * 2 + 1);
+        ComponentPool tmpposPool = this.posPool;
+        tmpposPool.mark(e);
+    }
+
+    boolean hasPos(int e) {
+        ComponentPool tmpposPool = this.posPool;
+        return tmpposPool.has(e);
+    }
+
+    float posX(int e) { return this.posData[e * 2]; }
+    float posY(int e) { return this.posData[e * 2 + 1]; }
+    void setPosX(int e, float v) { this.posData[e * 2] = v; }
+    void setPosY(int e, float v) { this.posData[e * 2 + 1] = v; }
+
+    // ── Vel2 ────────────────────────────────────────────────────
+
+    void addVel(int e) {
+        this.velData = this.growF(this.velData, e * 2 + 1);
+        ComponentPool tmpvelPool = this.velPool;
+        tmpvelPool.mark(e);
+    }
+
+    boolean hasVel(int e) {
+        ComponentPool tmpvelPool = this.velPool;
+        return tmpvelPool.has(e);
+    }
+
+    float velX(int e) { return this.velData[e * 2]; }
+    float velY(int e) { return this.velData[e * 2 + 1]; }
+    void setVelX(int e, float v) { this.velData[e * 2] = v; }
+    void setVelY(int e, float v) { this.velData[e * 2 + 1] = v; }
+
+    // ── Sprite ──────────────────────────────────────────────────
+
+    void addSprite(int e) {
+        this.spriteData = this.growF(this.spriteData, e * 4 + 3);
+        ComponentPool tmpspritePool = this.spritePool;
+        tmpspritePool.mark(e);
+    }
+
+    boolean hasSprite(int e) {
+        ComponentPool tmpspritePool = this.spritePool;
+        return tmpspritePool.has(e);
+    }
+
+    int spriteLayer(int e) { return (int)this.spriteData[e * 4]; }
+    int spriteColor(int e) { return (int)this.spriteData[e * 4 + 1]; }
+    float spriteW(int e) { return this.spriteData[e * 4 + 2]; }
+    float spriteH(int e) { return this.spriteData[e * 4 + 3]; }
+    void setSpriteLayer(int e, int v) { this.spriteData[e * 4] = (float)v; }
+    void setSpriteColor(int e, int v) { this.spriteData[e * 4 + 1] = (float)v; }
+    void setSpriteW(int e, float v) { this.spriteData[e * 4 + 2] = v; }
+    void setSpriteH(int e, float v) { this.spriteData[e * 4 + 3] = v; }
+
+    // ── Body2 ───────────────────────────────────────────────────
+
+    void addBody(int e) {
+        this.bodyData = this.growF(this.bodyData, e * 4 + 3);
+        ComponentPool tmpbodyPool = this.bodyPool;
+        tmpbodyPool.mark(e);
+    }
+
+    boolean hasBody(int e) {
+        ComponentPool tmpbodyPool = this.bodyPool;
+        return tmpbodyPool.has(e);
+    }
+
+    float bodyRadius(int e) { return this.bodyData[e * 4]; }
+    float bodyMass(int e) { return this.bodyData[e * 4 + 1]; }
+    float bodyRest(int e) { return this.bodyData[e * 4 + 2]; }
+    int bodyStatic(int e) { return (int)this.bodyData[e * 4 + 3]; }
+    void setBodyRadius(int e, float v) { this.bodyData[e * 4] = v; }
+    void setBodyMass(int e, float v) { this.bodyData[e * 4 + 1] = v; }
+    void setBodyRest(int e, float v) { this.bodyData[e * 4 + 2] = v; }
+    void setBodyStatic(int e, int v) { this.bodyData[e * 4 + 3] = (float)v; }
+
+    // ── Health ──────────────────────────────────────────────────
+
+    void addHealth(int e) {
+        this.healthData = this.growF(this.healthData, e * 2 + 1);
+        ComponentPool tmphealthPool = this.healthPool;
+        tmphealthPool.mark(e);
+    }
+
+    boolean hasHealth(int e) {
+        ComponentPool tmphealthPool = this.healthPool;
+        return tmphealthPool.has(e);
+    }
+
+    int hp(int e) { return (int)this.healthData[e * 2]; }
+    int hpMax(int e) { return (int)this.healthData[e * 2 + 1]; }
+    void setHp(int e, int v) { this.healthData[e * 2] = (float)v; }
+    void setHpMax(int e, int v) { this.healthData[e * 2 + 1] = (float)v; }
+
+    // ── Tag ─────────────────────────────────────────────────────
+
+    void addTag(int e, String name, int group) {
+        this.tagData = this.growI(this.tagData, e);
+        this.tagName = this.growS(this.tagName, e);
+        ComponentPool tmptagPool = this.tagPool;
+        tmptagPool.mark(e);
+        this.tagData[e] = group;
+        this.tagName[e] = name;
+    }
+
+    boolean hasTag(int e) {
+        ComponentPool tmptagPool = this.tagPool;
+        return tmptagPool.has(e);
+    }
+
+    String tagNameOf(int e) { return this.tagName[e]; }
+    int tagGroupOf(int e) { return this.tagData[e]; }
+
+    // ── Life ────────────────────────────────────────────────────
+
+    void addLife(int e, float max) {
+        this.lifeData = this.growF(this.lifeData, e * 2 + 1);
+        ComponentPool tmplifePool = this.lifePool;
+        tmplifePool.mark(e);
+        this.lifeData[e * 2] = 0.0f;
+        this.lifeData[e * 2 + 1] = max;
+    }
+
+    boolean hasLife(int e) {
+        ComponentPool tmplifePool = this.lifePool;
+        return tmplifePool.has(e);
+    }
+
+    float lifeT(int e) { return this.lifeData[e * 2]; }
+    float lifeMax(int e) { return this.lifeData[e * 2 + 1]; }
+    void setLifeT(int e, float v) { this.lifeData[e * 2] = v; }
+
+    // ── hapus komponen ──────────────────────────────────────────
+
+    void removePos(int e) { ComponentPool tmpposPool = this.posPool;
+        tmpposPool.unmark(e); }
+    void removeVel(int e) { ComponentPool tmpvelPool = this.velPool;
+        tmpvelPool.unmark(e); }
+    void removeSprite(int e) { ComponentPool tmpspritePool = this.spritePool;
+        tmpspritePool.unmark(e); }
+    void removeBody(int e) { ComponentPool tmpbodyPool = this.bodyPool;
+        tmpbodyPool.unmark(e); }
+    void removeHealth(int e) { ComponentPool tmphealthPool = this.healthPool;
+        tmphealthPool.unmark(e); }
+    void removeTag(int e) { ComponentPool tmptagPool = this.tagPool;
+        tmptagPool.unmark(e); }
+    void removeLife(int e) { ComponentPool tmplifePool = this.lifePool;
+        tmplifePool.unmark(e); }
+
+    // ── query iterasi ───────────────────────────────────────────
+
+    // jumlah entity aktif (untuk alokasi buffer query)
+    int aliveCount() { return this.entityCount; }
+
+    // isi `out` dengan id entity aktif; kembalikan jumlahnya.
+    // out harus cukup besar (>= entityCount).
+    int entities(int[] out) {
+        int n = 0;
+        int i = 1;
+        while (i < this.capacity) {
+            if (this.liveEntities[i] != 0) { out[n] = i; n = n + 1; }
+            i = i + 1;
+        }
+        return n;
+    }
+
+    // entity aktif yang punya Pos2 + Vel2 (query gerak)
+    int movers(int[] out) {
+        ComponentPool pp = this.posPool;
+        ComponentPool vp = this.velPool;
+        int n = 0;
+        int i = 1;
+        while (i < this.capacity) {
+            if (this.liveEntities[i] != 0 && pp.has(i) && vp.has(i)) {
+                out[n] = i; n = n + 1;
+            }
+            i = i + 1;
+        }
+        return n;
+    }
+}

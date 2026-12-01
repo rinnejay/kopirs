@@ -1,0 +1,229 @@
+import F;
+// Vec2.kop — 2D Vector (float) untuk Kopi Game Engine.
+// Semua operasi deterministik, tidak bergantung platform.
+
+class Vec2 {
+    float x;
+    float y;
+
+    // ── factories ─────────────────────────────────────────────
+
+    static Vec2 zero() {
+        Vec2 v = new Vec2();
+        v.x = 0.0f;
+        v.y = 0.0f;
+        return v;
+    }
+
+    static Vec2 one() {
+        Vec2 v = new Vec2();
+        v.x = 1.0f;
+        v.y = 1.0f;
+        return v;
+    }
+
+    static Vec2 from(float x, float y) {
+        Vec2 v = new Vec2();
+        v.x = x;
+        v.y = y;
+        return v;
+    }
+
+    static Vec2 fromArray(float[] a) {
+        Vec2 v = new Vec2();
+        v.x = a[0];
+        v.y = a[1];
+        return v;
+    }
+
+    // ── arithmetic ─────────────────────────────────────────────────
+
+    Vec2 add(Vec2 b) {
+        Vec2 v = new Vec2();
+        v.x = this.x + b.x;
+        v.y = this.y + b.y;
+        return v;
+    }
+
+    Vec2 sub(Vec2 b) {
+        Vec2 v = new Vec2();
+        v.x = this.x - b.x;
+        v.y = this.y - b.y;
+        return v;
+    }
+
+    Vec2 mul(float s) {
+        Vec2 v = new Vec2();
+        v.x = this.x * s;
+        v.y = this.y * s;
+        return v;
+    }
+
+    Vec2 div(float s) {
+        if (s == 0.0f) return Vec2.zero();
+        float inv = 1.0f / s;
+        Vec2 v = new Vec2();
+        v.x = this.x * inv;
+        v.y = this.y * inv;
+        return v;
+    }
+
+    Vec2 neg() {
+        Vec2 v = new Vec2();
+        v.x = (0.0f - this.x);
+        v.y = (0.0f - this.y);
+        return v;
+    }
+
+    // in-place mutators
+    void addInPlace(Vec2 b) { this.x = this.x + b.x; this.y = this.y + b.y; }
+    void subInPlace(Vec2 b) { this.x = this.x - b.x; this.y = this.y - b.y; }
+    void mulInPlace(float s) { this.x = this.x * s; this.y = this.y * s; }
+    void divInPlace(float s) { if (s != 0.0f) { float inv = 1.0f / s; this.x = this.x * inv; this.y = this.y * inv; } }
+    void negInPlace() { this.x = (0.0f - this.x); this.y = (0.0f - this.y); }
+
+    // ── properties ─────────────────────────────────────────────────
+
+    float length() {
+        return F.sqrt(this.x * this.x + this.y * this.y);
+    }
+
+    float lengthSq() {
+        return this.x * this.x + this.y * this.y;
+    }
+
+    Vec2 normalize() {
+        float len = this.length();
+        if (len < 1e-7f) return Vec2.zero();
+        return this.div(len);
+    }
+
+    Vec2 normalized() { return this.normalize(); }
+
+    float dot(Vec2 b) {
+        return this.x * b.x + this.y * b.y;
+    }
+
+    // 2D cross product → scalar (x1*y2 - y1*x2)
+    float cross(Vec2 b) {
+        return this.x * b.y - this.y * b.x;
+    }
+
+    float distance(Vec2 b) {
+        Vec2 d = this.sub(b);
+        return d.length();
+    }
+
+    float distanceSq(Vec2 b) {
+        Vec2 d = this.sub(b);
+        return d.lengthSq();
+    }
+
+    // ── interpolation ─────────────────────────────────────────────
+
+    Vec2 lerp(Vec2 b, float t) {
+        Vec2 v = new Vec2();
+        v.x = this.x + (b.x - this.x) * t;
+        v.y = this.y + (b.y - this.y) * t;
+        return v;
+    }
+
+    Vec2 clamp(Vec2 min, Vec2 max) {
+        Vec2 v = new Vec2();
+        v.x = F.max(min.x, F.min(max.x, this.x));
+        v.y = F.max(min.y, F.min(max.y, this.y));
+        return v;
+    }
+
+    Vec2 clampScalar(float min, float max) {
+        Vec2 v = new Vec2();
+        v.x = F.max(min, F.min(max, this.x));
+        v.y = F.max(min, F.min(max, this.y));
+        return v;
+    }
+
+    Vec2 abs() {
+        Vec2 v = new Vec2();
+        v.x = F.abs(this.x);
+        v.y = F.abs(this.y);
+        return v;
+    }
+
+    Vec2 floor() {
+        Vec2 v = new Vec2();
+        v.x = F.floor(this.x);
+        v.y = F.floor(this.y);
+        return v;
+    }
+
+    Vec2 ceil() {
+        Vec2 v = new Vec2();
+        v.x = F.ceil(this.x);
+        v.y = F.ceil(this.y);
+        return v;
+    }
+
+    Vec2 round() {
+        Vec2 v = new Vec2();
+        v.x = F.round(this.x);
+        v.y = F.round(this.y);
+        return v;
+    }
+
+    Vec2 fract() {
+        Vec2 v = new Vec2();
+        v.x = F.fract(this.x);
+        v.y = F.fract(this.y);
+        return v;
+    }
+
+    float dotSelf() { return this.dot(this); }
+
+    // ── comparison ─────────────────────────────────────────────────
+
+    boolean equals(Vec2 b) {
+        return F.abs(this.x - b.x) < 1e-7f && F.abs(this.y - b.y) < 1e-7f;
+    }
+
+    boolean notEquals(Vec2 b) { return !this.equals(b); }
+    boolean isZero() { return this.x == 0.0f && this.y == 0.0f; }
+    boolean isNaN() { return F.isNaN(this.x) || F.isNaN(this.y); }
+
+    // ── projection / reflection ───────────────────────────────────
+
+    Vec2 projectOnto(Vec2 b) {
+        float denom = b.dot(b);
+        if (denom < 1e-7f) return Vec2.zero();
+        return b.mul(this.dot(b) / denom);
+    }
+
+    Vec2 reflect(Vec2 normal) {
+        float d = this.dot(normal) * 2.0f;
+        return this.sub(normal.mul(d));
+    }
+
+    // rotasi 90° CCW → (x, y) → (-y, x)
+    Vec2 perpendicular() {
+        Vec2 v = new Vec2();
+        v.x = (0.0f - this.y);
+        v.y = this.x;
+        return v;
+    }
+
+    // swap x & y
+    Vec2 swap() {
+        Vec2 v = new Vec2();
+        v.x = this.y;
+        v.y = this.x;
+        return v;
+    }
+
+    // ── conversion ────────────────────────────────────────────────
+
+    Vec2 toArray(float[] out) {
+        out[0] = this.x;
+        out[1] = this.y;
+        return this;
+    }
+
+}

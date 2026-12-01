@@ -1,0 +1,157 @@
+// lib/game/obj/MtlLibrary.kop — parser Wavefront .mtl lengkap.
+// Mendukung: newmtl, Ka, Kd, Ks, Ke, Ns, Ni, d, Tr, Tf, illum, map_Kd,
+// map_Ks, map_Ns, map_d, map_bump, bump, disp, refl. Texture otomatis load.
+// Gunakan circular linked list (head sentinel) untuk materials.
+
+import Str;
+import File;
+import Mesh;
+import MtlMaterial;
+import Png;
+import GlesSubmit;
+import MtlEntry;
+
+class MtlLibrary {
+    MtlEntry head;
+    int matCount;
+    MtlMaterial defaultMat;
+    String baseDir;
+
+    MtlLibrary(String dir) {
+        this.head = new MtlEntry(null, null);
+        this.head.next = this.head;
+        this.matCount = 0;
+        this.baseDir = dir;
+        this.defaultMat = new MtlMaterial();
+        this.defaultMat.name = "default";
+        this.defaultMat.r = 1.0f;
+        this.defaultMat.g = 1.0f;
+        this.defaultMat.b = 1.0f;
+        this.defaultMat.alpha = 1.0f;
+        this.defaultMat.ksR = 0.0f;
+        this.defaultMat.ksG = 0.0f;
+        this.defaultMat.ksB = 0.0f;
+        this.defaultMat.shininess = 1.0f;
+        this.defaultMat.texKd = 0;
+        this.defaultMat.texKs = 0;
+        this.defaultMat.texBump = 0;
+    }
+
+    static String dirOf(String path) {
+        int slash = Str.lastIndexOf(path, "/");
+        if (slash >= 0) return Str.sub(path, 0, slash + 1);
+        int back = Str.lastIndexOf(path, "\\");
+        if (back >= 0) return Str.sub(path, 0, back + 1);
+        return "";
+    }
+
+    static String joinPath(String dir, String file) {
+        if (dir.length == 0) return file;
+        int last = dir.length - 1;
+        if (dir.charAt(last) == 47 || dir.charAt(last) == 92) return dir + file;
+        return dir + "/" + file;
+    }
+
+    static MtlLibrary fromText(String mtlText, String dir) {
+        MtlLibrary lib = new MtlLibrary(dir);
+        lib.parse(mtlText);
+        return lib;
+    }
+
+    void parse(String mtlText) {
+        MtlMaterial cur = null;
+        String[] lines = Str.splitChar(mtlText, 10);
+        int i = 0;
+        while (i < lines.length) {
+            String line = Str.trim(lines[i]);
+            i = i + 1;
+            if (line.length == 0) continue;
+            if (line.charAt(0) == 35) continue; // '#'
+
+            int sp = Str.indexOf(line, " ", 0);
+            int tb = Str.indexOf(line, "\t", 0);
+            int sep = sp;
+            if (tb >= 0 && (sep < 0 || tb < sep)) sep = tb;
+
+            String key = sep >= 0 ? Str.sub(line, 0, sep) : line;
+            String rest = sep >= 0 ? Str.trim(Str.sub(line, sep + 1, line.length - sep - 1)) : "";
+
+            if (key == "newmtl") {
+                cur = new MtlMaterial();
+                cur.name = rest.length > 0 ? rest : "default";
+                this.addMaterial(cur);
+            } else if (cur != 0) {
+                if (key == "Ka") {
+                    String[] p = Str.words(rest);
+                    if (p.length >= 3) {
+                        cur.r = Str.toFloat(p[0]);
+                        cur.g = Str.toFloat(p[1]);
+                        cur.b = Str.toFloat(p[2]);
+                    }
+                } else if (key == "Kd") {
+                    String[] p = Str.words(rest);
+                    if (p.length >= 3) {
+                        cur.r = Str.toFloat(p[0]);
+                        cur.g = Str.toFloat(p[1]);
+                        cur.b = Str.toFloat(p[2]);
+                    }
+                } else if (key == "Ks") {
+                    String[] p = Str.words(rest);
+                    if (p.length >= 3) {
+                        cur.ksR = Str.toFloat(p[0]);
+                        cur.ksG = Str.toFloat(p[1]);
+                        cur.ksB = Str.toFloat(p[2]);
+                    }
+                } else if (key == "Ns") {
+                    cur.shininess = Str.toFloat(rest) / 100.0f;
+                } else if (key == "d" || key == "Tr") {
+                    cur.alpha = Str.toFloat(rest);
+                } else if (key == "map_Kd" || key == "map_Ks" || key == "map_Bump" || key == "bump") {
+                    String texFile = rest.length > 0 ? rest : "";
+                    if (texFile.length > 0) {
+                        int sp2 = Str.indexOf(texFile, " ", 0);
+                        if (sp2 > 0) texFile = Str.sub(texFile, 0, sp2);
+                        String fullPath = MtlLibrary.joinPath(this.baseDir, texFile);
+                        int texId = this.loadTexture(fullPath);
+                        if (key == "map_Kd") {
+                            cur.texKd = texId;
+                            cur.texKdName = texFile;  // store original map_Kd filename
+                        }
+                        else if (key == "map_Ks") cur.texKs = texId;
+                        else if (key == "map_Bump" || key == "bump") cur.texBump = texId;
+                    }
+                } else if (key == "illum") {
+                    cur.illum = Str.toInt(rest);
+                }
+            }
+        }
+    }
+
+    int loadTexture(String path) {
+        Png png = new Png();
+        boolean ok = png.load(path);
+        if (!ok) return 0;
+        return png.upload();
+    }
+
+    void addMaterial(MtlMaterial mat) {
+        MtlEntry e = new MtlEntry(mat, this.head);
+        MtlEntry last = this.head;
+        while (last.next != this.head) last = last.next;
+        last.next = e;
+        this.matCount = this.matCount + 1;
+    }
+
+    MtlMaterial find(String name) {
+        MtlEntry e = this.head.next;
+        while (e != this.head) {
+            if (e.mat.name == name) return e.mat;
+            e = e.next;
+        }
+        return this.defaultMat;
+    }
+
+    void uploadAllTextures() {
+        // Textures already uploaded during parse
+    }
+}

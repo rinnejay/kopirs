@@ -1,0 +1,195 @@
+// Png.kop — decoder PNG generik untuk lib/game (render/2d).
+//
+// Mendekode file PNG → piksel RGBA → tekstur GL. Modul generik: game
+// mana pun memakainya untuk memuat aset art (sprite, ikon, latar).
+//
+// Dukungan (cukup untuk aset yang dihasilkan alat):
+//   - bit depth 8, color type 6 (RGBA) atau 2 (RGB)
+//   - tanpa interlace (filter 0..5 didukung penuh)
+//
+// Pemakaian:
+//   Png p = new Png();
+//   if (p.load("assets/mine.png")) {
+//       int tex = p.upload();          // id tekstur (0 = gagal)
+//       int w = p.W;  int h = p.H;
+//   }
+//
+// Format keluaran `rgba`: W*H*4 elemen int, 1 byte per elemen
+// (urutan R,G,B,A) — persis konvensi Net.glCreateTexture.
+
+import File;
+import Compress;
+
+class Png {
+    int W;
+    int H;
+    int[] rgba;
+    boolean ok;
+    String err;
+
+    Png() {
+        this.W = 0;
+        this.H = 0;
+        this.rgba = new int[1];
+        this.ok = false;
+        this.err = "";
+    }
+
+    // ── util kecil ───────────────────────────────────────────────
+
+    int be32(int[] d, int o) {
+        return (d[o] << 24) | (d[o + 1] << 16) | (d[o + 2] << 8) | d[o + 3];
+    }
+
+    // cocokkan 4 huruf tipe chunk
+    boolean tag4(int[] d, int p, int a, int b, int c, int e) {
+        return d[p] == a && d[p + 1] == b && d[p + 2] == c && d[p + 3] == e;
+    }
+
+    // filter 4 (Paeth)
+    int paeth(int a, int b, int c) {
+        int p = a + b - c;
+        int pa = p - a; if (pa < 0) pa = 0 - pa;
+        int pb = p - b; if (pb < 0) pb = 0 - pb;
+        int pc = p - c; if (pc < 0) pc = 0 - pc;
+        if (pa <= pb && pa <= pc) return a;
+        if (pb <= pc) return b;
+        return c;
+    }
+
+    // ── dekoder ──────────────────────────────────────────────────
+
+    boolean load(String path) {
+        this.ok = false;
+        this.err = "";
+        uint8[] rb = File.readAllB(path);
+        return this.loadBytes(rb);
+    }
+
+    // dekode dari byte PNG yang sudah dibaca (mis. dari aset APK via
+    // Net.assetOpen/assetRead — builtin aset bekerja di desktop & Android).
+    boolean loadBytes(uint8[] rb) {
+        this.ok = false;
+        this.err = "";
+        int n = rb.length;
+        if (n < 16) { this.err = "file pendek"; return false; }
+        int[] d = new int[n];
+        for (int i = 0; i < n; i++) d[i] = rb[i] & 255;
+
+        // signature PNG
+        if (d[0] != 137 || d[1] != 80 || d[2] != 78 || d[3] != 71
+            || d[4] != 13 || d[5] != 10 || d[6] != 26 || d[7] != 10) {
+            this.err = "bukan PNG";
+            return false;
+        }
+
+        // pass 1: IHDR + total panjang IDAT
+        int iw = 0;
+        int ih = 0;
+        int depth = 0;
+        int ctype = 0;
+        int idatN = 0;
+        int p = 8;
+        while (p + 12 <= n) {
+            int len = this.be32(d, p);
+            if (len < 0 || p + 12 + len > n) { this.err = "chunk rusak"; return false; }
+            if (this.tag4(d, p + 4, 73, 72, 68, 82)) {           // IHDR
+                iw = this.be32(d, p + 8);
+                ih = this.be32(d, p + 12);
+                depth = d[p + 16];
+                ctype = d[p + 17];
+            } else if (this.tag4(d, p + 4, 73, 68, 65, 84)) {    // IDAT
+                idatN = idatN + len;
+            }
+            if (this.tag4(d, p + 4, 73, 69, 78, 68)) break;      // IEND
+            p = p + 12 + len;
+        }
+        if (iw < 1 || ih < 1) { this.err = "IHDR tidak ada"; return false; }
+        if (depth != 8) { this.err = "depth bukan 8"; return false; }
+        if (ctype != 6 && ctype != 2) { this.err = "colortype bukan 2/6"; return false; }
+        if (idatN < 1) { this.err = "IDAT tidak ada"; return false; }
+
+        // pass 2: kumpulkan data IDAT
+        int[] idat = new int[idatN];
+        int woff = 0;
+        p = 8;
+        while (p + 12 <= n) {
+            int len = this.be32(d, p);
+            if (len < 0 || p + 12 + len > n) break;
+            if (this.tag4(d, p + 4, 73, 68, 65, 84)) {
+                for (int i = 0; i < len; i++) idat[woff + i] = d[p + 8 + i];
+                woff = woff + len;
+            }
+            if (this.tag4(d, p + 4, 73, 69, 78, 68)) break;
+            p = p + 12 + len;
+        }
+
+        // inflate → data mentah terfilter (kapasitas eksplisit: stride*h)
+        int ch = ctype == 6 ? 4 : 3;
+        int rowN = iw * ch;
+        int stride = rowN + 1;
+        int[] raw = Compress.unzlibCap(idat, stride * ih);
+        if (raw.length < stride * ih) { this.err = "data kurang"; return false; }
+
+        // unfilter baris demi baris (5 filter)
+        int[] prev = new int[rowN];
+        int[] cur = new int[rowN];
+        this.rgba = new int[iw * ih * 4];
+        int ro = 0;
+        for (int y = 0; y < ih; y++) {
+            int f = raw[ro] & 255;
+            ro = ro + 1;
+            for (int i = 0; i < rowN; i++) {
+                int x = raw[ro + i] & 255;
+                int a = i >= ch ? cur[i - ch] : 0;
+                int b = prev[i];
+                int c = i >= ch ? prev[i - ch] : 0;
+                int v = x;
+                if (f == 1) v = x + a;
+                else if (f == 2) v = x + b;
+                else if (f == 3) v = x + (a + b) / 2;
+                else if (f >= 4) v = x + this.paeth(a, b, c);
+                cur[i] = v & 255;
+            }
+            ro = ro + rowN;
+            // salin ke keluaran RGBA
+            int oo = y * iw * 4;
+            for (int x = 0; x < iw; x++) {
+                int s = x * ch;
+                this.rgba[oo] = cur[s];
+                this.rgba[oo + 1] = cur[s + 1];
+                this.rgba[oo + 2] = cur[s + 2];
+                this.rgba[oo + 3] = ch == 4 ? cur[s + 3] : 255;
+                oo = oo + 4;
+            }
+            // ganti prev ↔ cur
+            int[] tmp = prev;
+            prev = cur;
+            cur = tmp;
+        }
+
+        this.W = iw;
+        this.H = ih;
+        this.ok = true;
+        return true;
+    }
+
+    // unggah ke GPU → id tekstur (0 = gagal). Konvensi alpha modul:
+    // PNG standar alpha 255 = opaque — glCreateTexture membaca
+    // 1 byte per elemen.
+    int upload() {
+        if (this.ok == false) return 0;
+        int id = Net.glCreateTexture(this.W, this.H, 0, this.rgba);
+        // tekstur model/dunia: linear + mipmap supaya tidak berkilau
+        // saat diperkecil (anti-aliasing tekstur/mesh).
+        if (id > 0) Net.glTexParams(id, 2, 1);
+        return id;
+    }
+
+    // ambil piksel terpaket 0xAARRGGBB (untuk inspeksi / CPU blit)
+    int pixel(int x, int y) {
+        int o = (y * this.W + x) * 4;
+        return (this.rgba[o + 3] << 24) | (this.rgba[o] << 16)
+             | (this.rgba[o + 1] << 8) | this.rgba[o + 2];
+    }
+}

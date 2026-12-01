@@ -1,0 +1,1495 @@
+// render/3d/Renderer3D.kop — rasterizer quad via GlesSubmit.
+//
+// Pipeline per draw:
+//   1. vertex dunia  = model * vert        (inline, tanpa alokasi)
+//   2. vertex klip   = viewProj * dunia    → NDC → layar (y ke bawah)
+//   3. backface cull (luas ter-tanda di ruang layar)
+//   4. NEAR CLIPPING: face yang sebagian vertex-nya di belakang kamera
+//      di-clip (Sutherland–Hodgman terhadap w >= 0.02) — tidak bolong
+//   5. painter sort  (ndc-z rata-rata, jauh → dekat)
+//   6. flat shading (normal dunia · cahaya) + fog jarak — warna final
+//      dihitung SEKALI saat collect (fCol), bukan per emit
+//   7. radius-cull pra-proyeksi: vertex di luar fog tidak diproyeksikan
+//
+// Scratch di-alokasi ulang otomatis kalau mesh lebih besar.
+
+import F;
+import Mesh;
+import Camera3D;
+import Mat4;
+import Vec4;
+import GlesSubmit;
+
+class Renderer3D {
+    // scratch transformasi
+    float[] wx; float[] wy; float[] wz;   // dunia
+    float[] sx; float[] sy; float[] sz;   // layar + ndc-z
+    float[] cX; float[] cY; float[] cZ; float[] cW;   // ruang klip
+    int[] vis;
+    int scratchCap;
+    int scratchFCap;
+
+    // scratch sort & shading
+    float[] fDepth;
+    int[] fOrder;
+    float[] fNx; float[] fNy; float[] fNz;
+    int[] fCol;    // warna final (shade × fog) per face terkumpul
+    int[] fClipP;  // pointer pool untuk face ter-clip (-1 = tidak)
+    int[] fClipN;  // jumlah vertex hasil clip (0 = tidak ter-clip)
+    int[] perm;    // counting sort: urutan collect-index (dekat→jauh)
+    int[] bTmp;    // counting sort: bucket per face
+    int[] cnt;     // counting sort: hitung bucket (513)
+    int[] zPass;   // tahap A: bucket-Z mesh yang lolos uji (maks 64)
+    int bucketOn;  // 1 = markBuckets sudah dijalankan untuk mesh ini
+    int[] fList;   // tahap A: face yang lolos cull
+    int[] vStamp;  // tahap B: stempel frame per vertex
+    int stamp;
+
+    // pool vertex hasil clipping (layar x,y + uv u,v)
+    float[] poolX; float[] poolY; float[] poolU; float[] poolV;
+    int poolN;
+    int poolCap;
+
+    // scratch clip Sutherland–Hodgman (face max 4 sisi → out max 5)
+    float[] clX; float[] clY; float[] clZ; float[] clW;
+    float[] clU; float[] clV;
+    float[] clSX; float[] clSY; float[] clSZ;
+    int clCount;          // jumlah vertex hasil clip terakhir
+    long dbgA;            // profil: tahap A (cull face)
+    long dbgB;            // profil: tahap B (transform vertex)
+    long dbgC;            // profil: tahap C (collect/shade)
+    long dbgE;            // profil: emit
+    long dbgT;            // profil: total drawTex
+    // statistik agregat (lintas mesh, tidak direset per draw) — dipakai
+    // profiler game: jumlah panggilan, face, mesh yang di-reject utuh.
+    int stCalls;
+    int stFaces;
+    int stDrawn;
+    int stCulled;
+    int stRejMesh;
+    long stMs;
+
+    float[] c16S;         // scratch quad 16 float
+    float[] prS;          // scratch proyeksi umum
+
+    // arah cahaya (dunia, menunjuk KE arah cahaya)
+    float lightX;
+    float lightY;
+    float lightZ;
+    int facesDrawn;
+    int facesCulled;
+    float cullX;          // pusat distance-cull (posisi kamera)
+    float cullZ;
+    float cullR2;         // kuadrat radius cull vertex (fogEnd + margin)
+
+    // specular (Blinn-Phong): untuk mobil mengkilap
+    float specStrength;   // intensitas highlight (0 = off)
+    int specPower;        // eksponen gloss (tinggi = tajam)
+    // ── showroom (tiru FS di 2_Web_Viewer) ──
+    // envRefl > 0 → shading Fresnel + pantulan lingkungan + ACES.
+    // flat = 1 → warna per-face apa adanya (lantai/kisi, tanpa shade).
+    float envRefl;
+    int flat;
+    float[] envOut;       // scratch 3 komponen hasil envSample
+    // tint pengali RGB sebelum tone map (pass cermin = kebiruan gelap)
+    float tintR;
+    float tintG;
+    float tintB;
+    float cullY;          // Y kamera untuk view vector (opsional)
+    int cullFlip;         // 1 = balik aturan cull (draw pass cermin)
+    // 1 = orientasi normal tiap face dibalik menghadap kamera sebelum
+    // shading. Berguna untuk aset yang wind-nya tidak konsisten (permukaan
+    // jalan GTASA sudah benar, rumah justru terbalik). Default 0 supaya
+    // perilaku renderer lama tidak berubah.
+    int twoSided;
+    int rigid;            // 1 = matriks model rotasi+skala seragam → normal = R·n
+    float nsc;            // 1/skala untuk normal di atas
+    float specRefD;       // jarak kamera→pusat mesh (tebakan awal normalisasi)
+    float specRefR;       // 1/specRefD (Newton reciprocal, 0 = pakai sqrt)
+    int specHalf;         // specPower/2 untuk pangkat genap; -1 = fallback F.pow
+    float bandY0;         // pita layar untuk render paralel (y0..y1 px)
+    float bandY1;
+    int bandOn;           // 0 = semua face
+
+    // fog jarak (depth cue): quads jauh melorot ke warna horizon
+    float fogStart;       // mulai memudar (meter)
+    float fogEnd;         // habis di sini (meter)
+    float fogStart2;      // kuadrat (early-out tanpa sqrt)
+    float fogEnd2;
+    float fogInv;         // 1 / (fogEnd - fogStart)
+    int fogR;
+    int fogG;
+    int fogB;
+
+    Renderer3D() {
+        this.scratchCap = 0;
+        this.scratchFCap = 0;
+        this.lightX = -0.5f;
+        this.lightY = -1.0f;
+        this.lightZ = -0.35f;
+        this.specStrength = 0.0f;
+        this.specPower = 1;
+        this.specRefR = 0.0f;
+        this.specHalf = -1;
+        this.envRefl = 0.0f;
+        this.flat = 0;
+        this.envOut = new float[3];
+        this.tintR = 1.0f;
+        this.tintG = 1.0f;
+        this.tintB = 1.0f;
+        this.cullFlip = 0;
+        this.twoSided = 0;
+        this.cullY = 0.0f;
+        this.bandOn = 0;
+        this.bandY0 = 0.0f;
+        this.bandY1 = 720.0f;
+        this.facesDrawn = 0;
+        this.facesCulled = 0;
+        this.stCalls = 0;
+        this.stFaces = 0;
+        this.stDrawn = 0;
+        this.stCulled = 0;
+        this.stRejMesh = 0;
+        this.stMs = 0;
+        this.cullX = 0.0f;
+        this.cullZ = 0.0f;
+        this.fogStart = 100000.0f;
+        this.fogEnd = 200000.0f;
+        this.fogStart2 = this.fogStart * this.fogStart;
+        this.fogEnd2 = this.fogEnd * this.fogEnd;
+        this.fogInv = 1.0f / (this.fogEnd - this.fogStart);
+        this.fogR = 140;
+        this.fogG = 199;
+        this.fogB = 235;
+        this.cullR2 = 202500.0f;
+        this.prS = new float[8];
+        this.c16S = new float[16];
+        this.cnt = new int[513];
+        this.zPass = new int[64];
+        this.bucketOn = 0;
+        this.stamp = 0;
+        this.clX = new float[8];
+        this.clY = new float[8];
+        this.clZ = new float[8];
+        this.clW = new float[8];
+        this.clU = new float[8];
+        this.clV = new float[8];
+        this.clSX = new float[8];
+        this.clSY = new float[8];
+        this.clSZ = new float[8];
+        this.poolCap = 256;
+        this.poolX = new float[this.poolCap];
+        this.poolY = new float[this.poolCap];
+        this.poolU = new float[this.poolCap];
+        this.poolV = new float[this.poolCap];
+        this.poolN = 0;
+    }
+
+    // nolkan statistik agregat (dipanggil profiler sekali per frame)
+    void resetStats() {
+        this.stCalls = 0;
+        this.stFaces = 0;
+        this.stDrawn = 0;
+        this.stCulled = 0;
+        this.stRejMesh = 0;
+        this.stMs = 0;
+    }
+
+    // aktifkan specular (Blinn-Phong half-vector).
+    // strength: intensitas tambah putih (0..1+). power: eksponen (1..128).
+    void setSpec(float strength, int power) {
+        this.specStrength = strength;
+        this.specPower = power;
+        this.specHalf = -1;
+        if (power >= 2 && power % 2 == 0) this.specHalf = power / 2;
+    }
+
+    // orientasi normal dua sisi: 1 = normal dibalik menghadap kamera
+    // sebelum shading (aset dengan winding tidak konsisten).
+    void setTwoSided(int v) {
+        this.twoSided = v;
+    }
+
+    void setLight(float x, float y, float z) {
+        float l = F.sqrt(x * x + y * y + z * z);
+        if (l < 0.00001f) l = 1.0f;
+        this.lightX = x / l;
+        this.lightY = y / l;
+        this.lightZ = z / l;
+    }
+
+    // atur fog: mulai memudar di start m, habis di end m, warna horizon
+    void setFog(float start, float end, int col) {
+        this.fogStart = start;
+        this.fogEnd = end;
+        this.fogStart2 = start * start;
+        this.fogEnd2 = end * end;
+        float span = end - start;
+        this.fogInv = span > 0.00001f ? 1.0f / span : 0.0f;
+        this.fogR = (col >> 16) & 255;
+        this.fogG = (col >> 8) & 255;
+        this.fogB = col & 255;
+        // cull vertex sedikit di luar fog — face di batas tetap utuh
+        float rr = end + 40.0f;
+        this.cullR2 = rr * rr;
+    }
+
+    // campur warna ke arah fog berdasar jarak kamera (meter)
+    int fogMix(int color, float dx, float dz) {
+        float d2 = dx * dx + dz * dz;
+        // di dalam fogStart (atau fog tidak aktif) → warna asli, tanpa sqrt
+        if (d2 <= this.fogStart2 || this.fogInv <= 0.0f) return color;
+        int a = (color >> 24) & 255;
+        // lewat fogEnd → warna horizon penuh, tanpa sqrt/blend
+        if (d2 >= this.fogEnd2)
+            return (a << 24) | (this.fogR << 16) | (this.fogG << 8) | this.fogB;
+        float f = (F.sqrt(d2) - this.fogStart) * this.fogInv;
+        if (f > 1.0f) f = 1.0f;
+        int r8 = (color >> 16) & 255;
+        int g8 = (color >> 8) & 255;
+        int b8 = color & 255;
+        int r2 = r8 + (int)((this.fogR - r8) * f);
+        int g2 = g8 + (int)((this.fogG - g8) * f);
+        int b2 = b8 + (int)((this.fogB - b8) * f);
+        // alpha dipertahankan (lantai showroom semi-tembus pandang)
+        return (a << 24) | (r2 << 16) | (g2 << 8) | b2;
+    }
+
+    // ── showroom: pantulan lingkungan analitik (tiru sampleEnvironment) ──
+    // R = arah pantul (world), L = arah matahari. Hasil di out[0..2] (0..1+).
+    void envSample(float rx, float ry, float rz, float[] out) {
+        // horizon / zenith / ground (nilai shader referensi)
+        float skyR = 0.76f; float skyG = 0.85f; float skyB = 0.95f;
+        if (ry >= 0.0f) {
+            float t = ry;
+            if (t > 1.0f) t = 1.0f;
+            t = F.pow(t, 0.55f);
+            out[0] = 0.76f + (0.15f - 0.76f) * t;
+            out[1] = 0.85f + (0.44f - 0.85f) * t;
+            out[2] = 0.95f + (0.88f - 0.95f) * t;
+        } else {
+            float t = 0.0f - ry * 4.5f;
+            if (t > 1.0f) t = 1.0f;
+            out[0] = 0.76f + (0.10f - 0.76f) * t;
+            out[1] = 0.85f + (0.12f - 0.85f) * t;
+            out[2] = 0.95f + (0.16f - 0.95f) * t;
+        }
+        float sa = rx * this.lightX + ry * this.lightY + rz * this.lightZ;
+        if (sa < 0.0f) sa = 0.0f;
+        float halo = F.pow(sa, 20.0f) * 0.45f;
+        float disc = 0.0f;
+        if (sa > 0.996f) {
+            float w = (sa - 0.996f) / 0.0032f;
+            if (w > 1.0f) w = 1.0f;
+            disc = w * 2.5f;
+        }
+        float sun = halo + disc;
+        out[0] = out[0] + 1.00f * sun;
+        out[1] = out[1] + 0.95f * sun;
+        out[2] = out[2] + 0.85f * sun;
+    }
+
+    float aces(float x) {
+        if (x < 0.0f) x = 0.0f;
+        float v = (x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f);
+        if (v < 0.0f) v = 0.0f;
+        if (v > 1.0f) v = 1.0f;
+        return v;
+    }
+
+    // Warna per-face dengan Fresnel clearcoat + environment + ACES.
+    // Sama seperti FS_SRC di OBJ_Readers_All_Engines/2_Web_Viewer.
+    int shadeEnv(int color, float nx, float ny, float nz,
+                 float wx, float wy, float wz) {
+        // Renderer3D menghitung normal Newell menghadap JAUH dari kamera
+        // (konvensi cull area<0). Shader referensi memakai normal luar →
+        // balik di sini supaya N·L dan Fresnel benar.
+        nx = 0.0f - nx; ny = 0.0f - ny; nz = 0.0f - nz;
+        float vx = this.cullX - wx;
+        float vy = this.cullY - wy;
+        float vz = this.cullZ - wz;
+        float vl = F.sqrt(vx * vx + vy * vy + vz * vz);
+        if (vl < 0.00001f) vl = 1.0f;
+        vx = vx / vl; vy = vy / vl; vz = vz / vl;
+
+        float lx = this.lightX;
+        float ly = this.lightY;
+        float lz = this.lightZ;
+
+        float albR = ((color >> 16) & 255) / 255.0f;
+        float albG = ((color >> 8) & 255) / 255.0f;
+        float albB = (color & 255) / 255.0f;
+
+        // hemisphere ambient + diffuse
+        float ndl = nx * lx + ny * ly + nz * lz;
+        if (ndl < 0.0f) ndl = 0.0f;
+        float hemi = 0.5f + 0.5f * ny;
+        float ambR = 0.16f + (0.42f - 0.16f) * hemi;
+        float ambG = 0.18f + (0.48f - 0.18f) * hemi;
+        float ambB = 0.22f + (0.58f - 0.22f) * hemi;
+        float difR = albR * (ambR + 1.05f * ndl);
+        float difG = albG * (ambG + 1.00f * ndl);
+        float difB = albB * (ambB + 0.94f * ndl);
+
+        // Blinn-Phong specular (pow 64, 0.65)
+        float hx = lx + vx;
+        float hy = ly + vy;
+        float hz = lz + vz;
+        float hl = F.sqrt(hx * hx + hy * hy + hz * hz);
+        if (hl < 0.00001f) hl = 1.0f;
+        hx = hx / hl; hy = hy / hl; hz = hz / hl;
+        float ndh = nx * hx + ny * hy + nz * hz;
+        if (ndh < 0.0f) ndh = 0.0f;
+        float spec = F.pow(ndh, 64.0f) * 0.65f;
+
+        // Schlick Fresnel F0 = 0.06, power 4
+        float ndv = nx * vx + ny * vy + nz * vz;
+        if (ndv < 0.0f) ndv = 0.0f;
+        float om = 1.0f - ndv;
+        float fres = 0.06f + 0.94f * F.pow(om, 4.0f);
+
+        // arah pantul: R = 2(N·V)N - V
+        float rx = 2.0f * ndv * nx - vx;
+        float ry = 2.0f * ndv * ny - vy;
+        float rz = 2.0f * ndv * nz - vz;
+        float[] env = this.envOut;
+        this.envSample(rx, ry, rz, env);
+
+        float refl = fres * this.envRefl;
+        if (refl > 0.92f) refl = 0.92f;
+        float litR = difR + (env[0] - difR) * refl + 1.00f * spec * this.envRefl;
+        float litG = difG + (env[1] - difG) * refl + 0.97f * spec * this.envRefl;
+        float litB = difB + (env[2] - difB) * refl + 0.92f * spec * this.envRefl;
+        litR = litR * this.tintR;
+        litG = litG * this.tintG;
+        litB = litB * this.tintB;
+
+        int r2 = (int)(this.aces(litR) * 255.0f);
+        int g2 = (int)(this.aces(litG) * 255.0f);
+        int b2 = (int)(this.aces(litB) * 255.0f);
+        if (r2 > 255) r2 = 255;
+        if (g2 > 255) g2 = 255;
+        if (b2 > 255) b2 = 255;
+        return (color >> 24 & 255) << 24 | (r2 << 16) | (g2 << 8) | b2;
+    }
+
+    // kali komponen rgb dengan skalar (shading)
+    int shade(int color, float k) {
+        int a = color >> 24 & 255;
+        int r8 = (color >> 16) & 255;
+        int g8 = (color >> 8) & 255;
+        int b8 = color & 255;
+        int r2 = (int)(r8 * k);
+        int g2 = (int)(g8 * k);
+        int b2 = (int)(b8 * k);
+        if (r2 > 255) r2 = 255;
+        if (g2 > 255) g2 = 255;
+        if (b2 > 255) b2 = 255;
+        return (a << 24) | (r2 << 16) | (g2 << 8) | b2;
+    }
+
+    // shade + specular white highlight: result = shade(color,k) + specW*255
+    // specW: kontribusi putih (0..1+). Digunakan saat specStrength > 0.
+    int shadeSpec(int color, float k, float specW) {
+        int a = color >> 24 & 255;
+        int r8 = (color >> 16) & 255;
+        int g8 = (color >> 8) & 255;
+        int b8 = color & 255;
+        int sw = (int)(specW * 255.0f);
+        int r2 = (int)(r8 * k) + sw;
+        int g2 = (int)(g8 * k) + sw;
+        int b2 = (int)(b8 * k) + sw;
+        if (r2 > 255) r2 = 255;
+        if (g2 > 255) g2 = 255;
+        if (b2 > 255) b2 = 255;
+        return (a << 24) | (r2 << 16) | (g2 << 8) | b2;
+    }
+
+    void ensure(int vCap, int fCap) {
+        if (this.scratchCap >= vCap && this.scratchFCap >= fCap) return;
+        this.scratchCap = vCap;
+        this.scratchFCap = fCap;
+        this.wx = new float[vCap];
+        this.wy = new float[vCap];
+        this.wz = new float[vCap];
+        this.sx = new float[vCap];
+        this.sy = new float[vCap];
+        this.sz = new float[vCap];
+        this.vis = new int[vCap];
+        this.cX = new float[vCap];
+        this.cY = new float[vCap];
+        this.cZ = new float[vCap];
+        this.cW = new float[vCap];
+        this.fDepth = new float[fCap];
+        this.fOrder = new int[fCap];
+        this.fNx = new float[fCap];
+        this.fNy = new float[fCap];
+        this.fNz = new float[fCap];
+        this.fCol = new int[fCap];
+        this.fClipP = new int[fCap];
+        this.fClipN = new int[fCap];
+        this.perm = new int[fCap];
+        this.bTmp = new int[fCap];
+        this.fList = new int[fCap];
+        this.vStamp = new int[vCap];
+    }
+
+    // pool clipping: tumbuh bila tidak cukup untuk 1 face lagi
+    void ensurePool() {
+        if (this.poolN + 10 <= this.poolCap) return;
+        int nc = this.poolCap * 2;
+        float[] nx = new float[nc];
+        float[] ny = new float[nc];
+        float[] nu = new float[nc];
+        float[] nv = new float[nc];
+        int i = 0;
+        while (i < this.poolN) {
+            nx[i] = this.poolX[i];
+            ny[i] = this.poolY[i];
+            nu[i] = this.poolU[i];
+            nv[i] = this.poolV[i];
+            i = i + 1;
+        }
+        this.poolX = nx;
+        this.poolY = ny;
+        this.poolU = nu;
+        this.poolV = nv;
+        this.poolCap = nc;
+    }
+
+    // ── tahap A pra-uji per bucket-Z (mesh dunia panjang) ──
+    // Satu uji AABB per ~8 face: tolak jarak (fog), tolak "seluruh bucket
+    // di belakang kamera" (w linear → min/max di sudut AABB), dan tolak
+    // layar (pusat + radius konservatif). Face di bucket mati dilewati
+    // tanpa transform apa pun.
+    void markBuckets(Mesh m, float[] vm) {
+        this.bucketOn = 0;
+        int nz = m.zN;
+        if (nz <= 0) return;
+        this.bucketOn = 1;
+        int[] zPass = this.zPass;
+        int[] zStart = m.zStart;
+        int[] zBkt = m.zBkt;
+        float[] zMnX = m.zMinX; float[] zMxX = m.zMaxX;
+        float[] zMnZ = m.zMinZ; float[] zMxZ = m.zMaxZ;
+        float cullX = this.cullX;
+        float cullZ = this.cullZ;
+        float cullR2 = this.cullR2;
+        float b0 = vm[3]; float b1 = vm[7];
+        float b2 = vm[11]; float b3 = vm[15];
+        float byMin = m.bMinY; float byMax = m.bMaxY;
+        int culled = this.facesCulled;
+        int b = 0;
+        while (b < nz) {
+            int s0 = zStart[b];
+            int s1 = zStart[b + 1];
+            if (s1 <= s0) { zPass[b] = 0; b = b + 1; continue; }
+            float mnx = zMnX[b]; float mxx = zMxX[b];
+            float mnz = zMnZ[b]; float mxz = zMxZ[b];
+            float qx = cullX;
+            if (qx < mnx) qx = mnx;
+            else if (qx > mxx) qx = mxx;
+            float qz = cullZ;
+            if (qz < mnz) qz = mnz;
+            else if (qz > mxz) qz = mxz;
+            float ddx = qx - cullX;
+            float ddz = qz - cullZ;
+            if (ddx * ddx + ddz * ddz > cullR2) {
+                zPass[b] = 0;
+                culled = culled + (s1 - s0);
+                b = b + 1;
+                continue;
+            }
+            // min / max w atas 8 sudut AABB (w = bidang linear)
+            float t1 = b0 < 0.0f ? b0 * mxx : b0 * mnx;
+            float t2 = b1 < 0.0f ? b1 * byMax : b1 * byMin;
+            float t3 = b2 < 0.0f ? b2 * mxz : b2 * mnz;
+            float wlo = b3 + t1 + t2 + t3;
+            t1 = b0 > 0.0f ? b0 * mxx : b0 * mnx;
+            t2 = b1 > 0.0f ? b1 * byMax : b1 * byMin;
+            t3 = b2 > 0.0f ? b2 * mxz : b2 * mnz;
+            float whi = b3 + t1 + t2 + t3;
+            if (whi < 0.02f) {
+                zPass[b] = 0;        // seluruh bucket di belakang kamera
+                culled = culled + (s1 - s0);
+                b = b + 1;
+                continue;
+            }
+            // uji layar konservatif pada pusat + radius bucket
+            float ccx = (mnx + mxx) * 0.5f;
+            float ccy = (byMin + byMax) * 0.5f;
+            float ccz = (mnz + mxz) * 0.5f;
+            float cw = b0 * ccx + b1 * ccy + b2 * ccz + b3;
+            int ok = 1;
+            if (cw > 0.02f) {
+                float hx = (mxx - mnx) * 0.5f;
+                float hy = (byMax - byMin) * 0.5f;
+                float hz = (mxz - mnz) * 0.5f;
+                float r2 = hx * hx + hy * hy + hz * hz;
+                float cpx = vm[0] * ccx + vm[4] * ccy + vm[8] * ccz + vm[12];
+                float cpy = vm[1] * ccx + vm[5] * ccy + vm[9] * ccz + vm[13];
+                float m3 = cw * 3.0f;
+                float px = cpx - m3;
+                if (px > 0.0f && px * px > r2) ok = 0;
+                px = cpx + m3;
+                if (px < 0.0f && px * px > r2) ok = 0;
+                float py = cpy - m3;
+                if (py > 0.0f && py * py > r2) ok = 0;
+                py = cpy + m3;
+                if (py < 0.0f && py * py > r2) ok = 0;
+            }
+            if (ok == 1) {
+                zPass[b] = 1;
+            } else {
+                zPass[b] = 0;
+                culled = culled + (s1 - s0);
+            }
+            b = b + 1;
+        }
+        this.facesCulled = culled;
+    }
+
+    // ── draw polos: semua pemanggil memakai tekstur putih — UV mesh
+    // tak berpengaruh (whiteTex putih di UV mana pun) → satu pipeline
+    // yang sama dengan varian bertekstur.
+    void draw(Mesh m, Mat4 model, Camera3D cam, GlesSubmit g,
+              float sw, float sh, int baseColor) {
+        this.drawTex(m, model, cam, g, sw, sh, baseColor);
+    }
+
+    // set pusat cull/fog manual — dipakai billboard partikel yang
+    // dirender tanpa melewati draw() mesh (kalau tidak, cull = (0,0)
+    // dan partikel di z=2000 tampil sebagai kotak penuh kabut).
+    void cullAt(float x, float y, float z) {
+        this.cullX = x;
+        this.cullY = y;
+        this.cullZ = z;
+    }
+
+    // batasi render ke pita layar [y0,y1] px (render paralel per band).
+    void setBand(float y0, float y1) {
+        this.bandY0 = y0;
+        this.bandY1 = y1;
+        this.bandOn = 1;
+    }
+
+    // pita vertikal (kolom) — sama secara internal: bandY0/1 = x0/x1 px.
+    void setBandX(float x0, float x1) {
+        this.bandY0 = x0;
+        this.bandY1 = x1;
+        this.bandOn = 1;
+    }
+
+    void clearBand() {
+        this.bandOn = 0;
+    }
+
+    // sprite menghadap kamera (billboard): fondasi partikel/efek.
+    // Pusat (px,py,pz) dunia, ukuran meter; tekstur diikat pemanggil.
+    void drawBillboard(float px, float py, float pz, float size,
+                       Camera3D cam, GlesSubmit g, float sw, float sh,
+                       int color) {
+        float[] pr = this.prS;
+        int ok = cam.projectFast(px, py, pz, sw, sh, pr);
+        if (ok == 0) return;
+        float w = pr[3];
+        if (w < 0.05f) return;
+        // 1/w proporsional perspektif → ukuran layar
+        float s2 = size / w * 300.0f;
+        if (s2 < 1.0f) return;
+        float cxx = pr[0];
+        float cyy = pr[1];
+        float[] c16 = this.c16S;
+        c16[0] = cxx - s2; c16[1] = cyy - s2; c16[2] = 0.0f; c16[3] = 0.0f;
+        c16[4] = cxx + s2; c16[5] = cyy - s2; c16[6] = 1.0f; c16[7] = 0.0f;
+        c16[8] = cxx + s2; c16[9] = cyy + s2; c16[10] = 1.0f; c16[11] = 1.0f;
+        c16[12] = cxx - s2; c16[13] = cyy + s2; c16[14] = 0.0f; c16[15] = 1.0f;
+        g.drawCornersUV(c16, this.fogMix(color, px - this.cullX, pz - this.cullZ));
+        this.facesDrawn = this.facesDrawn + 1;
+    }
+
+    // ── varian bertekstur: UV mesh dikirim per sudut, warna =
+    // tint × shade × fog. Tekstur diikat pemanggil lewat
+    // g.bindTexture(id) SEBELUM memanggil method ini.
+    void drawTex(Mesh m, Mat4 model, Camera3D cam, GlesSubmit g,
+                 float sw, float sh, int baseColor) {
+        m.autoUVFaces();
+        this.ensure(m.vCap, m.fCap);
+        this.facesDrawn = 0;
+        this.facesCulled = 0;
+        this.cullX = cam.pos.x;
+        this.cullY = cam.pos.y;
+        this.cullZ = cam.pos.z;
+        this.poolN = 0;
+        this.dbgA = 0; this.dbgB = 0; this.dbgC = 0; this.dbgE = 0;
+        long _ts = Net.mono();
+        this.stCalls = this.stCalls + 1;
+        this.stFaces = this.stFaces + m.fCount;
+
+        float[] mm = model.m;
+        Mat4 vp = cam.viewProj;
+        float[] vm = vp.m;
+        this.stamp = this.stamp + 1;
+
+        // TAHAP 0 — reject SATU MESH sekaligus: bounding sphere mesh
+        // (bounds lokal di-transform + skala matriks) vs radius cull.
+        // Mesh jauh tidak menyentuh loop face sama sekali.
+        // Sekalian: deteksi matriks identitas → fast-path (dunia =
+        // lokal; normal mesh hasil build langsung dipakai).
+        int idm = 1;
+        if (mm[0] != 1.0f || mm[5] != 1.0f || mm[10] != 1.0f
+                || mm[12] != 0.0f || mm[13] != 0.0f || mm[14] != 0.0f
+                || mm[1] != 0.0f || mm[2] != 0.0f || mm[4] != 0.0f
+                || mm[6] != 0.0f || mm[8] != 0.0f || mm[9] != 0.0f) {
+            idm = 0;
+        }
+        float mcx = (m.bMinX + m.bMaxX) * 0.5f;
+        float mcy = (m.bMinY + m.bMaxY) * 0.5f;
+        float mcz = (m.bMinZ + m.bMaxZ) * 0.5f;
+        float mhx = (m.bMaxX - m.bMinX) * 0.5f;
+        float mhy = (m.bMaxY - m.bMinY) * 0.5f;
+        float mhz = (m.bMaxZ - m.bMinZ) * 0.5f;
+        // pusat mesh di dunia (dipakai untuk seed jarak specular)
+        float mcxW = mcx; float mcyW = mcy; float mczW = mcz;
+        // normal mesh boleh diputar langsung (bukan Newell per face) bila
+        // matriks model = rotasi * skala seragam (det > 0). Mobil memakai
+        // T*Ry*Rz*Rx → jalur ini, hemat sqrt+Newell tiap face.
+        this.rigid = 0;
+        this.nsc = 1.0f;
+        if (idm == 1) {
+            this.rigid = 1;
+        } else {
+            mcxW = mm[0] * mcx + mm[4] * mcy + mm[8] * mcz + mm[12];
+            mcyW = mm[1] * mcx + mm[5] * mcy + mm[9] * mcz + mm[13];
+            mczW = mm[2] * mcx + mm[6] * mcy + mm[10] * mcz + mm[14];
+        }
+        if (idm == 1) {
+            // AABB lokal = dunia: pakai jarak ke kotak terdekat, bukan
+            // pusat+radius. Mesh memanjang (jalan 550 m, chunk dunia)
+            // jadi bisa di-reject walau pusatnya jauh di luar fog.
+            float qx = this.cullX;
+            if (qx < m.bMinX) qx = m.bMinX;
+            else if (qx > m.bMaxX) qx = m.bMaxX;
+            float qz = this.cullZ;
+            if (qz < m.bMinZ) qz = m.bMinZ;
+            else if (qz > m.bMaxZ) qz = m.bMaxZ;
+            float qdx = qx - this.cullX;
+            float qdz = qz - this.cullZ;
+            if (qdx * qdx + qdz * qdz > this.cullR2) {
+                this.facesCulled = this.facesCulled + m.fCount;
+                this.stCulled = this.stCulled + this.facesCulled;
+                this.stRejMesh = this.stRejMesh + 1;
+                return;
+            }
+        } else {
+            float wmx = mm[0] * mcx + mm[4] * mcy + mm[8] * mcz + mm[12];
+            float wmy = mm[1] * mcx + mm[5] * mcy + mm[9] * mcz + mm[13];
+            float wmz = mm[2] * mcx + mm[6] * mcy + mm[10] * mcz + mm[14];
+            float s0r = mm[0] * mm[0] + mm[1] * mm[1] + mm[2] * mm[2];
+            float s1r = mm[4] * mm[4] + mm[5] * mm[5] + mm[6] * mm[6];
+            float s2r = mm[8] * mm[8] + mm[9] * mm[9] + mm[10] * mm[10];
+            // rotasi * skala seragam? (toleransi 0.05%; determinan > 0
+            // supaya cermin tidak membalik normal)
+            if (s0r > 1.0e-12f
+                    && s1r <= s0r * 1.0005f && s1r >= s0r * 0.9995f
+                    && s2r <= s0r * 1.0005f && s2r >= s0r * 0.9995f) {
+                float det = mm[0] * (mm[5] * mm[10] - mm[6] * mm[9])
+                          - mm[4] * (mm[1] * mm[10] - mm[2] * mm[9])
+                          + mm[8] * (mm[1] * mm[6] - mm[2] * mm[5]);
+                if (det > 0.0f) {
+                    this.rigid = 1;
+                    this.nsc = 1.0f / F.sqrt(s0r);
+                }
+            }
+            float smax = s0r;
+            if (s1r > smax) smax = s1r;
+            if (s2r > smax) smax = s2r;
+            float mwr2 = (mhx * mhx + mhy * mhy + mhz * mhz) * smax;
+            float mddx = wmx - this.cullX;
+            float mddz = wmz - this.cullZ;
+            if (mddx * mddx + mddz * mddz - mwr2 > this.cullR2) {
+                this.facesCulled = this.facesCulled + m.fCount;
+                this.stCulled = this.stCulled + this.facesCulled;
+                this.stRejMesh = this.stRejMesh + 1;
+                return;
+            }
+        }
+
+        // seed jarak kamera→pusat mesh untuk normalisasi view specular.
+        // Satu sqrt per draw call; per face cukup 2 langkah Newton resiprokal.
+        this.specRefR = 0.0f;
+        if (this.specStrength > 0.0f) {
+            float sdx = this.cullX - mcxW;
+            float sdy = this.cullY - mcyW;
+            float sdz = this.cullZ - mczW;
+            float sd2 = sdx * sdx + sdy * sdy + sdz * sdz;
+            if (sd2 > 0.0001f) this.specRefR = 1.0f / F.sqrt(sd2);
+        }
+
+        int ns = 0;
+        // pra-uji bucket-Z: mesh identitas besar (pasir/jalan/marka) cukup
+        // diuji per kelompok. bucketOn=0 → jalur per-face biasa.
+        this.bucketOn = 0;
+        if (idm == 1) this.markBuckets(m, vm);
+        int bucketOn = this.bucketOn;
+        int[] zPass = this.zPass;
+        int[] zBkt = m.zBkt;
+        float[] fcx = m.fcx;
+        float[] fcy = m.fcy;
+        float[] fcz = m.fcz;
+        float[] frad2 = m.frad2;
+        int[] fList = this.fList;
+        float cullX = this.cullX;
+        float cullZ = this.cullZ;
+        float cullR2 = this.cullR2;
+        int culled = this.facesCulled;
+        int bandOn = this.bandOn;
+        float bandY0 = this.bandY0;
+        float bandY1 = this.bandY1;
+        float sh2 = sh * sh;
+        int f = 0;
+        while (f < m.fCount) {
+            if (bucketOn == 1 && zPass[zBkt[f]] == 0) {
+                // sudah dihitung sekali oleh markBuckets()
+                f = f + 1;
+                continue;
+            }
+            float bx = fcx[f];
+            float by = fcy[f];
+            float bz = fcz[f];
+            float wbx = bx;
+            float wby = by;
+            float wbz = bz;
+            if (idm == 0) {
+                wbx = mm[0] * bx + mm[4] * by + mm[8] * bz + mm[12];
+                wby = mm[1] * bx + mm[5] * by + mm[9] * bz + mm[13];
+                wbz = mm[2] * bx + mm[6] * by + mm[10] * bz + mm[14];
+            }
+            float rad2 = frad2[f];
+            float ddx = wbx - cullX;
+            float ddz = wbz - cullZ;
+            if (ddx * ddx + ddz * ddz - rad2 > cullR2) {
+                culled = culled + 1;
+                f = f + 1;
+                continue;
+            }
+            // reject layar: pusat diproyeksikan, margin radius face.
+            // Dibandingkan kuadratik supaya tidak perlu sqrt per face.
+            float cbw = vm[3] * wbx + vm[7] * wby + vm[11] * wbz + vm[15];
+            if (cbw > 0.02f) {
+                // LOD subpiksel: lingkup proyeksi face < 0.6 px → tak
+                // mungkin terlihat. Dibuang sebelum transform (hemat
+                // tahap B/C/E sekaligus). rad2*sh² < (2*0.6*cbw)².
+                if (rad2 * sh2 < 1.44f * cbw * cbw) {
+                    culled = culled + 1;
+                    f = f + 1;
+                    continue;
+                }
+                float cbx = vm[0] * wbx + vm[4] * wby + vm[8] * wbz + vm[12];
+                float cby = vm[1] * wbx + vm[5] * wby + vm[9] * wbz + vm[13];
+                float m3 = cbw * 3.0f;
+                float px = cbx - m3;
+                if (px > 0.0f && px * px > rad2) {
+                    culled = culled + 1;
+                    f = f + 1;
+                    continue;
+                }
+                px = cbx + m3;
+                if (px < 0.0f && px * px > rad2) {
+                    culled = culled + 1;
+                    f = f + 1;
+                    continue;
+                }
+                float py = cby - m3;
+                if (py > 0.0f && py * py > rad2) {
+                    culled = culled + 1;
+                    f = f + 1;
+                    continue;
+                }
+                py = cby + m3;
+                if (py < 0.0f && py * py > rad2) {
+                    culled = culled + 1;
+                    f = f + 1;
+                    continue;
+                }
+                // filter pita layar (render paralel): face hanya diproses
+                // oleh worker yang memiliki pita pusatnya. Pita VERTIKAL
+                // (kolom layar) — lebih seimbang untuk scene jalan raya.
+                if (bandOn == 1) {
+                    float marg = F.sqrt(rad2) / cbw;
+                    float ndx = cbx / cbw;
+                    float sxc = (ndx * 0.5f + 0.5f) * sw;
+                    float sxm = marg * 0.5f * sw;
+                    if (sxc + sxm < bandY0 || sxc - sxm > bandY1) {
+                        culled = culled + 1;
+                        f = f + 1;
+                        continue;
+                    }
+                }
+            } else {
+                // pusat face di belakang kamera: hanya pita paling atas
+                // yang memproses (hindari gambar ganda antar band)
+                if (bandOn == 1 && bandY0 > 0.0f) {
+                    culled = culled + 1;
+                    f = f + 1;
+                    continue;
+                }
+            }
+            fList[ns] = f;
+            ns = ns + 1;
+            f = f + 1;
+        }
+        this.facesCulled = culled;
+
+        // TAHAP B — transform vertex HANYA milik face yang lolos
+        long _tA = Net.mono();
+        this.dbgA = _tA - _ts;
+        _ts = _tA;
+        // (stempel frame mencegah transform ganda pada vertex
+        // dipakai beberapa face)
+        this.transformFaces(m, ns, idm, mm, vm, sw, sh);
+        long _tB = Net.mono();
+        this.dbgB = _tB - _ts;
+        _ts = _tB;
+        int n = this.collectFaces(m, ns, idm, mm, sw, sh, baseColor);
+        long _tC = Net.mono();
+        this.dbgC = _tC - _ts;
+        _ts = _tC;
+        this.sortFaces(n);
+        this.emitFaces(m, g, n);
+        this.dbgE = Net.mono() - _ts;
+        this.stDrawn = this.stDrawn + this.facesDrawn;
+        this.stCulled = this.stCulled + this.facesCulled;
+        this.stMs = this.stMs + this.dbgA + this.dbgB + this.dbgC + this.dbgE;
+    }
+
+    // ── tahap B: transform vertex face lolos cull ──
+    void transformFaces(Mesh m, int ns, int idm, float[] mm, float[] vm,
+                        float sw, float sh) {
+        int[] fList = this.fList;
+        float cullX = this.cullX;
+        float cullZ = this.cullZ;
+        float cullR2 = this.cullR2;
+        int i2 = 0;
+        int[] vStamp = this.vStamp;
+        int stamp = this.stamp;
+        int[] mIdx = m.fIdx;
+        int[] mStart = m.fStart;
+        int[] mLen = m.fLen;
+        float[] m_vx = m.vx;
+        float[] m_vy = m.vy;
+        float[] m_vz = m.vz;
+        float[] wxa = this.wx; float[] wya = this.wy; float[] wza = this.wz;
+        float[] sxa = this.sx; float[] sya = this.sy; float[] sza = this.sz;
+        float[] cXa = this.cX; float[] cYa = this.cY; float[] cZa = this.cZ; float[] cWa = this.cW;
+        int[] visa = this.vis;
+        if (idm == 1) {
+            // fast-path identitas: dunia = lokal, tak perlu simpan wx/wy/wz
+            while (i2 < ns) {
+                int ff = fList[i2];
+                int s0 = mStart[ff];
+                int ln0 = mLen[ff];
+                int j0 = 0;
+                while (j0 < ln0) {
+                    int vi = mIdx[s0 + j0];
+                    if (vStamp[vi] == stamp) {
+                        j0 = j0 + 1;
+                        continue;
+                    }
+                    vStamp[vi] = stamp;
+                    float wxx = m_vx[vi];
+                    float wyy = m_vy[vi];
+                    float wzz = m_vz[vi];
+                    float cpx = vm[0] * wxx + vm[4] * wyy + vm[8] * wzz + vm[12];
+                    float cpy = vm[1] * wxx + vm[5] * wyy + vm[9] * wzz + vm[13];
+                    float cpz = vm[2] * wxx + vm[6] * wyy + vm[11] * wzz + vm[14];
+                    float cw = vm[3] * wxx + vm[7] * wyy + vm[11] * wzz + vm[15];
+                    cXa[vi] = cpx;
+                    cYa[vi] = cpy;
+                    cZa[vi] = cpz;
+                    cWa[vi] = cw;
+                    float ddx = wxx - cullX;
+                    float ddz = wzz - cullZ;
+                    if (ddx * ddx + ddz * ddz > cullR2 || cw < 0.02f) {
+                        visa[vi] = 0;
+                    } else {
+                        float invw = 1.0f / cw;
+                        float nx2 = cpx * invw;
+                        float ny2 = cpy * invw;
+                        if (nx2 < -3.0f || nx2 > 3.0f || ny2 < -3.0f || ny2 > 3.0f) {
+                            visa[vi] = 0;
+                        } else {
+                            visa[vi] = 1;
+                            sxa[vi] = (nx2 * 0.5f + 0.5f) * sw;
+                            sya[vi] = (0.5f - ny2 * 0.5f) * sh;
+                            sza[vi] = cw;
+                        }
+                    }
+                    j0 = j0 + 1;
+                }
+                i2 = i2 + 1;
+            }
+        } else {
+            while (i2 < ns) {
+                int ff = fList[i2];
+                int s0 = mStart[ff];
+                int ln0 = mLen[ff];
+                int j0 = 0;
+                while (j0 < ln0) {
+                    int vi = mIdx[s0 + j0];
+                    if (vStamp[vi] == stamp) {
+                        j0 = j0 + 1;
+                        continue;
+                    }
+                    vStamp[vi] = stamp;
+                    float lx = m_vx[vi];
+                    float ly = m_vy[vi];
+                    float lz = m_vz[vi];
+                    float wxx = mm[0] * lx + mm[4] * ly + mm[8] * lz + mm[12];
+                    float wyy = mm[1] * lx + mm[5] * ly + mm[9] * lz + mm[13];
+                    float wzz = mm[2] * lx + mm[6] * ly + mm[10] * lz + mm[14];
+                    wxa[vi] = wxx;
+                    wya[vi] = wyy;
+                    wza[vi] = wzz;
+                    float cpx = vm[0] * wxx + vm[4] * wyy + vm[8] * wzz + vm[12];
+                    float cpy = vm[1] * wxx + vm[5] * wyy + vm[9] * wzz + vm[13];
+                    float cpz = vm[2] * wxx + vm[6] * wyy + vm[10] * wzz + vm[14];
+                    float cw = vm[3] * wxx + vm[7] * wyy + vm[11] * wzz + vm[15];
+                    cXa[vi] = cpx;
+                    cYa[vi] = cpy;
+                    cZa[vi] = cpz;
+                    cWa[vi] = cw;
+                    float ddx = wxx - cullX;
+                    float ddz = wzz - cullZ;
+                    if (ddx * ddx + ddz * ddz > cullR2 || cw < 0.02f) {
+                        visa[vi] = 0;
+                    } else {
+                        float invw = 1.0f / cw;
+                        float nx2 = cpx * invw;
+                        float ny2 = cpy * invw;
+                        if (nx2 < -3.0f || nx2 > 3.0f || ny2 < -3.0f || ny2 > 3.0f) {
+                            visa[vi] = 0;
+                        } else {
+                            visa[vi] = 1;
+                            sxa[vi] = (nx2 * 0.5f + 0.5f) * sw;
+                            sya[vi] = (0.5f - ny2 * 0.5f) * sh;
+                            sza[vi] = cw;
+                        }
+                    }
+                    j0 = j0 + 1;
+                }
+                i2 = i2 + 1;
+            }
+        }
+    }
+
+    // ── tahap C: cull belakang, clip near, shade + fog ──
+    int collectFaces(Mesh m, int ns, int idm, float[] mm,
+                     float sw, float sh, int baseColor) {
+        int[] fList = this.fList;
+        int[] mIdx = m.fIdx;
+        int[] mStart = m.fStart;
+        int[] mLen = m.fLen;
+        float[] sxa = this.sx; float[] sya = this.sy; float[] sza = this.sz;
+        float[] cXa = this.cX; float[] cYa = this.cY;
+        float[] cZa = this.cZ; float[] cWa = this.cW;
+        float[] wxa = this.wx; float[] wya = this.wy; float[] wza = this.wz;
+        float[] fcx = m.fcx; float[] fcy = m.fcy; float[] fcz = m.fcz;
+        int[] visa = this.vis;
+        float cullX = this.cullX;
+        float cullZ = this.cullZ;
+        int n = 0;
+        float[] fDepthA = this.fDepth;
+        int[] fOrderA = this.fOrder;
+        float[] fNxA = this.fNx;
+        float[] fNyA = this.fNy;
+        float[] fNzA = this.fNz;
+        int[] fColA = this.fCol;
+        int[] fClipPA = this.fClipP;
+        int[] fClipNA = this.fClipN;
+        float[] clXa = this.clX;
+        float[] clYa = this.clY;
+        float[] clZa = this.clZ;
+        float[] clWa = this.clW;
+        float[] clUa = this.clU;
+        float[] clVa = this.clV;
+        float[] clSXa = this.clSX;
+        float[] clSYa = this.clSY;
+        float[] clSZa = this.clSZ;
+        float[] poolXa = this.poolX;
+        float[] poolYa = this.poolY;
+        float[] poolUa = this.poolU;
+        float[] poolVa = this.poolV;
+        float[] m_vu = m.vu;
+        float[] m_vv = m.vv;
+        float[] m_fnx = m.fnx;
+        float[] m_fny = m.fny;
+        float[] m_fnz = m.fnz;
+        int[] m_fCol = m.fCol;
+        int hasCol = m.hasCol;
+        int rigid = this.rigid;
+        float nsc = this.nsc;
+        float specRefR = this.specRefR;
+        int specHalf = this.specHalf;
+        float specStrength = this.specStrength;
+        float lightX = this.lightX;
+        float lightY = this.lightY;
+        float lightZ = this.lightZ;
+        float fogStart = this.fogStart;
+        float fogEnd = this.fogEnd;
+        float fogInv = this.fogInv;
+        int fogR = this.fogR;
+        int fogG = this.fogG;
+        int fogB = this.fogB;
+        int culled2 = this.facesCulled;
+        int i3 = 0;
+        while (i3 < ns) {
+            int fg = fList[i3];
+            int s = mStart[fg];
+            int ln = mLen[fg];
+            // satukan hitung visibilitas + area + depth dalam satu loop
+            int nv = 0;
+            float area = 0.0f;
+            float depth = 0.0f;
+            int j = 0;
+            while (j < ln) {
+                int a = mIdx[s + j];
+                int bj = j + 1;
+                if (bj == ln) bj = 0;
+                int b = mIdx[s + bj];
+                nv = nv + visa[a];
+                area = area + (sxa[b] - sxa[a]) * (sya[b] + sya[a]);
+                depth = depth + sza[a];
+                j = j + 1;
+            }
+            if (nv == 0) {
+                culled2 = culled2 + 1;
+                i3 = i3 + 1;
+                continue;
+            }
+            int clipMode = 0;
+            if (nv == ln) {
+                // utuh: area + depth dari layar (sudah terhitung di atas)
+                depth = depth / (float)ln;
+            } else {
+                // CAMPURAN → near clipping (Sutherland–Hodgman, w >= 0.02)
+                clipMode = 1;
+                int cn = 0;
+                j = 0;
+                while (j < ln) {
+                    int a = mIdx[s + j];
+                    int bj = j + 1;
+                    if (bj == ln) bj = 0;
+                    int b = mIdx[s + bj];
+                    float aw = cWa[a];
+                    float bw = cWa[b];
+                    int ain = aw >= 0.02f ? 1 : 0;
+                    int bin = bw >= 0.02f ? 1 : 0;
+                    if (ain == 1) {
+                        clXa[cn] = cXa[a];
+                        clYa[cn] = cYa[a];
+                        clZa[cn] = cZa[a];
+                        clWa[cn] = aw;
+                        clUa[cn] = m_vu[a];
+                        clVa[cn] = m_vv[a];
+                        cn = cn + 1;
+                    }
+                    if (ain != bin) {
+                        float t = (aw - 0.02f) / (aw - bw);
+                        clXa[cn] = cXa[a] + (cXa[b] - cXa[a]) * t;
+                        clYa[cn] = cYa[a] + (cYa[b] - cYa[a]) * t;
+                        clZa[cn] = cZa[a] + (cZa[b] - cZa[a]) * t;
+                        clWa[cn] = 0.02f;
+                        clUa[cn] = m_vu[a] + (m_vu[b] - m_vu[a]) * t;
+                        clVa[cn] = m_vv[a] + (m_vv[b] - m_vv[a]) * t;
+                        cn = cn + 1;
+                    }
+                    j = j + 1;
+                }
+                if (cn >= 3) {
+                    this.ensurePool();
+                    // proyeksikan ke layar + area + depth
+                    float dsum = 0.0f;
+                    int k = 0;
+                    while (k < cn) {
+                        float wi = clWa[k];
+                        float sxx = (clXa[k] / wi * 0.5f + 0.5f) * sw;
+                        float syy = (0.5f - clYa[k] / wi * 0.5f) * sh;
+                        clSXa[k] = sxx;
+                        clSYa[k] = syy;
+                        clSZa[k] = wi;  // depth linear (view-space)
+                        dsum = dsum + wi;
+                        k = k + 1;
+                    }
+                    depth = dsum / (float)cn;
+                    area = 0.0f;
+                    k = 0;
+                    while (k < cn) {
+                        int k2 = k + 1;
+                        if (k2 == cn) k2 = 0;
+                        area = area + (clSXa[k2] - clSXa[k]) * (clSYa[k2] + clSYa[k]);
+                        k = k + 1;
+                    }
+                    this.clCount = cn;
+                } else {
+                    // habis ter-clip (< 3 vertex tersisa)
+                    clipMode = 2;
+                }
+            }
+            int front = area < 0.0f ? 1 : 0;
+            if (this.cullFlip == 1) front = 1 - front;
+            // buang face subpiksel (|area| < 0.5 px²): tak terlihat, tapi
+            // tetap menghabiskan biaya collect+emit.
+            if (clipMode != 2 && front == 1 && (area <= -1.0f || area >= 1.0f)) {
+                fDepthA[n] = depth;
+                fOrderA[n] = fg;
+                // normal dunia: mesh identitas → pakai normal hasil
+                // build (fnx) tanpa hitung ulang; selain itu Newell
+                float nxx = 0.0f; float nyy = 0.0f; float nzz = 0.0f;
+                if (idm == 1) {
+                    nxx = m_fnx[fg];
+                    nyy = m_fny[fg];
+                    nzz = m_fnz[fg];
+                } else if (rigid == 1) {
+                    // rotasi*skala seragam: normal lokal ikut diputar
+                    float bnx = m_fnx[fg];
+                    float bny = m_fny[fg];
+                    float bnz = m_fnz[fg];
+                    nxx = (mm[0] * bnx + mm[4] * bny + mm[8] * bnz) * nsc;
+                    nyy = (mm[1] * bnx + mm[5] * bny + mm[9] * bnz) * nsc;
+                    nzz = (mm[2] * bnx + mm[6] * bny + mm[10] * bnz) * nsc;
+                } else {
+                    j = 0;
+                    while (j < ln) {
+                        int a = mIdx[s + j];
+                        int bj = j + 1;
+                        if (bj == ln) bj = 0;
+                        int b = mIdx[s + bj];
+                        nxx = nxx + (wya[a] - wya[b]) * (wza[a] + wza[b]);
+                        nyy = nyy + (wza[a] - wza[b]) * (wxa[a] + wxa[b]);
+                        nzz = nzz + (wxa[a] - wxa[b]) * (wya[a] + wya[b]);
+                        j = j + 1;
+                    }
+                    float l = F.sqrt(nxx * nxx + nyy * nyy + nzz * nzz);
+                    if (l < 0.00001f) l = 1.0f;
+                    nxx = nxx / l;
+                    nyy = nyy / l;
+                    nzz = nzz / l;
+                }
+                // pusat dunia face: dipakai untuk orientasi normal dua sisi
+                // dan untuk specular / env. Dihitung sekali di sini.
+                float gwx = 0.0f; float gwy = 0.0f; float gwz = 0.0f;
+                int needC = this.twoSided;
+                if (needC == 0 && (specStrength > 0.0f || this.envRefl > 0.0f)) needC = 1;
+                if (needC == 1) {
+                    if (idm == 1) {
+                        gwx = fcx[fg];
+                        gwy = fcy[fg];
+                        gwz = fcz[fg];
+                    } else {
+                        float gbx = fcx[fg];
+                        float gby = fcy[fg];
+                        float gbz = fcz[fg];
+                        gwx = mm[0] * gbx + mm[4] * gby + mm[8] * gbz + mm[12];
+                        gwy = mm[1] * gbx + mm[5] * gby + mm[9] * gbz + mm[13];
+                        gwz = mm[2] * gbx + mm[6] * gby + mm[10] * gbz + mm[14];
+                    }
+                }
+                // normal dua sisi: hadapkan ke kamera. Sumber GTASA tidak
+                // konsisten (permukaan jalan sudah +Z, rumah malah -Z
+                // setelah koreksi winding global), jadi winding saja tidak
+                // bisa dipercaya untuk shading.
+                if (this.twoSided == 1) {
+                    float tvx = cullX - gwx;
+                    float tvy = this.cullY - gwy;
+                    float tvz = cullZ - gwz;
+                    if (nxx * tvx + nyy * tvy + nzz * tvz < 0.0f) {
+                        nxx = -nxx;
+                        nyy = -nyy;
+                        nzz = -nzz;
+                    }
+                }
+                fNxA[n] = nxx;
+                fNyA[n] = nyy;
+                fNzA[n] = nzz;
+                float dot = nxx * lightX + nyy * lightY + nzz * lightZ;
+                if (dot < 0.0f) dot = 0.0f;
+                // per-face base color (mesh.fCol) jika ada
+                int bc = baseColor;
+                if (hasCol == 1) bc = m_fCol[fg];
+                // diffuse shading
+                float shadeK = 0.34f + 0.66f * dot;
+                // specular (Blinn-Phong half-vector) jika aktif
+                float specW = 0.0f;
+                if (specStrength > 0.0f) {
+                    // view vector kamera→pusat face, dinormalisasi dengan
+                    // 2 langkah Newton resiprokal dari seed 1/jarak pusat
+                    // mesh (hindari loop sqrt per face).
+                    float vx = cullX - gwx;
+                    float vy = this.cullY - gwy;
+                    float vz = cullZ - gwz;
+                    float v2 = vx * vx + vy * vy + vz * vz;
+                    if (v2 > 1.0e-8f) {
+                        if (specRefR > 0.0f) {
+                            float ir = specRefR;
+                            ir = ir * (1.5f - 0.5f * v2 * ir * ir);
+                            ir = ir * (1.5f - 0.5f * v2 * ir * ir);
+                            vx = vx * ir; vy = vy * ir; vz = vz * ir;
+                        } else {
+                            float vl = F.sqrt(v2);
+                            vx = vx / vl; vy = vy / vl; vz = vz / vl;
+                        }
+                    }
+                    // half vector (belum dinormalisasi)
+                    float hx = lightX + vx;
+                    float hy = lightY + vy;
+                    float hz = lightZ + vz;
+                    float hn = nxx * hx + nyy * hy + nzz * hz;
+                    if (hn > 0.0f) {
+                    if (specHalf >= 0 && specHalf < 64) {
+                        // ndoth = hn/|h| → ndoth^p = (hn²/|h|²)^(p/2).
+                        // Pangkat genap jadi kuadrat berulang: tanpa
+                        // F.pow dan tanpa sqrt |h|.
+                        float h2 = hx * hx + hy * hy + hz * hz;
+                        float t = 0.0f;
+                        if (h2 > 1.0e-8f) t = hn * hn / h2;
+                        float sp = t;
+                        float acc = 1.0f;
+                        int ex = specHalf;
+                        while (ex > 0) {
+                            if ((ex & 1) == 1) acc = acc * sp;
+                            sp = sp * sp;
+                            ex = ex >> 1;
+                        }
+                        specW = acc * specStrength;
+                    } else {
+                        float hl = F.sqrt(hx * hx + hy * hy + hz * hz);
+                        if (hl < 0.00001f) hl = 1.0f;
+                        specW = F.pow(hn / hl, this.specPower) * specStrength;
+                    }
+                    }
+                }
+                int shaded = 0;
+                if (this.flat == 1) shaded = bc;
+                else if (this.envRefl > 0.0f) shaded = this.shadeEnv(bc, nxx, nyy, nzz, gwx, gwy, gwz);
+                else if (specW > 0.0f) shaded = this.shadeSpec(bc, shadeK, specW);
+                else {
+                    // inline shade(): jalur terpanas, hindari call per face
+                    int aa = (bc >> 24) & 255;
+                    int r8 = (bc >> 16) & 255;
+                    int g8 = (bc >> 8) & 255;
+                    int b8 = bc & 255;
+                    int r2 = (int)(r8 * shadeK);
+                    int g2 = (int)(g8 * shadeK);
+                    int b2 = (int)(b8 * shadeK);
+                    if (r2 > 255) r2 = 255;
+                    if (g2 > 255) g2 = 255;
+                    if (b2 > 255) b2 = 255;
+                    shaded = (aa << 24) | (r2 << 16) | (g2 << 8) | b2;
+                }
+                // fog: pakai depth view-space (rata-rata w) yang sudah
+                // dihitung di atas → tanpa sqrt per face, horizon tegak
+                // lurus arah pandang (lebih wajar untuk kamera balap).
+                int finalCol = shaded;
+                if (depth > fogStart && fogInv > 0.0f) {
+                    int fa = (shaded >> 24) & 255;
+                    if (depth >= fogEnd) {
+                        finalCol = (fa << 24) | (fogR << 16) | (fogG << 8) | fogB;
+                    } else {
+                        float ff = (depth - fogStart) * fogInv;
+                        int fr8 = (shaded >> 16) & 255;
+                        int fg8 = (shaded >> 8) & 255;
+                        int fb8 = shaded & 255;
+                        int fr2 = fr8 + (int)((fogR - fr8) * ff);
+                        int fg2 = fg8 + (int)((fogG - fg8) * ff);
+                        int fb2 = fb8 + (int)((fogB - fb8) * ff);
+                        finalCol = (fa << 24) | (fr2 << 16) | (fg2 << 8) | fb2;
+                    }
+                }
+                fColA[n] = finalCol;
+                if (clipMode == 1) {
+                    // append hasil clip ke pool. ensurePool() bisa
+                    // mengganti array pool, jadi ambil ulang referensi
+                    // di sini (jangan pakai alias poolXa lama).
+                    int cn2 = this.clCount;
+                    fClipPA[n] = this.poolN;
+                    fClipNA[n] = cn2;
+                    float[] pX = this.poolX;
+                    float[] pY = this.poolY;
+                    float[] pU = this.poolU;
+                    float[] pV = this.poolV;
+                    int k = 0;
+                    int pn = this.poolN;
+                    while (k < cn2) {
+                        pX[pn] = clSXa[k];
+                        pY[pn] = clSYa[k];
+                        pU[pn] = clUa[k];
+                        pV[pn] = clVa[k];
+                        pn = pn + 1;
+                        k = k + 1;
+                    }
+                    this.poolN = pn;
+                } else {
+                    fClipPA[n] = -1;
+                    fClipNA[n] = 0;
+                }
+                n = n + 1;
+            } else if (clipMode != 2) {
+                culled2 = culled2 + 1;
+            }
+            i3 = i3 + 1;
+        }
+        this.facesCulled = culled2;
+        return n;
+    }
+
+    // ── counting sort kedalaman (dekat → jauh) ──
+    void sortFaces(int n) {
+        float[] fDepthA = this.fDepth;
+        if (n > 1) {
+            float mx = 0.0f;
+            int si = 0;
+            while (si < n) {
+                if (fDepthA[si] > mx) mx = fDepthA[si];
+                si = si + 1;
+            }
+            if (mx <= 0.0f) mx = 1.0f;
+            // Jumlah bucket mengikuti jumlah face (min 8, maks 512):
+            // biaya reset histogram O(bucket) dulu 513 iterasi untuk
+            // SETIAP mesh — pada mesh kecil (pohon 4–20 face) itu jauh
+            // lebih mahal dari sisa pipeline. Kini sebanding dengan n.
+            int nb = n;
+            if (nb > 512) nb = 512;
+            if (nb < 8) nb = 8;
+            float q = (float)nb / mx;
+            int[] cnt = this.cnt;
+            int zi = 0;
+            while (zi < nb) { cnt[zi] = 0; zi = zi + 1; }
+            int[] bTmpA = this.bTmp;
+            si = 0;
+            while (si < n) {
+                int bkt = (int)(fDepthA[si] * q);
+                if (bkt < 0) bkt = 0;        // depth negatif (dekat klip) = terdekat
+                if (bkt >= nb) bkt = nb - 1;
+                bTmpA[si] = bkt;
+                cnt[bkt] = cnt[bkt] + 1;
+                si = si + 1;
+            }
+            int sum = 0;
+            int b2 = 0;
+            while (b2 < nb) {
+                int c2 = cnt[b2];
+                cnt[b2] = sum;
+                sum = sum + c2;
+                b2 = b2 + 1;
+            }
+            int[] permA = this.perm;
+            si = 0;
+            while (si < n) {
+                int bkt = bTmpA[si];
+                permA[cnt[bkt]] = si;
+                cnt[bkt] = cnt[bkt] + 1;
+                si = si + 1;
+            }
+        } else {
+            // n <= 1: counting-sort tidak dijalankan → perm bisa berisi
+            // sisa frame sebelumnya. Set eksplisit agar emit memakai 0.
+            this.perm[0] = 0;
+        }
+    }
+
+    // ── emit quad ke stream GPU ──
+    void emitFaces(Mesh m, GlesSubmit g, int n) {
+        int[] fOrderA = this.fOrder;
+        int[] fColA = this.fCol;
+        int[] fClipNA = this.fClipN;
+        int[] fClipPA = this.fClipP;
+        float[] poolXa = this.poolX;
+        float[] poolYa = this.poolY;
+        float[] poolUa = this.poolU;
+        float[] poolVa = this.poolV;
+        int[] mIdx = m.fIdx;
+        int[] mStart = m.fStart;
+        int[] mLen = m.fLen;
+        float[] sxa = this.sx;
+        float[] sya = this.sy;
+        float[] m_vu = m.vu;
+        float[] m_vv = m.vv;
+        float[] c16 = this.c16S;
+        int[] permA2 = this.perm;
+        int drawn = this.facesDrawn;
+        int oi = n - 1;
+        while (oi >= 0) {
+            int ci = permA2[oi];
+            int fi = fOrderA[ci];
+            int s = mStart[fi];
+            int ln = mLen[fi];
+            int col2 = fColA[ci];
+            int cn3 = fClipNA[ci];
+            if (cn3 > 0) {
+                // face ter-clip: kipas segitiga dari pool
+                int cp = fClipPA[ci];
+                int k = 1;
+                while (k < cn3 - 1) {
+                    c16[0] = poolXa[cp];
+                    c16[1] = poolYa[cp];
+                    c16[2] = poolUa[cp];
+                    c16[3] = poolVa[cp];
+                    c16[4] = poolXa[cp + k];
+                    c16[5] = poolYa[cp + k];
+                    c16[6] = poolUa[cp + k];
+                    c16[7] = poolVa[cp + k];
+                    c16[8] = poolXa[cp + k + 1];
+                    c16[9] = poolYa[cp + k + 1];
+                    c16[10] = poolUa[cp + k + 1];
+                    c16[11] = poolVa[cp + k + 1];
+                    c16[12] = c16[8];
+                    c16[13] = c16[9];
+                    c16[14] = c16[10];
+                    c16[15] = c16[11];
+                    g.drawCornersUV(c16, col2);
+                    drawn = drawn + 1;
+                    k = k + 1;
+                }
+            } else if (ln == 4) {
+                int vi = mIdx[s];
+                c16[0] = sxa[vi]; c16[1] = sya[vi]; c16[2] = m_vu[vi]; c16[3] = m_vv[vi];
+                vi = mIdx[s + 1];
+                c16[4] = sxa[vi]; c16[5] = sya[vi]; c16[6] = m_vu[vi]; c16[7] = m_vv[vi];
+                vi = mIdx[s + 2];
+                c16[8] = sxa[vi]; c16[9] = sya[vi]; c16[10] = m_vu[vi]; c16[11] = m_vv[vi];
+                vi = mIdx[s + 3];
+                c16[12] = sxa[vi]; c16[13] = sya[vi]; c16[14] = m_vu[vi]; c16[15] = m_vv[vi];
+                g.drawCornersUV(c16, col2);
+                drawn = drawn + 1;
+            } else if (ln == 3) {
+                int vi = mIdx[s];
+                c16[0] = sxa[vi]; c16[1] = sya[vi]; c16[2] = m_vu[vi]; c16[3] = m_vv[vi];
+                vi = mIdx[s + 1];
+                c16[4] = sxa[vi]; c16[5] = sya[vi]; c16[6] = m_vu[vi]; c16[7] = m_vv[vi];
+                vi = mIdx[s + 2];
+                c16[8] = sxa[vi]; c16[9] = sya[vi]; c16[10] = m_vu[vi]; c16[11] = m_vv[vi];
+                c16[12] = c16[8];
+                c16[13] = c16[9];
+                c16[14] = c16[10];
+                c16[15] = c16[11];
+                g.drawCornersUV(c16, col2);
+                drawn = drawn + 1;
+            } else {
+                int j2 = 0;
+                while (j2 < ln) {
+                    int vi = mIdx[s + j2];
+                    c16[j2 * 4] = sxa[vi];
+                    c16[j2 * 4 + 1] = sya[vi];
+                    c16[j2 * 4 + 2] = m_vu[vi];
+                    c16[j2 * 4 + 3] = m_vv[vi];
+                    j2 = j2 + 1;
+                }
+                g.drawCornersUV(c16, col2);
+                drawn = drawn + 1;
+            }
+            oi = oi - 1;
+        }
+        this.facesDrawn = drawn;
+    }
+}

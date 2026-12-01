@@ -1,0 +1,50 @@
+// scene/AssetRef.kop — pegangan aset ber-refcount (Fase 11).
+//
+// Aset disimpan sebagai linked list di AssetManager; tiap node adalah
+// AssetRef. `id` 1-based dan stabil selama aset belum di-unload.
+
+class AssetRef {
+    int id;
+    String path;
+    int kind;       // 0=unknown 1=text 2=binary 3=image 4=audio 5=scene
+    int refCount;
+    int loaded;
+    int bytes;
+    String text;
+    AssetRef next;
+
+    AssetRef() {
+        this.id = 0;
+        this.path = "";
+        this.kind = 0;
+        this.refCount = 0;
+        this.loaded = 0;
+        this.bytes = 0;
+        this.text = "";
+        this.next = this;
+    }
+
+    static AssetRef make(int id, String path, int kind) {
+        AssetRef a = new AssetRef();
+        a.id = id;
+        a.path = path;
+        a.kind = kind;
+        return a;
+    }
+
+    boolean isLoaded() { return this.loaded != 0; }
+
+    void acquire() { this.refCount = this.refCount + 1; }
+
+    int release() {
+        if (this.refCount > 0) this.refCount = this.refCount - 1;
+        return this.refCount;
+    }
+
+    void free() {
+        this.refCount = 0;
+        this.loaded = 0;
+        this.bytes = 0;
+        this.text = "";
+    }
+}

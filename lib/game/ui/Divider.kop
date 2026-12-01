@@ -1,0 +1,32 @@
+// ui/Divider.kop — garis pemisah tipis (Fase 8).
+
+import Widget;
+import Color;
+
+class Divider {
+    static Widget make() {
+        Widget w = Widget.make(Widget.DIVIDER());
+        w.width = 100.0f;
+        w.height = 1.0f;
+        w.bgColor = Color.rgb(80, 86, 96);
+        w.borderColor = 0;
+        w.focusable = false;
+        return w;
+    }
+
+    static Widget horizontal(float wd) {
+        Widget w = Divider.make();
+        w.width = wd;
+        w.height = 1.0f;
+        return w;
+    }
+
+    static Widget vertical(float ht) {
+        Widget w = Divider.make();
+        w.width = 1.0f;
+        w.height = ht;
+        return w;
+    }
+
+    static void setColor(Widget w, int c) { w.bgColor = c; }
+}

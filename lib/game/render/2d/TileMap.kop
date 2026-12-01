@@ -1,0 +1,164 @@
+// render/2d/TileMap.kop — peta ubin berlapis + chunk culling (Fase 6).
+//
+// Ubin disimpan int[] datar (layer * width * height), 0 = kosong.
+// Rendering hanya menggambar ubin yang berada di viewport kamera;
+// statistik chunkCulled/rendered dipakai test performa.
+
+import Camera2D;
+import SpriteBatch;
+import TextureAtlas;
+
+class TileMap {
+    int width;
+    int height;
+    int tileW;
+    int tileH;
+    int layers;
+    int chunkSize;
+    int[] tiles;
+
+    int rendered;
+    int culled;
+    int chunkCulled;
+    int chunkTotal;
+
+    TextureAtlas atlas;
+    int hasAtlas;
+
+    TileMap(int w, int h, int tw, int th, int layerCount) {
+        this.width = w;
+        this.height = h;
+        this.tileW = tw;
+        this.tileH = th;
+        this.layers = layerCount;
+        this.chunkSize = 16;
+        this.tiles = new int[w * h * layerCount];
+        this.rendered = 0;
+        this.culled = 0;
+        this.chunkCulled = 0;
+        this.chunkTotal = 0;
+        this.atlas = new TextureAtlas(1, 1);
+        this.hasAtlas = 0;
+    }
+
+    void setAtlas(TextureAtlas a) { this.atlas = a; this.hasAtlas = 1; }
+
+    int indexOf(int layer, int x, int y) {
+        if (layer < 0 || layer >= this.layers) return -1;
+        if (x < 0 || x >= this.width || y < 0 || y >= this.height) return -1;
+        return (layer * this.height + y) * this.width + x;
+    }
+
+    int setTile(int layer, int x, int y, int tileId) {
+        int i = this.indexOf(layer, x, y);
+        if (i < 0) return -1;
+        this.tiles[i] = tileId;
+        return 0;
+    }
+
+    int getTile(int layer, int x, int y) {
+        int i = this.indexOf(layer, x, y);
+        if (i < 0) return -1;
+        return this.tiles[i];
+    }
+
+    void clear() {
+        int i = 0;
+        while (i < this.tiles.length) { this.tiles[i] = 0; i = i + 1; }
+    }
+
+    int fillLayer(int layer, int tileId) {
+        if (layer < 0 || layer >= this.layers) return -1;
+        int y = 0;
+        while (y < this.height) {
+            int x = 0;
+            while (x < this.width) {
+                this.setTile(layer, x, y, tileId);
+                x = x + 1;
+            }
+            y = y + 1;
+        }
+        return 0;
+    }
+
+    // jumlah ubin non-kosong
+    int nonEmptyCount() {
+        int n = 0;
+        int i = 0;
+        while (i < this.tiles.length) {
+            if (this.tiles[i] != 0) n = n + 1;
+            i = i + 1;
+        }
+        return n;
+    }
+
+    // render ubin yang terlihat; return jumlah quad yang dikirim
+    int render(SpriteBatch batch, Camera2D cam) {
+        this.rendered = 0;
+        this.culled = 0;
+        this.chunkCulled = 0;
+        int cw = this.width / this.chunkSize + 1;
+        int ch = this.height / this.chunkSize + 1;
+        this.chunkTotal = cw * ch;
+
+        int layer = 0;
+        while (layer < this.layers) {
+            int y = 0;
+            while (y < this.height) {
+                int x = 0;
+                while (x < this.width) {
+                    int id = this.getTile(layer, x, y);
+                    if (id == 0) { x = x + 1; continue; }
+                    float wx = (float)(x * this.tileW);
+                    float wy = (float)(y * this.tileH);
+                    if (!cam.visible(wx + (float)this.tileW * 0.5f,
+                                     wy + (float)this.tileH * 0.5f,
+                                     (float)(this.tileW + this.tileH))) {
+                        this.culled = this.culled + 1;
+                        x = x + 1;
+                        continue;
+                    }
+                    int tex = 0;
+                    float u0 = 0.0f;
+                    float v0 = 0.0f;
+                    float u1 = 1.0f;
+                    float v1 = 1.0f;
+                    if (this.hasAtlas != 0) {
+                        TextureAtlas a = this.atlas;
+                        u0 = a.u0(id); v0 = a.v0(id);
+                        u1 = a.u1(id); v1 = a.v1(id);
+                    }
+                    batch.setUv(u0, v0, u1, v1);
+                    batch.setTransform(0.0f, 0.0f, 0.0f);
+                    int q = batch.draw(tex, wx, wy, (float)this.tileW, (float)this.tileH, -1);
+                    if (q >= 0) this.rendered = this.rendered + 1;
+                    x = x + 1;
+                }
+                y = y + 1;
+            }
+            layer = layer + 1;
+        }
+        // chunk yang seluruhnya di luar viewport
+        int cy = 0;
+        while (cy < ch) {
+            int cx = 0;
+            while (cx < cw) {
+                float minX = (float)(cx * this.chunkSize * this.tileW);
+                float minY = (float)(cy * this.chunkSize * this.tileH);
+                float maxX = minX + (float)(this.chunkSize * this.tileW);
+                float maxY = minY + (float)(this.chunkSize * this.tileH);
+                boolean vis = cam.visible((minX + maxX) * 0.5f, (minY + maxY) * 0.5f,
+                                          (maxX - minX + maxY - minY) * 0.5f);
+                if (!vis) this.chunkCulled = this.chunkCulled + 1;
+                cx = cx + 1;
+            }
+            cy = cy + 1;
+        }
+        return this.rendered;
+    }
+
+    int getRendered() { return this.rendered; }
+    int getCulled() { return this.culled; }
+    int getChunkCulled() { return this.chunkCulled; }
+    int getChunkTotal() { return this.chunkTotal; }
+}

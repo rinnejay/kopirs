@@ -1,0 +1,747 @@
+// src/ComplementaryRenderer3D.kop — Forward GLES port of Complementary Reimagined formulas
+// Sources ported from ComplementaryReimagined_r5.9.3:
+//   lib/colors/lightAndAmbientColors.glsl  (sunset/noon/night light + ambient tinting)
+//   lib/colors/skyColors.glsl              (noon/sunset/night sky palette)
+//   lib/atmospherics/sky.glsl              (GetSky gradient)
+//   lib/atmospherics/fog/mainFog.glsl      (atmospheric + border fog)
+//   program/composite5.glsl                (Lottes tonemap + BSL saturation/vibrance)
+import F;
+import Net;
+import Vec3;
+import Mat4;
+import Mesh;
+import Camera3D;
+
+class ComplementaryRenderer3D {
+    int prog;
+    int gbufProg;
+    int gbufferMode;
+    int hdrMode;
+    float timeSec;
+    float emissive;
+    int waterMode;
+    float lightX;
+    float lightY;
+    float lightZ;
+    float fogStart;
+    float fogEnd;
+    int fogColor;
+    float specPower;
+    float specStrength;
+    float rimStrength;
+    // 0..1 where 0=midnight, 0.25=sunrise, 0.5=noon, 0.75=sunset
+    float timeOfDay;
+    float rainFactor;
+    // tekstur shadow map (unit 1); 0 = tanpa bayangan
+    int shadowTex;
+    Mat4 lightVP;
+
+    ComplementaryRenderer3D() {
+        this.prog = -1;
+        this.gbufProg = -1;
+        this.gbufferMode = 0;
+        this.hdrMode = 0;
+        this.timeSec = 0.0f;
+        this.emissive = 0.0f;
+        this.waterMode = 0;
+        this.lightX = -0.35f;
+        this.lightY = 0.85f;
+        this.lightZ = 0.38f;
+        this.fogStart = 110.0f;
+        this.fogEnd = 280.0f;
+        this.fogColor = (int)(0xFF8CE0FF);
+        this.specPower = 28.0f;
+        this.specStrength = 0.38f;
+        this.rimStrength = 0.28f;
+        this.timeOfDay = 0.5f;
+        this.rainFactor = 0.0f;
+        this.shadowTex = 0;
+        this.lightVP = Mat4.identity();
+    }
+
+    void setTimeOfDay(float t) {
+        this.timeOfDay = F.clamp(t, 0.0f, 1.0f);
+    }
+
+    void setRainFactor(float r) {
+        this.rainFactor = F.clamp(r, 0.0f, 1.0f);
+    }
+
+    void setShadowMap(int tex) {
+        this.shadowTex = tex;
+    }
+
+    void setLightVP(Mat4 m) {
+        if (m == null) return;
+        this.lightVP = m;
+    }
+
+    // Arah matahari dari waktu hari (konvensi Complementary: SdotU).
+    // Malam memakai arah bulan (kebalikan) supaya bayangan tetap masuk akal.
+    Vec3 sunDirection() {
+        float t = this.timeOfDay;
+        float sunElev = -F.cos(t * 6.28318530718f);
+        float sunHoriz = F.sin(t * 6.28318530718f);
+        if (sunElev < 0.02f) {
+            return Vec3.from(0.0f, -sunElev + 0.15f, -sunHoriz);
+        }
+        return Vec3.from(0.0f, sunElev, sunHoriz);
+    }
+
+    // Matriks ortho dari arah matahari untuk shadow map.
+    Mat4 lightViewProj(Vec3 center) {
+        Vec3 sd = this.sunDirection();
+        Vec3 eye = center.add(sd.mul(140.0f));
+        Vec3 up = Vec3.up();
+        if (F.abs(sd.y) > 0.97f) up = Vec3.from(0.0f, 0.0f, 1.0f);
+        Mat4 view = Mat4.lookAt(eye, center, up);
+        Mat4 proj = Mat4.ortho(-55.0f, 55.0f, -55.0f, 55.0f, 1.0f, 300.0f);
+        return proj.mul(view);
+    }
+
+    static String vertexShader() {
+        return "precision mediump float;\n"
+             + "attribute vec3 aPos;\n"
+             + "attribute vec3 aNormal;\n"
+             + "attribute vec2 aUV;\n"
+             + "attribute vec4 aColor;\n"
+             + "uniform mat4 uModel;\n"
+             + "uniform mat4 uView;\n"
+             + "uniform mat4 uProj;\n"
+             + "uniform mat4 uLightVP;\n"
+             + "uniform float uWater;\n"
+             + "uniform highp float uTime;\n"
+             + "varying vec3 vWorldPos;\n"
+             + "varying vec3 vNormal;\n"
+             + "varying vec2 vUV;\n"
+             + "varying vec4 vColor;\n"
+             + "varying vec4 vShadowPos;\n"
+             + "void main() {\n"
+             + "    vec4 wp = uModel * vec4(aPos, 1.0);\n"
+             + "    vec3 nrm = normalize(mat3(uModel) * aNormal);\n"
+             // Gelombang laut (identik dengan shader GBuffer) supaya jalur
+             // forward juga menguji displacement + normal analitik.
+             + "    if (uWater > 0.5) {\n"
+             + "        float t = uTime;\n"
+             + "        vec2 p = wp.xz;\n"
+             + "        float w1 = sin(p.x * 0.16 + t * 1.05);\n"
+             + "        float w2 = sin(p.y * 0.11 - t * 0.85);\n"
+             + "        float w3 = sin((p.x + p.y) * 0.06 + t * 0.55);\n"
+             + "        wp.y += (w1 * 0.45 + w2 * 0.35 + w3 * 0.60) * 0.55;\n"
+             + "        float dx = (cos(p.x * 0.16 + t * 1.05) * 0.16 * 0.45\n"
+             + "                  + cos((p.x + p.y) * 0.06 + t * 0.55) * 0.06 * 0.60) * 0.55;\n"
+             + "        float dz = (cos(p.y * 0.11 - t * 0.85) * 0.11 * 0.35\n"
+             + "                  + cos((p.x + p.y) * 0.06 + t * 0.55) * 0.06 * 0.60) * 0.55;\n"
+             + "        nrm = normalize(vec3(-dx, 1.0, -dz));\n"
+             + "    }\n"
+             + "    vWorldPos = wp.xyz;\n"
+             + "    vNormal = nrm;\n"
+             + "    vUV = aUV;\n"
+             + "    vColor = aColor;\n"
+             + "    vShadowPos = uLightVP * wp;\n"
+             + "    gl_Position = uProj * uView * wp;\n"
+             + "}\n";
+    }
+
+    // ── GBuffer (ES3 MRT): albedo / normal / world position ─────
+    static String gbufferVertexShader() {
+        return "#version 300 es\n"
+             + "precision highp float;\n"
+             + "in vec3 aPos;\n"
+             + "in vec3 aNormal;\n"
+             + "in vec2 aUV;\n"
+             + "in vec4 aColor;\n"
+             + "uniform mat4 uModel;\n"
+             + "uniform mat4 uView;\n"
+             + "uniform mat4 uProj;\n"
+             + "uniform float uWater;\n"
+             + "uniform float uTime;\n"
+             + "out vec3 vWorldPos;\n"
+             + "out vec3 vNormal;\n"
+             + "out vec4 vColor;\n"
+             + "void main() {\n"
+             + "    vec4 wp = uModel * vec4(aPos, 1.0);\n"
+             + "    vec3 nrm = mat3(uModel) * aNormal;\n"
+             // Gelombang laut: vertex digeser + normal analitik dari turunan
+             // fungsi gelombang, supaya riak menangkap cahaya dan refleksi.
+             + "    if (uWater > 0.5) {\n"
+             + "        float t = uTime;\n"
+             + "        vec2 p = wp.xz;\n"
+             + "        float w1 = sin(p.x * 0.16 + t * 1.05);\n"
+             + "        float w2 = sin(p.y * 0.11 - t * 0.85);\n"
+             + "        float w3 = sin((p.x + p.y) * 0.06 + t * 0.55);\n"
+             + "        wp.y += (w1 * 0.45 + w2 * 0.35 + w3 * 0.60) * 0.55;\n"
+             + "        float dx = (cos(p.x * 0.16 + t * 1.05) * 0.16 * 0.45\n"
+             + "                  + cos((p.x + p.y) * 0.06 + t * 0.55) * 0.06 * 0.60) * 0.55;\n"
+             + "        float dz = (cos(p.y * 0.11 - t * 0.85) * 0.11 * 0.35\n"
+             + "                  + cos((p.x + p.y) * 0.06 + t * 0.55) * 0.06 * 0.60) * 0.55;\n"
+             + "        nrm = normalize(vec3(-dx, 1.0, -dz));\n"
+             + "    }\n"
+             + "    vWorldPos = wp.xyz;\n"
+             + "    vNormal = nrm;\n"
+             + "    vColor = aColor;\n"
+             + "    gl_Position = uProj * uView * wp;\n"
+             + "}\n";
+    }
+
+    static String gbufferFragmentShader() {
+        return "#version 300 es\n"
+             + "precision highp float;\n"
+             + "in vec3 vWorldPos;\n"
+             + "in vec3 vNormal;\n"
+             + "in vec4 vColor;\n"
+             + "layout(location = 0) out vec4 oAlbedo;\n"
+             + "layout(location = 1) out vec4 oNormal;\n"
+             + "layout(location = 2) out vec4 oPos;\n"
+             + "uniform float uEmissive;\n"
+             + "uniform float uWater;\n"
+             + "void main() {\n"
+             + "    vec3 alb = pow(max(vColor.rgb, vec3(0.0)), vec3(2.2));\n"
+             + "    vec3 n = normalize(vNormal);\n"
+             + "    oAlbedo = vec4(alb, mix(1.0, 0.75, clamp(uWater, 0.0, 1.0)));\n"
+             + "    oNormal = vec4(n * 0.5 + 0.5, clamp(uEmissive, 0.0, 1.0));\n"
+             + "    oPos = vec4(vWorldPos, 1.0);\n"
+             + "}\n";
+    }
+
+    static String fragmentShader() {
+        return "precision highp float;\n"
+             + "varying vec3 vWorldPos;\n"
+             + "varying vec3 vNormal;\n"
+             + "varying vec2 vUV;\n"
+             + "varying vec4 vColor;\n"
+             + "varying vec4 vShadowPos;\n"
+             + "uniform vec4 uLightDir;\n"
+             + "uniform vec4 uCamPos;\n"
+             + "uniform vec4 uFogColor;\n"
+             + "uniform vec4 uFogRange;   // x=fogStart  y=fogEnd  z=sunVisibility  w=timeOfDay\n"
+             + "uniform vec4 uMatParams;  // x=specPower y=specStrength z=rimStrength\n"
+             + "uniform vec4 uSkyParams;  // x=sunFactor y=rainFactor z=noonFactor w=nightFactor\n"
+             + "uniform sampler2D uShadowMap;\n"
+             + "uniform vec4 uShadowParams; // x=enable y=texel z=bias w=strength\n"
+             + "uniform float uMode;      // 0=tonemap LDR, 1=linear HDR (deferred/composite)\n"
+             + "uniform mediump float uWater; // 1 = laut (bayangan awan hanya di sini)\n"
+             + "uniform float uTime;      // detik, animasi awan/bayangan awan\n"             + "uniform float uEmissive;  // 0..1 emissive per-material\n"
+             + "#define PI 3.14159265359\n"
+             + "float pow2(float x) { return x * x; }\n"
+             + "float pow4(float x) { float x2 = x * x; return x2 * x2; }\n"
+             + "float sqrt3(float x) { return sqrt(sqrt(x)); }\n"
+             + "float clamp01(float x) { return clamp(x, 0.0, 1.0); }\n"
+             + "float D_GGX(float NdotH, float rough) {\n"
+             + "    float a = rough * rough;\n"
+             + "    float a2 = a * a;\n"
+             + "    float d = NdotH * NdotH * (a2 - 1.0) + 1.0;\n"
+             + "    return a2 / (PI * d * d + 1e-4);\n"
+             + "}\n"
+             + "float G_Schlick(float NdotV, float NdotL, float rough) {\n"
+             + "    float k = (rough + 1.0) * (rough + 1.0) / 8.0;\n"
+             + "    float gv = NdotV / (NdotV * (1.0 - k) + k);\n"
+             + "    float gl = NdotL / (NdotL * (1.0 - k) + k);\n"
+             + "    return gv * gl;\n"
+             + "}\n"
+             + "vec3 F_Schlick(float cosT) {\n"
+             + "    vec3 F0 = vec3(0.04);\n"
+             + "    return F0 + (vec3(1.0) - F0) * pow(1.0 - cosT, 5.0);\n"
+             + "}\n"
+             + "float chash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }\n"
+             + "float cvnoise(vec2 p) {\n"
+             + "    vec2 i = floor(p); vec2 f = fract(p);\n"
+             + "    f = f * f * (3.0 - 2.0 * f);\n"
+             + "    float a = chash21(i);\n"
+             + "    float b = chash21(i + vec2(1.0, 0.0));\n"
+             + "    float c = chash21(i + vec2(0.0, 1.0));\n"
+             + "    float d = chash21(i + vec2(1.0, 1.0));\n"
+             + "    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n"
+             + "}\n"
+             + "float cfbm(vec2 p) {\n"
+             + "    float v = 0.0; float amp = 0.5;\n"
+             + "    for (int i = 0; i < 3; i++) { v += amp * cvnoise(p); p *= 2.03; amp *= 0.5; }\n"
+             + "    return v;\n"
+             + "}\n"
+             // Cloud shadow: proyeksikan worldPos ke lapisan awan searah matahari,
+             // evaluasi noise yang SAMA dengan langit (fbm 2 lapis) → pola bayangan
+             // konsisten dengan awan yang terlihat di atas.
+             + "float CloudShadow(vec3 wp, vec3 L, float rainF) {\n"
+             + "    if (L.y <= 0.03) return 1.0;\n"
+             + "    float cloudAlt = 175.0;\n"
+             + "    float t = (cloudAlt - wp.y) / L.y;\n"
+             + "    if (t <= 0.0) return 1.0;\n"
+             // freq 10 → ukuran gumpalan awan ~18 unit, jadi lintasan 128 unit
+             // memuat beberapa gumpalan (bukan satu bidang rata).
+             + "    vec2 cp = (wp.xz + L.xz * t) * (10.0 / cloudAlt);\n"
+             + "    vec2 wind = vec2(uTime * 0.35, uTime * 0.14);\n"
+             + "    float dens = cfbm(cp * 1.8 + wind * 0.08);\n"
+             + "    dens += 0.5 * cfbm(cp * 4.6 - wind * 0.12 + vec2(11.3, 7.7));\n"
+             + "    dens *= 0.62;\n"
+             + "    float cover = mix(0.245, 0.185, rainF);\n"
+             + "    float cov = smoothstep(cover, cover + 0.12, dens);\n"
+             + "    float grazing = clamp(L.y * 3.5, 0.0, 1.0);\n"
+             + "    return 1.0 - 0.8 * cov * grazing;\n"
+             + "}\n"
+             + "float GetLuminance(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
+             + "float unpackDepth(vec3 c) { return dot(c, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0)); }\n"
+             + "float ShadowFactor(float bias) {\n"
+             + "    if (uShadowParams.x < 0.5) return 1.0;\n"
+             + "    vec3 sp = vShadowPos.xyz / max(vShadowPos.w, 0.0001);\n"
+             + "    sp = sp * 0.5 + 0.5;\n"
+             + "    if (sp.x <= 0.001 || sp.x >= 0.999 || sp.y <= 0.001 || sp.y >= 0.999 || sp.z >= 1.0) return 1.0;\n"
+             + "    float sum = 0.0;\n"
+             + "    for (int y = -1; y <= 1; y++) {\n"
+             + "        for (int x = -1; x <= 1; x++) {\n"
+             + "            vec2 uv = sp.xy + vec2(float(x), float(y)) * uShadowParams.y;\n"
+             + "            vec3 c = texture2D(uShadowMap, uv).rgb;\n"
+             + "            float d = unpackDepth(c);\n"
+             + "            sum += (sp.z - bias > d) ? 0.0 : 1.0;\n"
+             + "        }\n"
+             + "    }\n"
+             + "    return sum / 9.0;\n"
+             + "}\n"
+             + "vec3 powv(vec3 a, vec3 b) { return vec3(pow(a.r, b.r), pow(a.g, b.g), pow(a.b, b.b)); }\n"
+             + "vec3 sqrtv(vec3 x) { return vec3(sqrt(x.r), sqrt(x.g), sqrt(x.b)); }\n"
+             + "vec3 maxv(vec3 a, vec3 b) { return vec3(max(a.r, b.r), max(a.g, b.g), max(a.b, b.b)); }\n"
+             + "vec3 mixv3(vec3 a, vec3 b, vec3 t) { return vec3(mix(a.r, b.r, t.r), mix(a.g, b.g, t.g), mix(a.b, b.b, t.b)); }\n"
+             + "vec3 BaseSkyColor() {\n"
+             + "    // Uniform skyColor Iris/vanilla = warna biome * clamp(2*SdotU + 0.5).\n"
+             + "    float sunElev = -cos(uFogRange.w * 6.28318530718);\n"
+             + "    float skyColorMult = clamp(2.0 * sunElev + 0.5, 0.0, 1.0);\n"
+             + "    return vec3(0.47, 0.65, 1.0) * skyColorMult;\n"
+             + "}\n"
+             + "void SkyPalette(out vec3 dayUp, out vec3 dayMiddle, out vec3 dayDown, out vec3 nightUp, out vec3 nightMiddle, out vec3 nightDown, out vec3 sunsetDownP) {\n"
+             + "    float sunFactor = uSkyParams.x;\n"
+             + "    float rainFactor = uSkyParams.y;\n"
+             + "    float noonFactor = uSkyParams.z;\n"
+             + "    float rainFactor2 = rainFactor * rainFactor;\n"
+             + "    float invNoonFactor = 1.0 - noonFactor;\n"
+             + "    float invNoonFactor2 = invNoonFactor * invNoonFactor;\n"
+             + "    float invRainFactor = 1.0 - rainFactor;\n"
+             + "    vec3 skyColor = BaseSkyColor();\n"
+             + "    vec3 skyColorSqrt = sqrtv(skyColor);\n"
+             + "    float invRainStrength2 = invRainFactor * invRainFactor;\n"
+             + "    vec3 skyColorM = mixv3(maxv(skyColorSqrt, vec3(0.63, 0.67, 0.73)), skyColorSqrt, vec3(invRainStrength2));\n"
+             + "    vec3 skyColorM2 = mixv3(maxv(skyColor, sunFactor * vec3(0.265, 0.295, 0.35)), skyColor, vec3(invRainStrength2));\n"
+             + "    vec3 nuscWeatherM = vec3(0.1, 0.0, 0.1);\n"
+             + "    vec3 nmscWeatherM = vec3(-0.1, -0.4, -0.6) + vec3(0.0, 0.06, 0.12) * noonFactor;\n"
+             + "    vec3 ndscWeatherM = vec3(-0.15, -0.3, -0.42) + vec3(0.0, 0.02, 0.08) * noonFactor;\n"
+             + "    vec3 noonUpSkyColor = powv(skyColorM, vec3(2.9)) * (vec3(0.85, 0.92, 0.81) + rainFactor * nuscWeatherM);\n"
+             + "    vec3 noonMiddleSkyColor = skyColorM * (vec3(1.4, 1.3, 1.3) + rainFactor * nmscWeatherM) + noonUpSkyColor * 0.25;\n"
+             + "    vec3 noonDownSkyColor = skyColorM * (vec3(0.9) + rainFactor * ndscWeatherM) + noonUpSkyColor * 0.25;\n"
+             + "    vec3 sunsetUpSkyColor = skyColorM2 * (vec3(0.72, 0.522, 0.47) + vec3(0.1, 0.2, 0.35) * rainFactor2);\n"
+             + "    vec3 sunsetMiddleSkyColor = skyColorM2 * (vec3(1.8, 1.3, 1.2) + vec3(0.15, 0.25, -0.05) * rainFactor2);\n"
+             + "    sunsetDownP = vec3(1.45, 0.86, 0.5) - vec3(0.8, 0.3, 0.0) * rainFactor;\n"
+             + "    vec3 sunsetDownSkyColor = sunsetDownP * 0.5 + 0.25 * sunsetMiddleSkyColor;\n"
+             + "    dayUp = mixv3(noonUpSkyColor, sunsetUpSkyColor, vec3(invNoonFactor2));\n"
+             + "    dayMiddle = mixv3(noonMiddleSkyColor, sunsetMiddleSkyColor, vec3(invNoonFactor2));\n"
+             + "    dayDown = mixv3(noonDownSkyColor, sunsetDownSkyColor, vec3(invNoonFactor2));\n"
+             + "    vec3 nightColFactor = 0.9 * vec3(0.07, 0.14, 0.24) * (1.0 - 0.5 * rainFactor) + skyColor;\n"
+             + "    nightUp = powv(nightColFactor, vec3(0.90)) * 0.45;\n"
+             + "    nightMiddle = sqrtv(nightUp) * 0.65;\n"
+             + "    nightDown = nightMiddle * vec3(0.82, 0.82, 0.88);\n"
+             + "}\n"
+             + "vec3 GetSkyColor(float VdotU, float VdotS, float dither) {\n"
+             + "    float sunFactor = uSkyParams.x;\n"
+             + "    float rainFactor = uSkyParams.y;\n"
+             + "    float nightFactor = uSkyParams.w;\n"
+             + "    float sunVisibility = uFogRange.z;\n"
+             + "    float rainFactor2 = rainFactor * rainFactor;\n"
+             + "    float invRainFactor = 1.0 - rainFactor;\n"
+             + "    float invNoonFactor = 1.0 - uSkyParams.z;\n"
+             + "    vec3 dayUpSkyColor; vec3 dayMiddleSkyColor; vec3 dayDownSkyColor;\n"
+             + "    vec3 nightUpSkyColor; vec3 nightMiddleSkyColor; vec3 nightDownSkyColor; vec3 sunsetDownSkyColorP;\n"
+             + "    SkyPalette(dayUpSkyColor, dayMiddleSkyColor, dayDownSkyColor, nightUpSkyColor, nightMiddleSkyColor, nightDownSkyColor, sunsetDownSkyColorP);\n"
+             + "    float nightFactorSqrt2 = sqrt(nightFactor);\n"
+             + "    float nightFactorM = sqrt(nightFactorSqrt2) * 0.4;\n"
+             + "    float VdotSM1 = pow2(max(VdotS, 0.0));\n"
+             + "    float VdotSM2 = pow2(VdotSM1);\n"
+             + "    float VdotSM3 = pow2(pow2(max(-VdotS, 0.0)));\n"
+             + "    float VdotUmax0 = max(VdotU, 0.0);\n"
+             + "    vec3 upColor = mixv3(nightUpSkyColor * (1.5 - 0.5 * nightFactorSqrt2 + nightFactorM * VdotSM3 * 1.5), dayUpSkyColor, vec3(sunFactor));\n"
+             + "    vec3 middleColor = mixv3(nightMiddleSkyColor * (3.0 - 2.0 * nightFactorSqrt2), dayMiddleSkyColor * (1.0 + VdotSM2 * 0.3), vec3(sunFactor));\n"
+             + "    vec3 downColor = mixv3(nightDownSkyColor, dayDownSkyColor, vec3((sunFactor + sunVisibility) * 0.5));\n"
+             + "    float VdotUM1 = pow2(1.0 - VdotUmax0);\n"
+             + "    VdotUM1 = pow(VdotUM1, (1.0 - VdotSM2 * 0.4) * (1.15 - 0.15 * rainFactor2));\n"
+             + "    VdotUM1 = mix(VdotUM1, 1.0, rainFactor2 * 0.15);\n"
+             + "    vec3 finalSky = mixv3(upColor, middleColor, vec3(VdotUM1));\n"
+             + "    float VdotUM2 = pow2(1.0 - abs(VdotU));\n"
+             + "    VdotUM2 = VdotUM2 * VdotUM2 * (3.0 - 2.0 * VdotUM2);\n"
+             + "    VdotUM2 *= (0.7 - nightFactorM + VdotSM1 * (0.3 + nightFactorM)) * invNoonFactor * sunFactor;\n"
+             + "    finalSky = mixv3(finalSky, sunsetDownSkyColorP * (1.0 + VdotSM1 * 0.3), vec3(VdotUM2 * invRainFactor));\n"
+             + "    float VdotUM3 = min(max(-VdotU + 0.08, 0.0) / 0.35, 1.0);\n"
+             + "    VdotUM3 = VdotUM3 * VdotUM3 * (3.0 - 2.0 * VdotUM3);\n"
+             + "    vec3 scatteredGroundMixer = vec3(VdotUM3 * VdotUM3, sqrt(VdotUM3), sqrt3(VdotUM3));\n"
+             + "    scatteredGroundMixer = mixv3(vec3(VdotUM3), scatteredGroundMixer, vec3(0.75 - 0.5 * rainFactor));\n"
+             + "    finalSky = mixv3(finalSky, downColor, scatteredGroundMixer);\n"
+             + "    finalSky = maxv(finalSky + vec3((dither - 0.5) / 128.0), vec3(0.0));\n"
+             + "    return finalSky;\n"
+             + "}\n"
+             + "vec3 LightColor(out vec3 ambientColor) {\n"
+             + "    float sunFactor = uSkyParams.x;\n"
+             + "    float rainFactor = uSkyParams.y;\n"
+             + "    float noonFactor = uSkyParams.z;\n"
+             + "    float sunVisibility = uFogRange.z;\n"
+             + "    float sunVisibility2 = sunVisibility * sunVisibility;\n"
+             + "    float vsBrightness = 0.0;\n"
+             + "    vec3 skyColor = BaseSkyColor();\n"
+             + "    vec3 noonClearLightColor = vec3(0.65, 0.55, 0.375) * 2.05;\n"
+             + "    vec3 noonClearAmbientColor = powv(skyColor, vec3(0.75)) * 0.85;\n"
+             + "    float invNoonFactor = 1.0 - noonFactor;\n"
+             + "    vec3 sunsetClearLightColor = powv(vec3(0.64, 0.45, 0.3), vec3(1.5 + invNoonFactor)) * 5.0;\n"
+             + "    vec3 sunsetClearAmbientColor = noonClearAmbientColor * vec3(1.21, 0.92, 0.76) * 0.95;\n"
+             + "    vec3 nightClearLightColor = 0.9 * vec3(0.15, 0.14, 0.20) * (0.4 + vsBrightness * 0.4);\n"
+             + "    vec3 nightClearAmbientColor = 0.9 * vec3(0.09, 0.12, 0.17) * (1.55 + vsBrightness * 0.77);\n"
+             + "    vec3 dayRainLightColor = vec3(0.21, 0.16, 0.13) * 0.85 + noonFactor * vec3(0.0, 0.02, 0.06);\n"
+             + "    vec3 dayRainAmbientColor = vec3(0.2, 0.2, 0.25) * (1.8 + 0.5 * vsBrightness);\n"
+             + "    vec3 nightRainLightColor = vec3(0.03, 0.035, 0.05) * (0.5 + 0.5 * vsBrightness);\n"
+             + "    vec3 nightRainAmbientColor = vec3(0.16, 0.20, 0.3) * (0.75 + 0.6 * vsBrightness);\n"
+             + "    vec3 dayLightColor = mixv3(sunsetClearLightColor, noonClearLightColor, vec3(noonFactor));\n"
+             + "    vec3 dayAmbientColor = mixv3(sunsetClearAmbientColor, noonClearAmbientColor, vec3(noonFactor));\n"
+             + "    vec3 clearLightColor = mixv3(nightClearLightColor, dayLightColor, vec3(sunVisibility2));\n"
+             + "    vec3 clearAmbientColor = mixv3(nightClearAmbientColor, dayAmbientColor, vec3(sunVisibility2));\n"
+             + "    float rainShadowVisReduce = 0.4;\n"
+             + "    vec3 rainLightColor = mixv3(nightRainLightColor, dayRainLightColor * (1.0 - rainShadowVisReduce), vec3(sunVisibility2)) * 2.5;\n"
+             + "    vec3 rainAmbientColor = mixv3(nightRainAmbientColor, dayRainAmbientColor * (1.0 + rainShadowVisReduce), vec3(sunVisibility2));\n"
+             + "    vec3 lightColor = mixv3(clearLightColor, rainLightColor, vec3(rainFactor));\n"
+             + "    ambientColor = mixv3(clearAmbientColor, rainAmbientColor, vec3(rainFactor));\n"
+             + "    return lightColor;\n"
+             + "}\n"
+             + "vec3 LinearToRGB(vec3 color) {\n"
+             + "    float k = 0.055;\n"
+             + "    vec3 a = powv(color, vec3(1.0 / 2.4)) * (1.0 + k) - vec3(k);\n"
+             + "    vec3 b = color * 12.92;\n"
+             + "    return vec3(color.r < 0.0031308 ? b.r : a.r, color.g < 0.0031308 ? b.g : a.g, color.b < 0.0031308 ? b.b : a.b);\n"
+             + "}\n"
+             + "float ToneMapCh(float x, float a, float b, float c) { float xa = pow(x, a); return xa / (xa * b + c); }\n"
+             + "void DoCompTonemap(inout vec3 color) {\n"
+             + "    float TM_EXPOSURE = 1.0;\n"
+             + "    float TM_CONTRAST = 1.05;\n"
+             + "    float TM_WHITE_PATH = 1.0;\n"
+             + "    float TM_DARK_DESATURATION = 0.25;\n"
+             + "    color = TM_EXPOSURE * color;\n"
+             + "    float initialLuminance = GetLuminance(color);\n"
+             + "    float a = TM_CONTRAST;\n"
+             + "    float hdrMaxA = pow(8.0, a);\n"
+             + "    float midInA = pow(0.25, a);\n"
+             + "    float HM1 = hdrMaxA * 0.25;\n"
+             + "    float HM2 = hdrMaxA - midInA;\n"
+             + "    float b = (-midInA + HM1) / (HM2 * 0.25);\n"
+             + "    float c = (hdrMaxA * midInA - HM1 * midInA) / (HM2 * 0.25);\n"
+             + "    vec3 colorOut = vec3(ToneMapCh(color.r, a, b, c), ToneMapCh(color.g, a, b, c), ToneMapCh(color.b, a, b, c));\n"
+             + "    colorOut = LinearToRGB(colorOut);\n"
+             + "    float darkLift = smoothstep(0.1, 0.0, initialLuminance);\n"
+             + "    vec3 smoothColor = powv(color, vec3(1.0 / 2.2));\n"
+             + "    float liftFactor = darkLift * 0.75 * max(0.55 - abs(1.05 - TM_CONTRAST), 0.0) / 0.55;\n"
+             + "    colorOut = mixv3(colorOut, smoothColor, vec3(liftFactor));\n"
+             + "    float modifiedLuminance = pow(initialLuminance / 16.0, 2.0 - TM_WHITE_PATH) * 16.0;\n"
+             + "    float whitePath = smoothstep(0.0, 16.0, modifiedLuminance);\n"
+             + "    colorOut = mixv3(colorOut, vec3(1.0), vec3(whitePath));\n"
+             + "    float desaturatePath = smoothstep(0.1, 0.0, initialLuminance);\n"
+             + "    colorOut = mixv3(colorOut, vec3(GetLuminance(colorOut)), vec3(desaturatePath * TM_DARK_DESATURATION));\n"
+             + "    color = clamp(colorOut, vec3(0.0), vec3(1.0));\n"
+             + "}\n"
+             + "void DoBSLColorSaturation(inout vec3 color) {\n"
+             + "    float T_SATURATION = 1.0;\n"
+             + "    float T_VIBRANCE = 1.0;\n"
+             + "    float saturationFactor = T_SATURATION + 0.07;\n"
+             + "    float grayVibrance = (color.r + color.g + color.b) / 3.0;\n"
+             + "    float graySaturation = grayVibrance;\n"
+             + "    if (saturationFactor < 1.00) graySaturation = dot(color, vec3(0.299, 0.587, 0.114));\n"
+             + "    float mn = min(color.r, min(color.g, color.b));\n"
+             + "    float mx = max(color.r, max(color.g, color.b));\n"
+             + "    float sat = (1.0 - (mx - mn)) * (1.0 - mx) * grayVibrance * 5.0;\n"
+             + "    vec3 lightness = vec3((mn + mx) * 0.5);\n"
+             + "    color = mixv3(color, mixv3(color, lightness, vec3(1.0 - T_VIBRANCE)), vec3(sat));\n"
+             + "    color = mixv3(color, lightness, vec3((1.0 - lightness.r) * (2.0 - T_VIBRANCE) / 2.0 * abs(T_VIBRANCE - 1.0)));\n"
+             + "    color = color * saturationFactor - graySaturation * (saturationFactor - 1.0);\n"
+             + "}\n"
+             + "void main() {\n"
+             + "    vec3 N = normalize(vNormal);\n"
+             + "    vec3 L = normalize(uLightDir.xyz);\n"
+             + "    vec3 V = normalize(uCamPos.xyz - vWorldPos);\n"
+             + "    vec3 Vdir = normalize(vWorldPos - uCamPos.xyz);\n"
+             + "    float wetF = clamp(uSkyParams.y, 0.0, 1.0);\n"
+             + "    vec3 albedo = powv(vColor.rgb, vec3(2.2)) * (1.0 - 0.14 * wetF);\n"
+             + "    float ndotl = dot(N, L);\n"
+             + "    float wrapDiff = clamp((ndotl + 0.55) / 1.55, 0.0, 1.0);\n"
+             + "    float softBand = mix(wrapDiff, floor(wrapDiff * 4.0 + 0.5) / 4.0, 0.15);\n"
+             + "    vec3 H = normalize(L + V);\n"
+             + "    float NdotH = clamp(dot(N, H), 0.0, 1.0);\n"
+             + "    float NdotV = clamp(dot(N, V), 1e-3, 1.0);\n"
+             + "    float NdotLg = clamp(dot(N, L), 0.0, 1.0);\n"
+             + "    float rough = clamp(sqrt(2.0 / (max(uMatParams.x, 4.0) + 2.0)) - 0.10 * wetF, 0.05, 0.95);\n"
+             + "    float ggxBRDF = D_GGX(NdotH, rough) * G_Schlick(NdotV, NdotLg, rough) / (4.0 * NdotV * NdotLg + 1e-3);\n"
+             + "    vec3 fSpec = F_Schlick(clamp(dot(H, V), 0.0, 1.0));\n"
+             + "    float spec = min(ggxBRDF * NdotLg, 10.0) * uMatParams.y * (fSpec.r + fSpec.g + fSpec.b) / 3.0 * (1.0 + 1.1 * wetF);\n"
+             + "    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * uMatParams.z;\n"
+             + "    vec3 ambientColor;\n"
+             + "    vec3 lightColor = LightColor(ambientColor);\n"
+             + "    float slopeBias = uShadowParams.z * (1.0 + 1.5 * (1.0 - clamp(ndotl, 0.0, 1.0)));\n"
+             + "    float shadow = ShadowFactor(slopeBias);\n"
+             // Samakan dengan jalur deferred: bayangan awan di laut dimatikan
+             // agar tidak memanjang jadi pita vertikal seperti air terjun.
+             + "    float cloudShadow = 1.0;\n"
+             + "    vec3 directLight = lightColor * mix(1.0, shadow * cloudShadow, uShadowParams.w);\n"
+             + "    vec3 baseCol = albedo * (ambientColor + directLight * softBand);\n"
+             + "    vec3 shaded = baseCol + directLight * spec + ambientColor * rim + albedo * uEmissive * (0.5 + 1.5 * uSkyParams.w);\n"
+             + "    float rainFactor = uSkyParams.y;\n"
+             + "    float rainFactor2 = rainFactor * rainFactor;\n"
+             + "    float invRainFactor = 1.0 - rainFactor;\n"
+             + "    float dist = length(uCamPos.xyz - vWorldPos);\n"
+             + "    float timeOfDay = uFogRange.w;\n"
+             + "    float sunElev = -cos(timeOfDay * 6.28318530718);\n"
+             + "    float sunHoriz = sin(timeOfDay * 6.28318530718);\n"
+             + "    vec3 sunDir = vec3(0.0, sunElev, sunHoriz);\n"
+             + "    float VdotU = Vdir.y;\n"
+             + "    float VdotS = dot(Vdir, sunDir);\n"
+             + "    float dither = fract(sin(dot(vWorldPos, vec3(12.9898, 78.233, 45.164))) * 43758.5453);\n"
+             + "    float renderDistance = 300.0;\n"
+             + "    float renDisFactor = min(1.0, 192.0 / renderDistance);\n"
+             + "    float atmFog = 1.0 - exp(-pow(dist * (0.001 - 0.0007 * rainFactor), 2.0 - rainFactor2) * dist * renDisFactor);\n"
+             + "    float atmAltFactorRaw = pow2(1.0 - clamp(vWorldPos.y - 63.0, 0.0, 60.0) / 60.0);\n"
+             + "    float atmAltFactor = atmAltFactorRaw * 0.9 + 0.1;\n"
+             + "    atmFog *= 0.95 - 0.1 - 0.15 * invRainFactor;\n"
+             + "    atmFog *= atmAltFactor;\n"
+             + "    atmFog = clamp(atmFog, 0.0, 1.0);\n"
+             + "    float fogDist = clamp((dist - uFogRange.x) / max(uFogRange.y - uFogRange.x, 0.001), 0.0, 1.0);\n"
+             + "    fogDist = pow2(pow2(fogDist));\n"
+             + "    fogDist = 1.0 - exp(-3.0 * fogDist);\n"
+             + "    vec3 fogCol = GetSkyColor(0.0, VdotS, dither);\n"
+             + "    vec3 horizonSky = GetSkyColor(VdotU * 0.3, VdotS, dither);\n"
+             + "    vec3 finalCol = mixv3(shaded, fogCol, vec3(atmFog));\n"
+             + "    finalCol = mixv3(finalCol, horizonSky, vec3(fogDist * 0.6));\n"
+             + "    if (uMode > 0.5) {\n"
+             + "        gl_FragColor = vec4(max(finalCol, vec3(0.0)), vColor.a);\n"
+             + "    } else {\n"
+             + "        DoCompTonemap(finalCol);\n"
+             + "        DoBSLColorSaturation(finalCol);\n"
+             + "        gl_FragColor = vec4(clamp(finalCol, vec3(0.0), vec3(1.0)), vColor.a);\n"
+             + "    }\n"
+             + "}\n";
+    }
+
+    boolean initProgram() {
+        if (this.prog > 0) return true;
+        String vs = ComplementaryRenderer3D.vertexShader();
+        String fs = ComplementaryRenderer3D.fragmentShader();
+        this.prog = Net.glCreateProgram(vs, fs);
+        if (this.prog <= 0) return false;
+        Net.glUniformSampler(this.prog, "uShadowMap", 1);
+        this.gbufProg = Net.glCreateProgram(
+            ComplementaryRenderer3D.gbufferVertexShader(),
+            ComplementaryRenderer3D.gbufferFragmentShader());
+        return true;
+    }
+
+    void setGBuffer(int on) {
+        this.gbufferMode = on;
+    }
+
+    // 1 = keluaran linear HDR (tonemap di composite), 0 = tonemap di shader.
+    void setHDR(int on) {
+        this.hdrMode = on;
+    }
+
+    void setTime(float sec) {
+        this.timeSec = sec;
+    }
+
+    // Emissive per-material (0..1). Disimpan di alpha tekstur normal GBuffer.
+    void setEmissive(float e) {
+        this.emissive = F.clamp(e, 0.0f, 1.0f);
+    }
+
+    // Tandai mesh sebagai air: alpha albedo GBuffer = 0.75 (1.0 = opaque, 0 = sky).
+    void setWater(int on) {
+        this.waterMode = on;
+    }
+
+    boolean gbufferReady() {
+        return this.gbufProg > 0;
+    }
+
+    void setLight(float lx, float ly, float lz) {
+        float len = F.sqrt(lx * lx + ly * ly + lz * lz);
+        if (len < 0.0001f) len = 1.0f;
+        this.lightX = lx / len;
+        this.lightY = ly / len;
+        this.lightZ = lz / len;
+    }
+
+    void setFog(float startDist, float endDist, int col) {
+        this.fogStart = startDist;
+        this.fogEnd = endDist;
+        this.fogColor = col;
+    }
+
+    void setMaterial(float shininess, float specStr, float rimStr) {
+        this.specPower = shininess;
+        this.specStrength = specStr;
+        this.rimStrength = rimStr;
+    }
+
+    int uploadMesh12(Mesh m, int baseColor, int[] outIdxCount) {
+        if (!this.initProgram() || m == null || m.vCount <= 0 || m.fCount <= 0) {
+            outIdxCount[0] = 0;
+            return -1;
+        }
+
+        int vc = m.vCount;
+        float[] nrmX = new float[vc];
+        float[] nrmY = new float[vc];
+        float[] nrmZ = new float[vc];
+
+        int f = 0;
+        while (f < m.fCount) {
+            int s = m.fStart[f];
+            int n = m.fLen[f];
+            float fx = m.fnx[f];
+            float fy = m.fny[f];
+            float fz = m.fnz[f];
+            int j = 0;
+            while (j < n) {
+                int vi = m.fIdx[s + j];
+                if (vi >= 0 && vi < vc) {
+                    nrmX[vi] = nrmX[vi] + fx;
+                    nrmY[vi] = nrmY[vi] + fy;
+                    nrmZ[vi] = nrmZ[vi] + fz;
+                }
+                j = j + 1;
+            }
+            f = f + 1;
+        }
+
+        float cr = ((baseColor >>> 16) & 255) / 255.0f;
+        float cg = ((baseColor >>> 8) & 255) / 255.0f;
+        float cb = (baseColor & 255) / 255.0f;
+        float ca = ((baseColor >>> 24) & 255) / 255.0f;
+        if ((baseColor >>> 24) == 0) ca = 1.0f;
+
+        float[] vdata = new float[vc * 12];
+        int i = 0;
+        while (i < vc) {
+            float nx = nrmX[i];
+            float ny = nrmY[i];
+            float nz = nrmZ[i];
+            float l = F.sqrt(nx * nx + ny * ny + nz * nz);
+            if (l < 0.0001f) {
+                nx = 0.0f; ny = 1.0f; nz = 0.0f;
+            } else {
+                nx = nx / l; ny = ny / l; nz = nz / l;
+            }
+
+            int o = i * 12;
+            vdata[o]      = m.vx[i];
+            vdata[o + 1]  = m.vy[i];
+            vdata[o + 2]  = m.vz[i];
+            vdata[o + 3]  = nx;
+            vdata[o + 4]  = ny;
+            vdata[o + 5]  = nz;
+            vdata[o + 6]  = (m.hasUV != 0) ? m.vu[i] : 0.0f;
+            vdata[o + 7]  = (m.hasUV != 0) ? m.vv[i] : 0.0f;
+            vdata[o + 8]  = cr;
+            vdata[o + 9]  = cg;
+            vdata[o + 10] = cb;
+            vdata[o + 11] = ca;
+            i = i + 1;
+        }
+
+        int maxTris = m.fCount * 2;
+        int[] idx = new int[maxTris * 3];
+        int ic = 0;
+        f = 0;
+        while (f < m.fCount) {
+            int s = m.fStart[f];
+            int n = m.fLen[f];
+            int a = m.fIdx[s];
+            int b = m.fIdx[s + 1];
+            int c = m.fIdx[s + 2];
+            idx[ic] = a; idx[ic + 1] = b; idx[ic + 2] = c;
+            ic = ic + 3;
+            if (n >= 4) {
+                int d = m.fIdx[s + 3];
+                idx[ic] = a; idx[ic + 1] = c; idx[ic + 2] = d;
+                ic = ic + 3;
+            }
+            f = f + 1;
+        }
+
+        int vb = Net.glCreateBuffer(0, vc * 12, vdata);
+        int ib = Net.glCreateIndexBuffer(ic, idx);
+        outIdxCount[0] = ic;
+        if (vb <= 0 || ib <= 0) return -1;
+        return (vb << 16) | (ib & 65535);
+    }
+
+    // Pass shadow: hanya depth (di-pack ke warna) memakai matriks matahari.
+    void drawShadow(int prog, Mat4 lightVP, int packedBuf, int idxCount, Mat4 model) {
+        if (prog <= 0 || packedBuf <= 0 || idxCount <= 0) return;
+        int vb = (packedBuf >> 16) & 65535;
+        int ib = packedBuf & 65535;
+        Net.glUniformMat4(prog, "uModel", model.m);
+        Net.glUniformMat4(prog, "uLightVP", lightVP.m);
+        // Offset positif = dorong menjauh dari cahaya → kurangi self-shadow acne
+        // pada permukaan besar dan hampir sejajar sinar.
+        Net.glPolygonOffset(1, 1.5f, 4.0f);
+        Net.glDrawMesh3D(prog, vb, ib, idxCount, 0);
+        Net.glPolygonOffset(0, 0.0f, 0.0f);
+    }
+
+    void drawPacked(int packedBuf, int idxCount, Mat4 model, Camera3D cam, int texId) {
+        if (this.prog <= 0 || packedBuf <= 0 || idxCount <= 0) return;
+        int vb = (packedBuf >> 16) & 65535;
+        int ib = packedBuf & 65535;
+
+        Mat4 view = Mat4.lookAt(cam.pos, cam.target, Vec3.up());
+        Mat4 proj = Mat4.perspective(cam.fov, cam.aspect, cam.znear, cam.zfar);
+
+        if (this.gbufferMode != 0 && this.gbufProg > 0) {
+            Net.glUniformMat4(this.gbufProg, "uModel", model.m);
+            Net.glUniformMat4(this.gbufProg, "uView", view.m);
+            Net.glUniformMat4(this.gbufProg, "uProj", proj.m);
+            Net.glUniform1f(this.gbufProg, "uEmissive", this.emissive);
+            Net.glUniform1f(this.gbufProg, "uWater", (float)this.waterMode);
+            Net.glUniform1f(this.gbufProg, "uTime", this.timeSec);
+            Net.glDrawMesh3D(this.gbufProg, vb, ib, idxCount, 0);
+            return;
+        }
+
+        Vec3 sd = this.sunDirection();
+        int shOn = 0;
+        if (this.shadowTex > 0) shOn = 1;
+        Net.glBindTexUnit(1, this.shadowTex);
+
+        Net.glUniformMat4(this.prog, "uModel", model.m);
+        Net.glUniformMat4(this.prog, "uView", view.m);
+        Net.glUniformMat4(this.prog, "uProj", proj.m);
+        Net.glUniformMat4(this.prog, "uLightVP", this.lightVP.m);
+        Net.glUniform4f(this.prog, "uLightDir", sd.x, sd.y, sd.z, 0.0f);
+        Net.glUniform4f(this.prog, "uCamPos", cam.pos.x, cam.pos.y, cam.pos.z, 1.0f);
+        Net.glUniform4f(this.prog, "uMatParams", this.specPower, this.specStrength, this.rimStrength, 0.0f);
+        Net.glUniform4f(this.prog, "uShadowParams", (float)shOn, 1.0f / 1024.0f, 0.001f, 0.9f);
+
+        // Complementary time-of-day factors (common.glsl)
+        // sunElev == SdotU: dot of sun direction with world up.
+        float t = this.timeOfDay;
+        float sunElev = -F.cos(t * 6.28318530718f);
+        float sunFactor = 0.0f;
+        if (sunElev < 0.0f) {
+            sunFactor = F.clamp((sunElev + 0.375f) / 0.75f, 0.0f, 1.0f);
+        } else {
+            sunFactor = F.clamp((sunElev + 0.03125f) / 0.0625f, 0.0f, 1.0f);
+        }
+        float sunVisibility = F.clamp((sunElev + 0.0625f) / 0.125f, 0.0f, 1.0f);
+        float noonFactor = F.sqrt(F.max(sunElev, 0.0f));
+        float nightFactor = F.max(-sunElev, 0.0f);
+
+        float fr = ((this.fogColor >>> 16) & 255) / 255.0f;
+        float fg = ((this.fogColor >>> 8) & 255) / 255.0f;
+        float fb = (this.fogColor & 255) / 255.0f;
+        Net.glUniform4f(this.prog, "uFogColor", fr, fg, fb, 1.0f);
+        Net.glUniform4f(this.prog, "uFogRange", this.fogStart, this.fogEnd, sunVisibility, t);
+        Net.glUniform4f(this.prog, "uSkyParams", sunFactor, this.rainFactor, noonFactor, nightFactor);
+        Net.glUniform1f(this.prog, "uMode", (float)this.hdrMode);
+        Net.glUniform1f(this.prog, "uTime", this.timeSec);
+        Net.glUniform1f(this.prog, "uWater", (float)this.waterMode);
+        Net.glUniform1f(this.prog, "uEmissive", this.emissive);
+
+        Net.glDrawMesh3D(this.prog, vb, ib, idxCount, texId);
+    }
+}

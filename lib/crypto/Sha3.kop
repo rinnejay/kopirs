@@ -1,0 +1,156 @@
+/* Sha3.kop — SHA-3 (Keccak) + SHAKE, murni di bahasa Kopi.
+ *
+ * FIPS 202. Permutasi Keccak-f[1600] di atas lane 64-bit (long), jadi
+ * tidak perlu memecah lane menjadi dua int 32-bit.
+ *
+ *   Sha3.sha3_256(data) → int[32]
+ *   Sha3.sha3_384(data) → int[48]
+ *   Sha3.sha3_512(data) → int[64]
+ *   Sha3.keccak256(data) → int[32]   (varian pra-standar, pad 0x01)
+ *   Sha3.shake128(data, n) / shake256(data, n) → int[n]
+ */
+
+class Sha3 {
+
+    private static long rotl(long x, int n) {
+        if (n == 0) return x;
+        return (x << n) | (x >>> (64 - n));
+    }
+
+    private static long[] rc() {
+        long[] r = new long[24];
+        r[0] = 1L;
+        r[1] = 32898L;
+        r[2] = -9223372036854742902L;
+        r[3] = -9223372034707259392L;
+        r[4] = 32907L;
+        r[5] = 2147483649L;
+        r[6] = -9223372034707259263L;
+        r[7] = -9223372036854743031L;
+        r[8] = 138L;
+        r[9] = 136L;
+        r[10] = 2147516425L;
+        r[11] = 2147483658L;
+        r[12] = 2147516555L;
+        r[13] = -9223372036854775669L;
+        r[14] = -9223372036854742903L;
+        r[15] = -9223372036854743037L;
+        r[16] = -9223372036854743038L;
+        r[17] = -9223372036854775680L;
+        r[18] = 32778L;
+        r[19] = -9223372034707292150L;
+        r[20] = -9223372034707259263L;
+        r[21] = -9223372036854742912L;
+        r[22] = 2147483649L;
+        r[23] = -9223372034707259384L;
+        return r;
+    }
+
+    private static int[] rot() {
+        int[] r = new int[25];
+        r[0] = 0;
+        r[1] = 1;
+        r[2] = 62;
+        r[3] = 28;
+        r[4] = 27;
+        r[5] = 36;
+        r[6] = 44;
+        r[7] = 6;
+        r[8] = 55;
+        r[9] = 20;
+        r[10] = 3;
+        r[11] = 10;
+        r[12] = 43;
+        r[13] = 25;
+        r[14] = 39;
+        r[15] = 41;
+        r[16] = 45;
+        r[17] = 15;
+        r[18] = 21;
+        r[19] = 8;
+        r[20] = 18;
+        r[21] = 2;
+        r[22] = 61;
+        r[23] = 56;
+        r[24] = 14;
+        return r;
+    }
+
+    private static void keccakF(long[] s) {
+        long[] c = new long[5];
+        long[] b = new long[25];
+        long[] rcv = rc();
+        int[] rv = rot();
+        for (int round = 0; round < 24; round++) {
+            /* theta */
+            for (int x = 0; x < 5; x++)
+                c[x] = s[x] ^ s[x + 5] ^ s[x + 10] ^ s[x + 15] ^ s[x + 20];
+            for (int x = 0; x < 5; x++) {
+                long d = c[(x + 4) % 5] ^ rotl(c[(x + 1) % 5], 1);
+                for (int y = 0; y < 5; y++) s[x + 5 * y] = s[x + 5 * y] ^ d;
+            }
+            /* rho + pi */
+            for (int x = 0; x < 5; x++) {
+                for (int y = 0; y < 5; y++) {
+                    int nx = y;
+                    int ny = (2 * x + 3 * y) % 5;
+                    b[nx + 5 * ny] = rotl(s[x + 5 * y], rv[x + 5 * y]);
+                }
+            }
+            /* chi */
+            for (int x = 0; x < 5; x++) {
+                for (int y = 0; y < 5; y++) {
+                    long v = b[x + 5 * y];
+                    long u = (b[(x + 1) % 5 + 5 * y] ^ -1L) & b[(x + 2) % 5 + 5 * y];
+                    s[x + 5 * y] = v ^ u;
+                }
+            }
+            /* iota */
+            s[0] = s[0] ^ rcv[round];
+        }
+    }
+
+    private static int[] sponge(int[] msg, int rate, int pad, int outlen) {
+        long[] st = new long[25];
+        int n = msg.length;
+        int i = 0;
+        while (n - i >= rate) {
+            for (int j = 0; j < rate; j++) {
+                int sh = 8 * (j % 8);
+                st[j / 8] = st[j / 8] ^ ((long)(msg[i + j] & 255) << sh);
+            }
+            keccakF(st);
+            i = i + rate;
+        }
+        int rem = n - i;
+        for (int j = 0; j < rem; j++) {
+            int sh = 8 * (j % 8);
+            st[j / 8] = st[j / 8] ^ ((long)(msg[i + j] & 255) << sh);
+        }
+        st[rem / 8] = st[rem / 8] ^ ((long)pad << (8 * (rem % 8)));
+        st[(rate - 1) / 8] = st[(rate - 1) / 8] ^ ((long)128 << (8 * ((rate - 1) % 8)));
+
+        keccakF(st);
+        int[] out = new int[outlen];
+        int o = 0;
+        int j = 0;
+        while (o < outlen) {
+            int sh = 8 * (j % 8);
+            out[o] = (int)((st[j / 8] >>> sh) & 255L);
+            o++;
+            j++;
+            if (j == rate && o < outlen) {
+                keccakF(st);
+                j = 0;
+            }
+        }
+        return out;
+    }
+
+    static int[] sha3_256(int[] data) { return sponge(data, 136, 6, 32); }
+    static int[] sha3_384(int[] data) { return sponge(data, 104, 6, 48); }
+    static int[] sha3_512(int[] data) { return sponge(data, 72, 6, 64); }
+    static int[] keccak256(int[] data) { return sponge(data, 136, 1, 32); }
+    static int[] shake128(int[] data, int n) { return sponge(data, 168, 31, n); }
+    static int[] shake256(int[] data, int n) { return sponge(data, 136, 31, n); }
+}

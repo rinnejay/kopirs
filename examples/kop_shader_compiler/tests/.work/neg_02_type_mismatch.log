@@ -1,0 +1,1 @@
+[CheckerError line 6:20] Type mismatch: cannot assign 'vec2' to 'vec4'

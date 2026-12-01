@@ -1,0 +1,47 @@
+// src/maps/MapWhirligig.kop — arena spinner rapat + piringan berputar.
+import "../ArenaMap.kop";
+import "../Obstacle.kop";
+import "../MapKit.kop";
+
+class MapWhirligig {
+    static void layout(ArenaMap m) {
+        m.clear("WHIRLIGIG", "SPINNER RAPAT", 4, 246.0f);
+        m.addDeck(0.0f, -0.6f, 18.0f, 11.5f, 0.6f, 24.0f);
+        m.addDeck(0.0f, -0.6f, 70.0f, 11.5f, 0.6f, 22.0f);
+        m.addDeck(0.0f, -0.6f, 122.0f, 11.5f, 0.6f, 24.0f);
+        m.addDeck(0.0f, -0.6f, 176.0f, 11.5f, 0.6f, 24.0f);
+        m.addDeck(0.0f, -0.6f, 226.0f, 11.5f, 0.6f, 20.0f);
+    }
+
+    static int build(Obstacle[] obs, int start) {
+        int k = start;
+        int i = 0;
+        float z = 14.0f;
+        while (z < 240.0f) {
+            float sp = (i % 2 == 0) ? 2.8f : -3.0f;
+            k = MapKit.spinner(obs, k, 0.0f, z, 9.0f, sp, i % 2);
+            z = z + 14.0f;
+            i = i + 1;
+        }
+
+        z = 34.0f;
+        while (z < 242.0f) {
+            k = MapKit.cross(obs, k, 0.0f, z, 8.6f, 1.9f, 5);
+            z = z + 44.0f;
+        }
+
+        z = 48.0f;
+        while (z < 240.0f) {
+            k = MapKit.turntable(obs, k, 0.0f, z, 4.2f, 2.2f, 1);
+            z = z + 38.0f;
+        }
+
+        z = 60.0f;
+        while (z < 238.0f) {
+            k = MapKit.bumper(obs, k, -7.0f, z, 1.1f, 3.4f, 0);
+            k = MapKit.bumper(obs, k, 7.0f, z, 1.1f, -3.4f, 4);
+            z = z + 56.0f;
+        }
+        return k;
+    }
+}

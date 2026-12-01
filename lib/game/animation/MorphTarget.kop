@@ -1,0 +1,121 @@
+// animation/MorphTarget.kop — blend bentuk (Fase 9).
+
+class MorphTarget {
+    int count;
+    int cap;
+    String[] names;
+    float[] weights;
+    float[] targets;
+
+    MorphTarget() {
+        this.cap = 8;
+        this.count = 0;
+        this.names = new String[this.cap + 1];
+        this.weights = new float[this.cap + 1];
+        this.targets = new float[this.cap + 1];
+        int i = 0;
+        while (i <= this.cap) {
+            this.names[i] = "";
+            i = i + 1;
+        }
+    }
+
+    int indexOf(String n) {
+        int i = 0;
+        while (i < this.count) {
+            if (this.names[i] == n) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    int add(String n) {
+        int e = this.indexOf(n);
+        if (e >= 0) return e;
+        if (this.count >= this.cap) {
+            int nc = this.cap * 2;
+            String[] nn = new String[nc + 1];
+            float[] nw = new float[nc + 1];
+            float[] nt = new float[nc + 1];
+            int i = 0;
+            while (i <= this.cap) {
+                nn[i] = this.names[i];
+                nw[i] = this.weights[i];
+                nt[i] = this.targets[i];
+                i = i + 1;
+            }
+            i = this.cap + 1;
+            while (i <= nc) {
+                nn[i] = "";
+                i = i + 1;
+            }
+            this.cap = nc;
+            this.names = nn;
+            this.weights = nw;
+            this.targets = nt;
+        }
+        int k = this.count;
+        this.names[k] = n;
+        this.weights[k] = 0.0f;
+        this.targets[k] = 0.0f;
+        this.count = k + 1;
+        return k;
+    }
+
+    void setWeight(String n, float w) {
+        int i = this.add(n);
+        if (w < 0.0f) w = 0.0f;
+        if (w > 1.0f) w = 1.0f;
+        this.targets[i] = w;
+    }
+
+    float weight(String n) {
+        int i = this.indexOf(n);
+        if (i < 0) return 0.0f;
+        return this.weights[i];
+    }
+
+    float target(String n) {
+        int i = this.indexOf(n);
+        if (i < 0) return 0.0f;
+        return this.targets[i];
+    }
+
+    // lerp bobot menuju target
+    void update(float dt, float speed) {
+        int i = 0;
+        while (i < this.count) {
+            float d = this.targets[i] - this.weights[i];
+            float step = dt * speed;
+            if (step < 0.0f) step = 0.0f - step;
+            if (d > step) {
+                this.weights[i] = this.weights[i] + step;
+            } else if (d < 0.0f - step) {
+                this.weights[i] = this.weights[i] - step;
+            } else {
+                this.weights[i] = this.targets[i];
+            }
+            i = i + 1;
+        }
+    }
+
+    boolean settled() {
+        int i = 0;
+        while (i < this.count) {
+            if (this.weights[i] != this.targets[i]) return false;
+            i = i + 1;
+        }
+        return true;
+    }
+
+    int getCount() { return this.count; }
+    String nameAt(int i) {
+        if (i < 0 || i >= this.count) return "";
+        return this.names[i];
+    }
+
+    float blend(String n, float base, float morphed) {
+        float w = this.weight(n);
+        return base * (1.0f - w) + morphed * w;
+    }
+}

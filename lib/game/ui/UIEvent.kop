@@ -1,0 +1,72 @@
+// ui/UIEvent.kop — event UI terpadu (Fase 8).
+//
+// Satu tipe untuk sentuhan, tombol, dan scroll supaya UIManager cukup
+// punya satu jalur dispatch (Kopi tanpa inheritance).
+
+class UIEvent {
+    static int TOUCH_DOWN() { return 0; }
+    static int TOUCH_UP() { return 1; }
+    static int TOUCH_MOVE() { return 2; }
+    static int KEY_DOWN() { return 3; }
+    static int KEY_UP() { return 4; }
+    static int SCROLL() { return 5; }
+
+    int kind;
+    float x;
+    float y;
+    float dx;
+    float dy;
+    int key;
+    int button;
+    int pointerId;
+    int consumed;
+
+    UIEvent() {
+        this.kind = 0;
+        this.x = 0.0f;
+        this.y = 0.0f;
+        this.dx = 0.0f;
+        this.dy = 0.0f;
+        this.key = 0;
+        this.button = 0;
+        this.pointerId = 0;
+        this.consumed = 0;
+    }
+
+    static UIEvent touch(int kind, float x, float y) {
+        UIEvent e = new UIEvent();
+        e.kind = kind;
+        e.x = x;
+        e.y = y;
+        return e;
+    }
+
+    static UIEvent move(float x, float y, float dx, float dy) {
+        UIEvent e = new UIEvent();
+        e.kind = 2;
+        e.x = x;
+        e.y = y;
+        e.dx = dx;
+        e.dy = dy;
+        return e;
+    }
+
+    static UIEvent key(int kind, int code) {
+        UIEvent e = new UIEvent();
+        e.kind = kind;
+        e.key = code;
+        return e;
+    }
+
+    static UIEvent scroll(float x, float y, float dy) {
+        UIEvent e = new UIEvent();
+        e.kind = 5;
+        e.x = x;
+        e.y = y;
+        e.dy = dy;
+        return e;
+    }
+
+    void consume() { this.consumed = 1; }
+    boolean isConsumed() { return this.consumed != 0; }
+}

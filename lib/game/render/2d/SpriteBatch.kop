@@ -1,0 +1,219 @@
+// render/2d/SpriteBatch.kop — batcher quad 2D (Fase 6).
+//
+// Quad dikumpulkan ke buffer SOA lalu di-flush per tekstur. Karena Kopi
+// membatasi 8 parameter, uv + transform di-set lewat setUv/setTransform
+// sebelum draw(); drawQuad/drawSprite/drawRect membungkusnya.
+//
+// Kompatibel dengan API Fase 5: new SpriteBatch(cap), begin(),
+// drawQuad(x,y,w,h,color), end().
+
+import Rect;
+import Sprite;
+import Camera2D;
+
+class SpriteBatch {
+    // buffer quad (SOA)
+    float[] qx;
+    float[] qy;
+    float[] qw;
+    float[] qh;
+    int[] qcolor;
+    int[] qtex;
+    float[] qu0;
+    float[] qv0;
+    float[] qu1;
+    float[] qv1;
+    float[] qrot;
+    float[] qox;
+    float[] qoy;
+
+    int quadCount;
+    int quadCap;
+    int maxQuads;
+
+    // uv + transform tertunda
+    float pendU0;
+    float pendV0;
+    float pendU1;
+    float pendV1;
+    float pendRot;
+    float pendOx;
+    float pendOy;
+
+    // statistik
+    int batches;
+    int totalQuads;
+    int flushes;
+    int textureSwitches;
+    int drawCalls;
+    int lastTexture;
+    int hasLastTexture;
+    int lastFlushed;
+
+    Camera2D camera;
+    int hasCamera;
+    int culled;
+
+    SpriteBatch(int cap) {
+        this.quadCap = cap;
+        this.maxQuads = cap;
+        this.qx = new float[cap];
+        this.qy = new float[cap];
+        this.qw = new float[cap];
+        this.qh = new float[cap];
+        this.qcolor = new int[cap];
+        this.qtex = new int[cap];
+        this.qu0 = new float[cap];
+        this.qv0 = new float[cap];
+        this.qu1 = new float[cap];
+        this.qv1 = new float[cap];
+        this.qrot = new float[cap];
+        this.qox = new float[cap];
+        this.qoy = new float[cap];
+        this.quadCount = 0;
+        this.batches = 0;
+        this.totalQuads = 0;
+        this.flushes = 0;
+        this.textureSwitches = 0;
+        this.drawCalls = 0;
+        this.lastTexture = 0;
+        this.hasLastTexture = 0;
+        this.lastFlushed = 0;
+        this.camera = new Camera2D();
+        this.hasCamera = 0;
+        this.culled = 0;
+        this.pendU0 = 0.0f; this.pendV0 = 0.0f;
+        this.pendU1 = 1.0f; this.pendV1 = 1.0f;
+        this.pendRot = 0.0f; this.pendOx = 0.0f; this.pendOy = 0.0f;
+    }
+
+    void begin() {
+        this.quadCount = 0;
+        this.batches = this.batches + 1;
+        this.hasLastTexture = 0;
+        this.culled = 0;
+        this.resetTransform();
+    }
+
+    void beginWithCamera(Camera2D cam) {
+        this.begin();
+        this.camera = cam;
+        this.hasCamera = 1;
+    }
+
+    void endCamera() { this.hasCamera = 0; }
+
+    void resetTransform() {
+        this.pendU0 = 0.0f; this.pendV0 = 0.0f;
+        this.pendU1 = 1.0f; this.pendV1 = 1.0f;
+        this.pendRot = 0.0f; this.pendOx = 0.0f; this.pendOy = 0.0f;
+    }
+
+    void setUv(float u0, float v0, float u1, float v1) {
+        this.pendU0 = u0; this.pendV0 = v0;
+        this.pendU1 = u1; this.pendV1 = v1;
+    }
+
+    void setUvRect(Rect r) {
+        this.pendU0 = r.x; this.pendV0 = r.y;
+        this.pendU1 = r.x + r.width; this.pendV1 = r.y + r.height;
+    }
+
+    void setTransform(float rot, float ox, float oy) {
+        this.pendRot = rot; this.pendOx = ox; this.pendOy = oy;
+    }
+
+    // tambah satu quad dengan uv/transform tertunda
+    int draw(int tex, float x, float y, float w, float h, int color) {
+        if (this.quadCount >= this.quadCap) return -1;
+        if (this.hasCamera != 0) {
+            Camera2D cam = this.camera;
+            if (!cam.visible(x + w * 0.5f, y + h * 0.5f, w + h)) {
+                this.culled = this.culled + 1;
+                return -2;
+            }
+        }
+        if (this.hasLastTexture == 0 || this.lastTexture != tex) {
+            this.textureSwitches = this.textureSwitches + 1;
+            this.lastTexture = tex;
+            this.hasLastTexture = 1;
+        }
+        int i = this.quadCount;
+        this.qx[i] = x; this.qy[i] = y;
+        this.qw[i] = w; this.qh[i] = h;
+        this.qtex[i] = tex;
+        this.qu0[i] = this.pendU0; this.qv0[i] = this.pendV0;
+        this.qu1[i] = this.pendU1; this.qv1[i] = this.pendV1;
+        this.qcolor[i] = color;
+        this.qrot[i] = this.pendRot;
+        this.qox[i] = this.pendOx; this.qoy[i] = this.pendOy;
+        this.quadCount = this.quadCount + 1;
+        this.totalQuads = this.totalQuads + 1;
+        return i;
+    }
+
+    int drawQuad(float x, float y, float w, float h, int color) {
+        this.setUv(0.0f, 0.0f, 1.0f, 1.0f);
+        this.setTransform(0.0f, 0.0f, 0.0f);
+        return this.draw(0, x, y, w, h, color);
+    }
+
+    int drawTexture(int tex, float x, float y, float w, float h, int color) {
+        this.setUv(0.0f, 0.0f, 1.0f, 1.0f);
+        this.setTransform(0.0f, 0.0f, 0.0f);
+        return this.draw(tex, x, y, w, h, color);
+    }
+
+    int drawRect(int tex, Rect dest, Rect src, int color) {
+        this.setUvRect(src);
+        this.setTransform(0.0f, 0.0f, 0.0f);
+        return this.draw(tex, dest.x, dest.y, dest.width, dest.height, color);
+    }
+
+    int drawSprite(Sprite s) {
+        this.setUv(s.u0, s.v0, s.u1, s.v1);
+        this.setTransform(s.rotation, s.originX, s.originY);
+        return this.draw(s.texture, s.x, s.y, s.width, s.height, s.color);
+    }
+
+    // akhiri batch: flush
+    int end() {
+        int n = this.quadCount;
+        this.flushes = this.flushes + 1;
+        this.drawCalls = this.drawCalls + this.textureSwitches;
+        this.lastFlushed = n;
+        this.quadCount = 0;
+        this.textureSwitches = 0;
+        this.hasLastTexture = 0;
+        this.resetTransform();
+        return n;
+    }
+
+    int flush() { return this.end(); }
+
+    // ── query ────────────────────────────────────────────────────
+
+    int getQuadCount() { return this.quadCount; }
+    int getQuadCap() { return this.quadCap; }
+    int getBatches() { return this.batches; }
+    int getTotalQuads() { return this.totalQuads; }
+    int getFlushes() { return this.flushes; }
+    int getTextureSwitches() { return this.textureSwitches; }
+    int getDrawCalls() { return this.drawCalls; }
+    int getLastFlushed() { return this.lastFlushed; }
+    int getCulled() { return this.culled; }
+    int vertexCount() { return this.totalQuads * 4; }
+    int indexCount() { return this.totalQuads * 6; }
+
+    float quadX(int i) { return this.qx[i]; }
+    float quadY(int i) { return this.qy[i]; }
+    float quadW(int i) { return this.qw[i]; }
+    float quadH(int i) { return this.qh[i]; }
+    int quadColor(int i) { return this.qcolor[i]; }
+    int quadTexture(int i) { return this.qtex[i]; }
+    float quadU0(int i) { return this.qu0[i]; }
+    float quadV0(int i) { return this.qv0[i]; }
+    float quadU1(int i) { return this.qu1[i]; }
+    float quadV1(int i) { return this.qv1[i]; }
+    float quadRotation(int i) { return this.qrot[i]; }
+}

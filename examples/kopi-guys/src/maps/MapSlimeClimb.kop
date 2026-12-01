@@ -1,0 +1,49 @@
+// src/maps/MapSlimeClimb.kop — lintasan sempit dengan bumper rapat.
+import "../ArenaMap.kop";
+import "../Obstacle.kop";
+import "../MapKit.kop";
+
+class MapSlimeClimb {
+    static void layout(ArenaMap m) {
+        m.clear("SLIME CLIMB", "DEK SEMPIT", 7, 236.0f);
+        m.addDeck(0.0f, -0.6f, 20.0f, 7.0f, 0.6f, 26.0f);
+        m.addDeck(-2.5f, -0.6f, 74.0f, 7.0f, 0.6f, 24.0f);
+        m.addDeck(2.5f, -0.6f, 130.0f, 7.0f, 0.6f, 28.0f);
+        m.addDeck(0.0f, -0.6f, 198.0f, 7.0f, 0.6f, 38.0f);
+    }
+
+    static int build(Obstacle[] obs, int start) {
+        int k = start;
+        float z = 14.0f;
+        while (z < 226.0f) {
+            k = MapKit.bumper(obs, k, -4.5f, z, 1.0f, 3.2f, 0);
+            k = MapKit.bumper(obs, k, 4.5f, z, 1.0f, -3.2f, 4);
+            z = z + 22.0f;
+        }
+
+        int i = 0;
+        z = 28.0f;
+        while (z < 224.0f) {
+            float sp = (i % 2 == 0) ? 2.4f : -2.6f;
+            k = MapKit.spinner(obs, k, 0.0f, z, 6.4f, sp, 3);
+            z = z + 34.0f;
+            i = i + 1;
+        }
+
+        i = 0;
+        z = 40.0f;
+        while (z < 222.0f) {
+            float px = (i % 2 == 0) ? -2.0f : 2.0f;
+            k = MapKit.pendulum(obs, k, px, z, 3.8f, 1.8f, 6);
+            z = z + 48.0f;
+            i = i + 1;
+        }
+
+        z = 70.0f;
+        while (z < 212.0f) {
+            k = MapKit.ball(obs, k, 0.0f, z, 0.9f, 2.4f, 4.5f, 5);
+            z = z + 55.0f;
+        }
+        return k;
+    }
+}

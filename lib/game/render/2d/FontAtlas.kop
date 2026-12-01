@@ -1,0 +1,264 @@
+// FontAtlas.kop — peta glyph → UV atlas + buat tekstur GLES.
+//
+// Dua sumber atlas:
+//   1. TTF bawaan (`fonts/ui.kfa`, dibakar tools/bake_font.py): glyph
+//      anti-aliased + metrik proporsional per karakter. Dipakai bila
+//      aset ada.
+//   2. Fallback bitmap 5x7 (Font5x7): atlas 16x8 sel 8x8, alpha biner.
+//
+// Kompas dengan GlesSubmit: TextRenderer memakai uvFor/drawAtlas.
+// Tekstur disampling GL_LINEAR (bukan NEAREST) supaya tepi glyph halus;
+// tanpa mipmap agar sel glyph tidak saling bleed.
+
+import Str;
+import File;
+import Font5x7;
+
+class FontAtlas {
+    Font5x7 font;
+    int tex;
+
+    // ── atlas TTF (KFA v1) ───────────────────────────────────────────
+    int loaded;             // 0 = belum dicoba, 1 = sudah
+    int ttf;                // 1 = data KFA valid
+    int ng;                 // jumlah glyph
+    int first;              // kode karakter pertama (32)
+    int aw;                 // lebar atlas
+    int ah;                 // tinggi atlas
+    int capPx;              // cap height hasil bake
+    int linePx;             // line height hasil bake
+    int dataOff;            // offset piksel alpha
+    uint8[] src;            // seluruh isi file (untuk upload GL)
+    int[] gCode;
+    int[] gx;
+    int[] gy;
+    int[] gw;
+    int[] gh;
+    int[] gbx;
+    int[] gby;
+    int[] gadv;
+
+    FontAtlas() {
+        this.font = new Font5x7();
+        this.tex = 0;
+        this.loaded = 0;
+        this.ttf = 0;
+        this.ng = 0;
+        this.first = 32;
+        this.aw = 0;
+        this.ah = 0;
+        this.capPx = 7;
+        this.linePx = 8;
+        this.dataOff = 0;
+        this.src = new uint8[0];
+        this.gCode = new int[1];
+        this.gx = new int[1];
+        this.gy = new int[1];
+        this.gw = new int[1];
+        this.gh = new int[1];
+        this.gbx = new int[1];
+        this.gby = new int[1];
+        this.gadv = new int[1];
+    }
+
+    static int u16(uint8[] b, int o) {
+        int lo = (int)b[o] & 255;
+        int hi = (int)b[o + 1] & 255;
+        return lo | (hi << 8);
+    }
+
+    static int i16(uint8[] b, int o) {
+        int v = FontAtlas.u16(b, o);
+        if (v >= 32768) v = v - 65536;
+        return v;
+    }
+
+    static boolean tagOk(uint8[] b) {
+        if (b.length < 20) return false;
+        if (((int)b[0] & 255) != 75) return false;   // K
+        if (((int)b[1] & 255) != 70) return false;   // F
+        if (((int)b[2] & 255) != 65) return false;   // A
+        if (((int)b[3] & 255) != 49) return false;   // 1
+        return true;
+    }
+
+    // baca metrik KFA sekali; gagal → tetap di jalur 5x7
+    void ensure() {
+        if (this.loaded != 0) return;
+        this.loaded = 1;
+        uint8[] b = File.readAllB("fonts/ui.kfa");
+        if (FontAtlas.tagOk(b) == false) return;
+        if (FontAtlas.u16(b, 4) != 1) return;
+        int n = FontAtlas.u16(b, 6);
+        int fc = FontAtlas.u16(b, 8);
+        int w = FontAtlas.u16(b, 10);
+        int h = FontAtlas.u16(b, 12);
+        int cp = FontAtlas.u16(b, 14);
+        int lh = FontAtlas.u16(b, 16);
+        if (n < 1 || w < 1 || h < 1 || cp < 1) return;
+        int off = 20 + n * 16;
+        if (b.length < off + w * h) return;
+
+        this.ng = n;
+        this.first = fc;
+        this.aw = w;
+        this.ah = h;
+        this.capPx = cp;
+        this.linePx = lh;
+        this.dataOff = off;
+        this.src = b;
+        this.gCode = new int[n];
+        this.gx = new int[n];
+        this.gy = new int[n];
+        this.gw = new int[n];
+        this.gh = new int[n];
+        this.gbx = new int[n];
+        this.gby = new int[n];
+        this.gadv = new int[n];
+        int i = 0;
+        while (i < n) {
+            int o = 20 + i * 16;
+            this.gCode[i] = FontAtlas.u16(b, o);
+            this.gx[i] = FontAtlas.u16(b, o + 2);
+            this.gy[i] = FontAtlas.u16(b, o + 4);
+            this.gw[i] = FontAtlas.u16(b, o + 6);
+            this.gh[i] = FontAtlas.u16(b, o + 8);
+            this.gbx[i] = FontAtlas.i16(b, o + 10);
+            this.gby[i] = FontAtlas.i16(b, o + 12);
+            this.gadv[i] = FontAtlas.u16(b, o + 14);
+            i = i + 1;
+        }
+        this.ttf = 1;
+    }
+
+    int hasTtf() {
+        this.ensure();
+        return this.ttf;
+    }
+
+    int cap() {
+        this.ensure();
+        return this.capPx;
+    }
+
+    int line() {
+        this.ensure();
+        return this.linePx;
+    }
+
+    int texW() {
+        this.ensure();
+        if (this.ttf == 1) return this.aw;
+        return 128;
+    }
+
+    int texH() {
+        this.ensure();
+        if (this.ttf == 1) return this.ah;
+        return 64;
+    }
+
+    int gi(int c) {
+        int i = c - this.first;
+        if (i < 0 || i >= this.ng) {
+            i = 63 - this.first;                 // '?'
+            if (i < 0 || i >= this.ng) i = 0;
+        }
+        return i;
+    }
+
+    int adv(int c) { this.ensure(); return this.gadv[this.gi(c)]; }
+    int bx(int c) { this.ensure(); return this.gbx[this.gi(c)]; }
+    int by(int c) { this.ensure(); return this.gby[this.gi(c)]; }
+    int gwAt(int c) { this.ensure(); return this.gw[this.gi(c)]; }
+    int ghAt(int c) { this.ensure(); return this.gh[this.gi(c)]; }
+    float uAt(int c) { return (float)this.gx[this.gi(c)] / (float)this.aw; }
+    float vAt(int c) { return (float)this.gy[this.gi(c)] / (float)this.ah; }
+    float duAt(int c) { return (float)this.gw[this.gi(c)] / (float)this.aw; }
+    float dvAt(int c) { return (float)this.gh[this.gi(c)] / (float)this.ah; }
+
+    // lebar teks dalam piksel untuk tinggi cap `fontPx` (sama dengan
+    // fontSize UI). Dipakai layout (mis. padding tengah tombol).
+    float measure(String s, float fontPx) {
+        this.ensure();
+        int n = s.length;
+        if (this.ttf == 0)
+            return (float)n * (fontPx * 8.0f / 7.0f);
+        float k = fontPx / (float)this.capPx;
+        float total = 0.0f;
+        int i = 0;
+        while (i < n) {
+            int c = s.charAt(i);
+            if (c != 10) total = total + (float)this.adv(c) * k;
+            i = i + 1;
+        }
+        return total;
+    }
+
+    // ── atlas 5x7 (fallback) ─────────────────────────────────────────
+    int cols() { return 16; }
+    int cellW() { return 8; }
+    int cellH() { return 8; }
+    int atlasW() { return 128; }
+    int atlasH() { return 64; }
+
+    // uv kiri-atas glyph (0..1); sel 8 px → atlas 128x64 (POT, GLES2)
+    float u0(int ascii) {
+        int c = ascii;
+        if (c < 32 || c > 127) c = 63;
+        int gi = c - 32;
+        return ((gi % 16) * 8 + 0.5f) / 128.0f;
+    }
+
+    float v0(int ascii) {
+        int c = ascii;
+        if (c < 32 || c > 127) c = 63;
+        int gi = c - 32;
+        return ((gi / 16) * 8 + 0.5f) / 64.0f;
+    }
+
+    float du() { return 5.0f / 128.0f; }
+    float dv() { return 7.0f / 64.0f; }
+
+    // buat tekstur GLES dari atlas; return id (untuk glBindTexture)
+    int buildTexture() {
+        this.ensure();
+        if (this.ttf == 1) {
+            // A8 → RGBA di backend (fmt=1), langsung dari buffer packed
+            this.tex = Net.glCreateTexture8(this.aw, this.ah, 1,
+                                            this.src, this.dataOff);
+            if (this.tex > 0) Net.glTexParams(this.tex, 1, 1);
+            return this.tex;
+        }
+        int tw = this.atlasW();
+        int th = this.atlasH();
+        int[] px = new int[tw * th * 4];
+        for (int i = 0; i < 96; i++) {
+            long g = this.font.glyph(32 + i);
+            int cx = (i % 16) * 8;
+            int cy = (i / 16) * 8;
+            int r = 0;
+            while (r < 7) {
+                int c = 0;
+                while (c < 5) {
+                    long bit = (g >>> (long)(r * 5 + c)) & 1;
+                    if (bit != 0) {
+                        int x = cx + c;
+                        int y = cy + r;
+                        int o = (y * tw + x) * 4;
+                        px[o] = 255;
+                        px[o + 1] = 255;
+                        px[o + 2] = 255;
+                        px[o + 3] = 255;
+                    }
+                    c = c + 1;
+                }
+                r = r + 1;
+            }
+        }
+        this.tex = Net.glCreateTexture(tw, th, 0, px);
+        // linear tanpa mipmap: tepi glyph halus, tanpa bleed antar sel
+        if (this.tex > 0) Net.glTexParams(this.tex, 1, 1);
+        return this.tex;
+    }
+}

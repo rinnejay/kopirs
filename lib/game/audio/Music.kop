@@ -1,0 +1,112 @@
+// audio/Music.kop — musik latar + crossfade (Fase 10).
+
+import AudioClip;
+
+class Music {
+    AudioClip current;
+    AudioClip next;
+    int hasCurrent;
+    int hasNext;
+    int sourceId;
+    int nextSourceId;
+    float volume;
+    float targetVolume;
+    float fadeSpeed;
+    float fadeTime;
+    int playing;
+    int crossfading;
+    boolean loop;
+    String name;
+
+    Music() {
+        this.current = new AudioClip();
+        this.next = new AudioClip();
+        this.hasCurrent = 0;
+        this.hasNext = 0;
+        this.sourceId = 0;
+        this.nextSourceId = 0;
+        this.volume = 0.0f;
+        this.targetVolume = 1.0f;
+        this.fadeSpeed = 0.0f;
+        this.fadeTime = 0.0f;
+        this.playing = 0;
+        this.crossfading = 0;
+        this.loop = true;
+        this.name = "";
+    }
+
+    void play(AudioClip c, float vol, boolean lp) {
+        this.current = c;
+        this.hasCurrent = 1;
+        this.hasNext = 0;
+        this.targetVolume = vol;
+        this.volume = vol;
+        this.playing = 1;
+        this.loop = lp;
+        this.crossfading = 0;
+        this.name = c.name;
+    }
+
+    void stop(float fade) {
+        if (fade <= 0.0f) {
+            this.playing = 0;
+            this.volume = 0.0f;
+            return;
+        }
+        this.fadeTime = fade;
+        this.fadeSpeed = this.volume / fade;
+        this.targetVolume = 0.0f;
+    }
+
+    void crossFadeTo(AudioClip c, float dur) {
+        this.next = c;
+        this.hasNext = 1;
+        this.crossfading = 1;
+        this.fadeTime = dur;
+        if (dur <= 0.0f) {
+            this.current = c;
+            this.hasNext = 0;
+            this.crossfading = 0;
+            this.volume = this.targetVolume;
+            return;
+        }
+        this.fadeSpeed = this.volume / dur;
+    }
+
+    void setVolume(float v) {
+        if (v < 0.0f) v = 0.0f;
+        this.volume = v;
+        this.targetVolume = v;
+    }
+
+    void update(float dt) {
+        if (this.crossfading != 0) {
+            this.volume = this.volume - this.fadeSpeed * dt;
+            if (this.volume <= 0.0f) {
+                this.volume = 0.0f;
+                this.current = this.next;
+                this.hasNext = 0;
+                this.crossfading = 0;
+                this.name = this.current.name;
+                this.fadeTime = 0.0f;
+                this.volume = this.targetVolume;
+            }
+            return;
+        }
+        if (this.targetVolume < this.volume) {
+            this.volume = this.volume - this.fadeSpeed * dt;
+            if (this.volume <= this.targetVolume) {
+                this.volume = this.targetVolume;
+                if (this.targetVolume <= 0.0f) this.playing = 0;
+            }
+        } else if (this.targetVolume > this.volume) {
+            this.volume = this.volume + this.fadeSpeed * dt;
+            if (this.volume > this.targetVolume) this.volume = this.targetVolume;
+        }
+    }
+
+    float currentVolume() { return this.volume; }
+    String currentName() { return this.name; }
+    boolean isPlaying() { return this.playing != 0; }
+    boolean isCrossfading() { return this.crossfading != 0; }
+}

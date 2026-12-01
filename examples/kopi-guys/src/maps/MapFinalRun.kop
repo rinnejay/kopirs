@@ -1,0 +1,72 @@
+// src/maps/MapFinalRun.kop — arena terakhir: campuran semua rintangan.
+import "../ArenaMap.kop";
+import "../Obstacle.kop";
+import "../MapKit.kop";
+
+class MapFinalRun {
+    static void layout(ArenaMap m) {
+        m.clear("FINAL RUN", "SEMUA RINTANGAN", 1, 260.0f);
+        m.addDeck(0.0f, -0.6f, 18.0f, 10.5f, 0.6f, 24.0f);
+        m.addDeck(0.0f, -0.6f, 70.0f, 10.5f, 0.6f, 22.0f);
+        m.addDeck(0.0f, -0.6f, 122.0f, 10.5f, 0.6f, 24.0f);
+        m.addDeck(0.0f, -0.6f, 176.0f, 10.5f, 0.6f, 24.0f);
+        m.addDeck(0.0f, -0.6f, 228.0f, 10.5f, 0.6f, 32.0f);
+    }
+
+    static int build(Obstacle[] obs, int start) {
+        int k = start;
+        int i = 0;
+        float z = 14.0f;
+        while (z < 252.0f) {
+            if (i % 3 == 0) {
+                k = MapKit.spinner(obs, k, 0.0f, z, 9.0f, 2.8f, 3);
+            } else if (i % 3 == 1) {
+                k = MapKit.cross(obs, k, 0.0f, z, 8.5f, -2.2f, 5);
+            } else {
+                float px = (i % 2 == 0) ? -4.0f : 4.0f;
+                k = MapKit.door(obs, k, px, z, 4.5f, 2.4f, 6);
+            }
+            z = z + 14.0f;
+            i = i + 1;
+        }
+
+        i = 0;
+        z = 30.0f;
+        while (z < 252.0f) {
+            float px = (i % 2 == 0) ? -4.0f : 4.0f;
+            k = MapKit.pendulum(obs, k, px, z, 4.2f, 1.9f, 2);
+            z = z + 34.0f;
+            i = i + 1;
+        }
+
+        z = 45.0f;
+        while (z < 246.0f) {
+            k = MapKit.ball(obs, k, -6.0f, z, 0.95f, 2.2f, 4.5f, 5);
+            k = MapKit.ball(obs, k, 6.0f, z, 0.95f, -2.4f, 4.0f, 6);
+            z = z + 40.0f;
+        }
+
+        i = 0;
+        z = 60.0f;
+        while (z < 246.0f) {
+            float sp = (i % 2 == 0) ? 2.2f : -2.2f;
+            k = MapKit.laser(obs, k, z, 9.5f, sp, 9);
+            z = z + 55.0f;
+            i = i + 1;
+        }
+
+        z = 90.0f;
+        while (z < 242.0f) {
+            k = MapKit.turntable(obs, k, 0.0f, z, 4.0f, 2.5f, 1);
+            z = z + 70.0f;
+        }
+
+        z = 110.0f;
+        while (z < 242.0f) {
+            k = MapKit.bumper(obs, k, -7.5f, z, 1.0f, 3.4f, 0);
+            k = MapKit.bumper(obs, k, 7.5f, z, 1.0f, -3.4f, 4);
+            z = z + 65.0f;
+        }
+        return k;
+    }
+}

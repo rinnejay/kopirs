@@ -1,0 +1,237 @@
+// input/GestureRecognizer.kop — pengenal gesture sentuh (Fase 4).
+//
+// Mengenali tap, double-tap, drag, pinch, swipe, long-press dari
+// Touch. Satu instance per InputManager. `update(touch, dtMs)` dipanggil
+// tiap frame setelah Touch.poll(); hasil gesture frame ini ada di
+// `flags` (bitmask Gesture.*) + field nilai terakhir.
+//
+// Ambang (ms / piksel) bisa diubah lewat field publik.
+
+import Touch;
+
+class Gesture {
+    static int NONE() { return 0; }
+    static int TAP() { return 1; }
+    static int DOUBLE_TAP() { return 2; }
+    static int DRAG() { return 4; }
+    static int PINCH() { return 8; }
+    static int SWIPE() { return 16; }
+    static int LONG_PRESS() { return 32; }
+}
+
+class GestureRecognizer {
+    // ambang
+    int tapMaxMs;        // durasi maks tap
+    int doubleTapMs;     // jarak antar tap untuk double-tap
+    int longPressMs;     // durasi long-press
+    float tapSlop;       // gerak maks untuk masih dianggap tap
+    float dragSlop;      // gerak minimum untuk drag
+    float swipeMinDist;  // jarak minimum swipe
+
+    // hasil frame ini
+    int flags;
+    float tapX;
+    float tapY;
+    float doubleTapX;
+    float doubleTapY;
+    float dragDX;
+    float dragDY;
+    float pinchScale;
+    float pinchCenterX;
+    float pinchCenterY;
+    float swipeX;
+    float swipeY;
+    float longPressX;
+    float longPressY;
+
+    // state internal per-slot (paralel dengan Touch slot)
+    int[] pointerId;     // -1 = tidak dilacak
+    float[] lastX;
+    float[] lastY;
+    int[] downMs;
+    int[] dragged;
+    int[] longFired;
+    int timeMs;
+
+    // tap terakhir untuk deteksi double-tap
+    int lastTapMs;
+    float lastTapX;
+    float lastTapY;
+    int haveLastTap;
+
+    // pinch
+    float pinchPrevDist;
+    int pinchActive;
+
+    GestureRecognizer() {
+        this.tapMaxMs = 250;
+        this.doubleTapMs = 300;
+        this.longPressMs = 500;
+        this.tapSlop = 20.0f;
+        this.dragSlop = 10.0f;
+        this.swipeMinDist = 80.0f;
+        this.flags = 0;
+        this.tapX = 0.0f; this.tapY = 0.0f;
+        this.doubleTapX = 0.0f; this.doubleTapY = 0.0f;
+        this.dragDX = 0.0f; this.dragDY = 0.0f;
+        this.pinchScale = 1.0f;
+        this.pinchCenterX = 0.0f; this.pinchCenterY = 0.0f;
+        this.swipeX = 0.0f; this.swipeY = 0.0f;
+        this.longPressX = 0.0f; this.longPressY = 0.0f;
+        this.pointerId = new int[10];
+        this.lastX = new float[10];
+        this.lastY = new float[10];
+        this.downMs = new int[10];
+        this.dragged = new int[10];
+        this.longFired = new int[10];
+        int i = 0;
+        while (i < 10) { this.pointerId[i] = -1; i = i + 1; }
+        this.timeMs = 0;
+        this.lastTapMs = 0;
+        this.lastTapX = 0.0f; this.lastTapY = 0.0f;
+        this.haveLastTap = 0;
+        this.pinchPrevDist = 0.0f;
+        this.pinchActive = 0;
+    }
+
+    static float absf(float v) { return v < 0.0f ? (0.0f - v) : v; }
+    static float dist(float ax, float ay, float bx, float by) {
+        float dx = bx - ax;
+        float dy = by - ay;
+        return sqrtf2(dx * dx + dy * dy);
+    }
+    static float sqrtf2(float x) {
+        if (x <= 0.0f) return 0.0f;
+        float g = x;
+        int i = 0;
+        while (i < 20) { g = 0.5f * (g + x / g); i = i + 1; }
+        return g;
+    }
+
+    void beginFrame() {
+        this.flags = 0;
+        this.dragDX = 0.0f;
+        this.dragDY = 0.0f;
+        this.pinchScale = 1.0f;
+    }
+
+    // perbarui gesture dari state Touch
+    void update(Touch t, int dtMs) {
+        this.timeMs = this.timeMs + dtMs;
+        int i = 0;
+        while (i < 10) {
+            int id = t.slotId(i);
+            int st = t.slotState(i);
+            int pst = t.slotPrevState(i);
+            if (id == -1) {
+                this.pointerId[i] = -1;
+                i = i + 1;
+                continue;
+            }
+            // pointer baru turun
+            if (this.pointerId[i] != id) {
+                this.pointerId[i] = id;
+                this.lastX[i] = t.slotX(i);
+                this.lastY[i] = t.slotY(i);
+                this.downMs[i] = this.timeMs;
+                this.dragged[i] = 0;
+                this.longFired[i] = 0;
+            }
+            float cx = t.slotX(i);
+            float cy = t.slotY(i);
+            float moved = dist(this.lastX[i], this.lastY[i], cx, cy);
+            float fromStart = dist(t.slotStartX(i), t.slotStartY(i), cx, cy);
+
+            // drag
+            if (fromStart > this.dragSlop) {
+                if (this.dragged[i] == 0) this.dragged[i] = 1;
+                this.flags = this.flags | Gesture.DRAG();
+                this.dragDX = this.dragDX + (cx - this.lastX[i]);
+                this.dragDY = this.dragDY + (cy - this.lastY[i]);
+            }
+
+            // long-press (belum bergerak & masih turun)
+            int held = this.timeMs - this.downMs[i];
+            if (held >= this.longPressMs && this.dragged[i] == 0 &&
+                this.longFired[i] == 0 && st != 3) {
+                this.longFired[i] = 1;
+                this.flags = this.flags | Gesture.LONG_PRESS();
+                this.longPressX = cx;
+                this.longPressY = cy;
+            }
+
+            // up: tap / swipe / double-tap
+            if (st == 3 && pst != 3) {
+                int dur = this.timeMs - this.downMs[i];
+                if (dur <= this.tapMaxMs && this.dragged[i] == 0) {
+                    // tap
+                    if (this.haveLastTap != 0 &&
+                        (this.timeMs - this.lastTapMs) <= this.doubleTapMs &&
+                        dist(this.lastTapX, this.lastTapY, cx, cy) <= this.tapSlop * 2.0f) {
+                        this.flags = this.flags | Gesture.DOUBLE_TAP();
+                        this.doubleTapX = cx;
+                        this.doubleTapY = cy;
+                        this.haveLastTap = 0;
+                    } else {
+                        this.flags = this.flags | Gesture.TAP();
+                        this.tapX = cx;
+                        this.tapY = cy;
+                        this.lastTapMs = this.timeMs;
+                        this.lastTapX = cx;
+                        this.lastTapY = cy;
+                        this.haveLastTap = 1;
+                    }
+                } else if (fromStart >= this.swipeMinDist) {
+                    this.flags = this.flags | Gesture.SWIPE();
+                    this.swipeX = cx - t.slotStartX(i);
+                    this.swipeY = cy - t.slotStartY(i);
+                }
+                this.pointerId[i] = -1;
+            }
+            this.lastX[i] = cx;
+            this.lastY[i] = cy;
+            i = i + 1;
+        }
+
+        // pinch: butuh tepat >= 2 pointer aktif
+        int a = this.firstActive(t);
+        int b = this.secondActive(t, a);
+        if (a >= 0 && b >= 0) {
+            float d = dist(t.slotX(a), t.slotY(a), t.slotX(b), t.slotY(b));
+            this.pinchCenterX = (t.slotX(a) + t.slotX(b)) * 0.5f;
+            this.pinchCenterY = (t.slotY(a) + t.slotY(b)) * 0.5f;
+            if (this.pinchActive != 0 && this.pinchPrevDist > 0.001f) {
+                this.pinchScale = d / this.pinchPrevDist;
+                if (absf(this.pinchScale - 1.0f) > 0.01f)
+                    this.flags = this.flags | Gesture.PINCH();
+            }
+            this.pinchPrevDist = d;
+            this.pinchActive = 1;
+        } else {
+            this.pinchActive = 0;
+            this.pinchPrevDist = 0.0f;
+        }
+    }
+
+    int firstActive(Touch t) {
+        int i = 0;
+        while (i < 10) {
+            if (t.slotId(i) != -1) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    int secondActive(Touch t, int after) {
+        int i = after + 1;
+        while (i < 10) {
+            if (t.slotId(i) != -1) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    // query
+    boolean has(int flag) { return (this.flags & flag) != 0; }
+    int getFlags() { return this.flags; }
+}

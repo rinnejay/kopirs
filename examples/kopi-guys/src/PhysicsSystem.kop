@@ -1,0 +1,85 @@
+// src/PhysicsSystem.kop — fisika bean: gravitasi, dek, ragdoll, rintangan.
+//
+// Dipisah dari BeanRunner supaya BeanRunner tetap data + input/AI, dan
+// supaya file ini bisa memanggil ObstacleSystem tanpa import melingkar.
+import F;
+import BeanRunner;
+import Obstacle;
+import ArenaMap;
+import ObstacleSystem;
+
+class PhysicsSystem {
+    static void step(BeanRunner b, float dt, Obstacle[] obs, int obsCount, ArenaMap map) {
+        int wasGrounded = b.grounded;
+        int wasRagdoll = (b.ragdollTimer > 0.0f) ? 1 : 0;
+        if (b.diveTimer > 0.0f) b.diveTimer = b.diveTimer - dt;
+        if (b.stunTimer > 0.0f) b.stunTimer = b.stunTimer - dt;
+        if (b.landTimer > 0.0f) b.landTimer = b.landTimer - dt;
+        if (b.tumbleTimer > 0.0f) b.tumbleTimer = b.tumbleTimer - dt;
+        if (b.ragdollTimer > 0.0f) b.ragdollTimer = b.ragdollTimer - dt;
+
+        if (b.ragdollTimer > 0.0f) {
+            b.ragX = b.ragX + b.spinX * dt;
+            b.ragY = b.ragY + b.spinY * dt;
+            b.ragZ = b.ragZ + b.spinZ * dt;
+            float sd = F.clamp(dt * 1.6f, 0.0f, 1.0f);
+            b.spinX = b.spinX * (1.0f - sd);
+            b.spinY = b.spinY * (1.0f - sd);
+            b.spinZ = b.spinZ * (1.0f - sd);
+        } else {
+            if (wasRagdoll != 0) {
+                b.ragX = F.mod(b.ragX + 3.14159265f, 6.28318531f) - 3.14159265f;
+                b.ragY = F.mod(b.ragY + 3.14159265f, 6.28318531f) - 3.14159265f;
+                b.ragZ = F.mod(b.ragZ + 3.14159265f, 6.28318531f) - 3.14159265f;
+            }
+            float rd = F.clamp(dt * 11.0f, 0.0f, 1.0f);
+            b.ragX = b.ragX * (1.0f - rd);
+            b.ragY = b.ragY * (1.0f - rd);
+            b.ragZ = b.ragZ * (1.0f - rd);
+        }
+
+        b.vy = b.vy - 26.0f * dt;
+        b.x = b.x + b.vx * dt;
+        b.y = b.y + b.vy * dt;
+        b.z = b.z + b.vz * dt;
+
+        if (b.z > b.checkZ + 35.0f && b.grounded != 0) {
+            b.checkX = 0.0f;
+            b.checkY = b.y + 1.0f;
+            b.checkZ = b.z;
+        }
+
+        b.grounded = 0;
+        float footY = b.y - 0.96f;
+        float gy = map.groundY(b.x, b.z);
+        if (gy > -500.0f && footY <= gy && footY >= gy - 1.2f && b.vy <= 0.0f) {
+            b.y = gy + 0.96f;
+            if (b.ragdollTimer > 0.0f && b.vy < -6.0f) {
+                b.vy = 0.0f - b.vy * 0.38f;
+                b.vx = b.vx * 0.72f;
+                b.vz = b.vz * 0.72f;
+                b.landTimer = 0.22f;
+            } else {
+                b.vy = 0.0f;
+            }
+            b.grounded = 1;
+        }
+        if (wasGrounded == 0 && b.grounded != 0) b.landTimer = 0.22f;
+
+        ObstacleSystem.collideAll(b, obs, obsCount, dt);
+
+        if (b.ragdollTimer > 0.0f) {
+            float fr = 1.0f - F.clamp(dt * 1.3f, 0.0f, 1.0f);
+            b.vx = b.vx * fr;
+            b.vz = b.vz * fr;
+        }
+
+        if (b.y < -8.0f) {
+            b.respawn();
+        }
+
+        if (b.qualified == 0 && b.z >= map.finishZ) {
+            b.qualified = 1;
+        }
+    }
+}

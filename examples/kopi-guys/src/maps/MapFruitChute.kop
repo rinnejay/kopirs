@@ -1,0 +1,42 @@
+// src/maps/MapFruitChute.kop — arena bola menggelinding.
+import "../ArenaMap.kop";
+import "../Obstacle.kop";
+import "../MapKit.kop";
+
+class MapFruitChute {
+    static void layout(ArenaMap m) {
+        m.clear("FRUIT CHUTE", "BOLA MENGGELLINDING", 5, 240.0f);
+        m.addDeck(0.0f, -0.6f, 20.0f, 11.5f, 0.6f, 26.0f);
+        m.addDeck(0.0f, -0.6f, 80.0f, 11.5f, 0.6f, 30.0f);
+        m.addDeck(0.0f, -0.6f, 140.0f, 11.5f, 0.6f, 28.0f);
+        m.addDeck(0.0f, -0.6f, 205.0f, 11.5f, 0.6f, 35.0f);
+    }
+
+    static int build(Obstacle[] obs, int start) {
+        int k = start;
+        int i = 0;
+        float z = 14.0f;
+        while (z < 232.0f) {
+            float off = (i % 2 == 0) ? 0.0f : 1.5f;
+            k = MapKit.ball(obs, k, -6.0f + off, z, 0.95f, 2.2f, 4.5f, 5);
+            k = MapKit.ball(obs, k, off, z + 2.0f, 0.95f, -2.6f, 5.0f, 6);
+            k = MapKit.ball(obs, k, 6.0f + off, z, 0.95f, 2.4f, 4.0f, 2);
+            z = z + 16.0f;
+            i = i + 1;
+        }
+
+        z = 40.0f;
+        while (z < 232.0f) {
+            k = MapKit.bumper(obs, k, -8.0f, z, 1.1f, 3.0f, 0);
+            k = MapKit.bumper(obs, k, 8.0f, z, 1.1f, -3.0f, 4);
+            z = z + 60.0f;
+        }
+
+        z = 70.0f;
+        while (z < 222.0f) {
+            k = MapKit.block(obs, k, 0.0f, z, 2.4f, 2.8f, 6.0f, 3);
+            z = z + 70.0f;
+        }
+        return k;
+    }
+}

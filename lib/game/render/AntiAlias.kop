@@ -1,0 +1,85 @@
+// render/AntiAlias.kop — kontrol anti-aliasing untuk 3D, 2D, UI,
+// font, tekstur, dan mesh.
+//
+// Cara pakai (pilih mode SEBELUM glInit/UiGles.init):
+//
+//   AntiAlias.configure(AntiAlias.AUTO());
+//   UiGles ui = new UiGles(w, h);
+//   ui.init();
+//
+// Mode:
+//   AUTO  — MSAA 4x/2x bila didukung driver, kalau tidak FXAA.
+//   MSAA  — paksa MSAA (fallback FXAA bila driver menolak).
+//   FXAA  — render ke FBO lalu pass FXAA (berlaku untuk semua yang
+//           digambar: segitiga mesh 3D, sprite 2D, rect/border UI,
+//           glyph font, dan tekstur).
+//   OFF   — tanpa anti-aliasing.
+//
+// Filter tekstur:
+//   AntiAlias.smooth(tex)  — linear + mipmap (tekstur model/dunia;
+//                            meredam kilau saat diperkecil).
+//   AntiAlias.linear(tex)  — linear tanpa mipmap (atlas font/UI).
+//   AntiAlias.pixel(tex)   — nearest (pixel art).
+//
+// FXAA/MSAA menyatu di backend GLES (Net.gl*), jadi tidak ada pass
+// tambahan di kode aplikasi. Panggil configure() paling awal.
+
+import Str;
+
+class AntiAlias {
+    static int OFF()  { return 0; }
+    static int MSAA() { return 1; }
+    static int FXAA() { return 2; }
+    static int AUTO() { return 3; }
+
+    // Pilih mode AA. Harus dipanggil sebelum glInit; setelah context
+    // dibuat nilai ini tidak bisa diubah (MSAA terikat EGLConfig).
+    static void configure(int mode) {
+        Net.glSetAA(mode);
+    }
+
+    // Sampel MSAA nyata (0 = tidak ada MSAA).
+    static int samples() {
+        return Net.glSamples();
+    }
+
+    // 1 bila frame melewati pass FXAA.
+    static boolean fxaaOn() {
+        return Net.glFXAA() != 0;
+    }
+
+    static boolean active() {
+        return Net.glSamples() >= 2 || Net.glFXAA() != 0;
+    }
+
+    // Label ringkas untuk UI/debug, mis. "AA 4X", "AA FXAA", "AA OFF".
+    static String status() {
+        int s = Net.glSamples();
+        if (s >= 2) return "AA " + Str.fromInt(s) + "X";
+        if (Net.glFXAA() != 0) return "AA FXAA";
+        return "AA OFF";
+    }
+
+    // Tekstur diperkecil/diperbesar mulus + mipmap (texture/mesh/2D).
+    static void smooth(int tex) {
+        if (tex > 0) Net.glTexParams(tex, 2, 1);
+    }
+
+    // Linear tanpa mipmap — aman untuk atlas font/UI (tidak bleed).
+    static void linear(int tex) {
+        if (tex > 0) Net.glTexParams(tex, 1, 1);
+    }
+
+    // Nearest — untuk pixel art yang harus tajam.
+    static void pixel(int tex) {
+        if (tex > 0) Net.glTexParams(tex, 0, 0);
+    }
+
+    // Terapkan mode dari string ("off", "msaa", "fxaa", "auto").
+    static int fromString(String s) {
+        if (s == "off") return 0;
+        if (s == "msaa") return 1;
+        if (s == "fxaa") return 2;
+        return 3;
+    }
+}

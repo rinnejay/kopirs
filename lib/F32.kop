@@ -1,0 +1,57 @@
+// F32.kop — konversi bit <-> float IEEE-754 single.
+// Kopi tidak punya reinterpret cast, jadi dipakai aritmetika eksplisit.
+
+class F32 {
+    // 2^n untuk -149..128
+    static float pow2(int n) {
+        float p = 1.0f;
+        int i = 0;
+        if (n >= 0) {
+            while (i < n) { p = p * 2.0f; i = i + 1; }
+        } else {
+            while (i < -n) { p = p * 0.5f; i = i + 1; }
+        }
+        return p;
+    }
+
+    static int toBits(float f) {
+        if (f != f) { return 0x7FC00000; }
+        int sign = 0;
+        if (f < 0.0f) { sign = -2147483647 - 1; f = 0.0f - f; }
+        if (f == 0.0f) { return sign; }
+        int e = 0;
+        while (f >= 2.0f) { f = f * 0.5f; e = e + 1; }
+        while (f < 1.0f) { f = f * 2.0f; e = e - 1; }
+        if (e > 127) { return sign | 0x7F800000; }
+        if (e < -126) {
+            // subnormal
+            int shift = -126 - e;
+            if (shift > 24) { return sign; }
+            int m = (int)(f * pow2(23 - shift) + 0.5f);
+            return sign | (m & 0x7FFFFF);
+        }
+        int exp = e + 127;
+        float frac = f - 1.0f;
+        int mant = (int)(frac * 8388608.0f + 0.5f);
+        if (mant >= 8388608) { mant = 0; exp = exp + 1; }
+        if (exp >= 255) { return sign | 0x7F800000; }
+        return sign | (exp << 23) | (mant & 0x7FFFFF);
+    }
+
+    static float fromBits(int b) {
+        float sign = 1.0f;
+        if (b < 0) { sign = -1.0f; b = b & 0x7FFFFFFF; }
+        int exp = (b >>> 23) & 0xFF;
+        int mant = b & 0x7FFFFF;
+        if (exp == 0xFF) {
+            if (mant == 0) { return sign * 1.0e39f; }
+            return 0.0f;
+        }
+        if (exp == 0) {
+            if (mant == 0) { return 0.0f * sign; }
+            return sign * ((float)mant * pow2(-149));
+        }
+        float v = 1.0f + ((float)mant * pow2(-23));
+        return sign * v * pow2(exp - 127);
+    }
+}

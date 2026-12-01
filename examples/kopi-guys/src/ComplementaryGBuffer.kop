@@ -1,0 +1,722 @@
+// src/ComplementaryGBuffer.kop — GBuffer MRT + deferred lighting pass.
+//
+// Meniru tiga tahap pipeline Complementary Reimagined:
+//   1. sky pass   : langit linear HDR (RGBA16F) tanpa tonemap
+//   2. geometry   : albedo (RGBA8) + normal (RGBA8) + world pos (RGBA32F)
+//                   dalam satu FBO MRT 3 attachment (butuh GLES3)
+//   3. lighting   : fullscreen quad membaca GBuffer + langit + shadow map,
+//                   menjalankan LightColor/ShadowFactor/fog/tonemap yang
+//                   sama dengan shader forward, lalu menulis scene RGBA8.
+//
+// Hanya pass ini yang memakai #version 300 es; pass lain tetap ES 1.00.
+import Net;
+import F;
+import Mat4;
+
+class ComplementaryGBuffer {
+    int W;
+    int H;
+
+    int skyFBO;
+    int skyTex;
+
+    int gbufFBO;
+    int texAlbedo;
+    int texNormal;
+    int texPos;
+
+    int lightProg;
+    int quadVB;
+    int quadIB;
+
+    // Light shaft hasil ray-march (setengah resolusi).
+    int volFBO;
+    int volTex;
+    int volProg;
+
+    ComplementaryGBuffer() {
+        this.W = 1280;
+        this.H = 720;
+        this.skyFBO = 0;
+        this.skyTex = 0;
+        this.gbufFBO = 0;
+        this.texAlbedo = 0;
+        this.texNormal = 0;
+        this.texPos = 0;
+        this.lightProg = 0;
+        this.quadVB = 0;
+        this.quadIB = 0;
+        this.volFBO = 0;
+        this.volTex = 0;
+        this.volProg = 0;
+    }
+
+    // ── shader lighting (ES 3.00) ───────────────────────────────
+
+    // LightColor() dipakai bareng oleh shader lighting dan shader volumetric
+    // supaya warna light shaft selalu sama dengan warna cahaya permukaan.
+    static String lightColorGLSL() {
+        return "vec3 BaseSkyColor() {\n"
+             + "    float sunElev = -cos(uFogRange.w * 6.28318530718);\n"
+             + "    float skyColorMult = clamp(2.0 * sunElev + 0.5, 0.0, 1.0);\n"
+             + "    return vec3(0.47, 0.65, 1.0) * skyColorMult;\n"
+             + "}\n"
+             + "vec3 LightColor(out vec3 ambientColor) {\n"
+             + "    float sunFactor = uSkyParams.x;\n"
+             + "    float rainFactor = uSkyParams.y;\n"
+             + "    float noonFactor = uSkyParams.z;\n"
+             + "    float sunVisibility = uFogRange.z;\n"
+             + "    float sunVisibility2 = sunVisibility * sunVisibility;\n"
+             + "    float vsBrightness = 0.0;\n"
+             + "    vec3 skyColor = BaseSkyColor();\n"
+             + "    vec3 noonClearLightColor = vec3(0.65, 0.55, 0.375) * 2.05;\n"
+             + "    vec3 noonClearAmbientColor = powv(skyColor, vec3(0.75)) * 0.85;\n"
+             + "    float invNoonFactor = 1.0 - noonFactor;\n"
+             + "    vec3 sunsetClearLightColor = powv(vec3(0.64, 0.45, 0.3), vec3(1.5 + invNoonFactor)) * 5.0;\n"
+             + "    vec3 sunsetClearAmbientColor = noonClearAmbientColor * vec3(1.21, 0.92, 0.76) * 0.95;\n"
+             + "    vec3 nightClearLightColor = 0.9 * vec3(0.15, 0.14, 0.20) * (0.4 + vsBrightness * 0.4);\n"
+             + "    vec3 nightClearAmbientColor = 0.9 * vec3(0.09, 0.12, 0.17) * (1.55 + vsBrightness * 0.77);\n"
+             + "    vec3 dayRainLightColor = vec3(0.21, 0.16, 0.13) * 0.85 + noonFactor * vec3(0.0, 0.02, 0.06);\n"
+             + "    vec3 dayRainAmbientColor = vec3(0.2, 0.2, 0.25) * (1.8 + 0.5 * vsBrightness);\n"
+             + "    vec3 nightRainLightColor = vec3(0.03, 0.035, 0.05) * (0.5 + 0.5 * vsBrightness);\n"
+             + "    vec3 nightRainAmbientColor = vec3(0.16, 0.20, 0.3) * (0.75 + 0.6 * vsBrightness);\n"
+             + "    vec3 dayLightColor = mixv3(sunsetClearLightColor, noonClearLightColor, vec3(noonFactor));\n"
+             + "    vec3 dayAmbientColor = mixv3(sunsetClearAmbientColor, noonClearAmbientColor, vec3(noonFactor));\n"
+             + "    vec3 clearLightColor = mixv3(nightClearLightColor, dayLightColor, vec3(sunVisibility2));\n"
+             + "    vec3 clearAmbientColor = mixv3(nightClearAmbientColor, dayAmbientColor, vec3(sunVisibility2));\n"
+             + "    float rainShadowVisReduce = 0.4;\n"
+             + "    vec3 rainLightColor = mixv3(nightRainLightColor, dayRainLightColor * (1.0 - rainShadowVisReduce), vec3(sunVisibility2)) * 2.5;\n"
+             + "    vec3 rainAmbientColor = mixv3(nightRainAmbientColor, dayRainAmbientColor * (1.0 + rainShadowVisReduce), vec3(sunVisibility2));\n"
+             + "    vec3 lightColor = mixv3(clearLightColor, rainLightColor, vec3(rainFactor));\n"
+             + "    ambientColor = mixv3(clearAmbientColor, rainAmbientColor, vec3(rainFactor));\n"
+             + "    return lightColor;\n"
+             + "}\n";
+    }
+
+    // ── shader volumetric light (ES 3.00, half-res) ─────────────
+    // Ray-march dari kamera menembus kabut; tiap sampel diuji ke shadow map
+    // (matahari) dengan bobot slice fog + phase Henyey-Greenstein. Hasilnya
+    // ditambahkan di composite, jadi light shaft benar-benar terhalang mesh
+    // dan tidak lagi sekadar radial blur dari matahari.
+    static String volumetricFragmentShader() {
+        return "#version 300 es\n"
+             + "precision highp float;\n"
+             + "in vec2 vUV;\n"
+             + "uniform sampler2D uAlbedo;\n"
+             + "uniform sampler2D uPosition;\n"
+             + "uniform sampler2D uShadowMap;\n"
+             + "uniform mat4 uLightVP;\n"
+             + "uniform vec4 uCamPos;\n"
+             + "uniform vec4 uLightDir;\n"
+             + "uniform vec4 uCamRight;    // xyz = kanan, w = tan(fov/2)\n"
+             + "uniform vec4 uCamUp;       // xyz = atas, w = aspect\n"
+             + "uniform vec4 uCamFwd;      // xyz = depan, w = jarak maksimum\n"
+             + "uniform vec4 uFogRange;    // x=fogStart y=fogEnd z=sunVisibility w=timeOfDay\n"
+             + "uniform vec4 uSkyParams;   // x=sunFactor y=rainFactor z=noonFactor w=nightFactor\n"
+             + "uniform vec4 uShadowParams;// x=enable y=texel z=bias w=strength\n"
+             + "uniform float uTonemap;\n"
+             + "out vec4 outColor;\n"
+             + "vec3 powv(vec3 a, vec3 b) { return vec3(pow(a.r, b.r), pow(a.g, b.g), pow(a.b, b.b)); }\n"
+             + "vec3 mixv3(vec3 a, vec3 b, vec3 t) { return vec3(mix(a.r, b.r, t.r), mix(a.g, b.g, t.g), mix(a.b, b.b, t.b)); }\n"
+             + lightColorGLSL()
+             + "float unpackDepth(vec3 c) { return dot(c, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0)); }\n"
+             + "vec3 LinearToRGB(vec3 color) {\n"
+             + "    float k = 0.055;\n"
+             + "    vec3 a = powv(color, vec3(1.0 / 2.4)) * (1.0 + k) - vec3(k);\n"
+             + "    vec3 b = color * 12.92;\n"
+             + "    return vec3(color.r < 0.0031308 ? b.r : a.r, color.g < 0.0031308 ? b.g : a.g, color.b < 0.0031308 ? b.b : a.b);\n"
+             + "}\n"
+             + "void main() {\n"
+             + "    float albA = texture(uAlbedo, vUV).a;\n"
+             + "    bool sky = albA < 0.5;\n"
+             + "    vec3 camPos = uCamPos.xyz;\n"
+             + "    vec2 ndc = vUV * 2.0 - 1.0;\n"
+             + "    vec3 rd;\n"
+             + "    float maxDist = uCamFwd.w;\n"
+             + "    float rayEnd;\n"
+             + "    if (sky) {\n"
+             + "        rd = normalize(uCamRight.xyz * (ndc.x * uCamRight.w * uCamUp.w) + uCamUp.xyz * (ndc.y * uCamRight.w) + uCamFwd.xyz);\n"
+             + "        rayEnd = maxDist;\n"
+             + "    } else {\n"
+             + "        vec3 d = texture(uPosition, vUV).xyz - camPos;\n"
+             + "        float dl = length(d);\n"
+             + "        rd = d / max(dl, 0.0001);\n"
+             + "        rayEnd = min(dl, maxDist);\n"
+             + "    }\n"
+             + "    if (rayEnd < 0.05) { outColor = vec4(0.0); return; }\n"
+             + "    vec3 ambientColor;\n"
+             + "    vec3 lightColor = LightColor(ambientColor);\n"
+             + "    float sunVis = uFogRange.z;\n"
+             + "    float bias = uShadowParams.z * 2.0;\n"
+             + "    float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);\n"
+             + "    float acc = 0.0;\n"
+             + "    float lastW = 0.0;\n"
+             + "    const int STEPS = 12;\n"
+             + "    for (int i = 0; i < STEPS; i++) {\n"
+             + "        float t = (float(i) + dither) / float(STEPS);\n"
+             + "        float dist = t * t * rayEnd;\n"
+             + "        vec3 sp = camPos + rd * dist;\n"
+             + "        float vis = 1.0;\n"
+             + "        if (uShadowParams.x > 0.5) {\n"
+             + "            vec4 sl = uLightVP * vec4(sp, 1.0);\n"
+             + "            vec3 sc = sl.xyz / max(sl.w, 0.0001);\n"
+             + "            sc = sc * 0.5 + 0.5;\n"
+             + "            if (sc.x > 0.002 && sc.x < 0.998 && sc.y > 0.002 && sc.y < 0.998 && sc.z < 1.0) {\n"
+             + "                float sd = unpackDepth(texture(uShadowMap, sc.xy).rgb);\n"
+             + "                vis = (sc.z - bias > sd) ? 0.0 : 1.0;\n"
+             + "            }\n"
+             + "        }\n"
+             + "        float w = dist / maxDist;\n"
+             + "        w = w * w * (3.0 - 2.0 * w);\n"
+             + "        acc += vis * (w - lastW);\n"
+             + "        lastW = w;\n"
+             + "    }\n"
+             + "    float mu = dot(rd, normalize(uLightDir.xyz));\n"
+             + "    float g = 0.72;\n"
+             + "    float hg = (1.0 - g * g) / (12.566371 * pow(max(1.0 + g * g - 2.0 * g * mu, 1e-4), 1.5));\n"
+             + "    float phase = 0.25 + 0.75 * hg;\n"
+             + "    float sunUp = smoothstep(0.0, 0.35, sunVis);\n"
+             + "    vec3 vlCol = mix(vec3(0.50, 0.58, 0.80), min(lightColor, vec3(2.5)), sunUp);\n"
+             + "    float vlMult = mix(0.10, 0.16, sunUp);\n"
+             + "    vec3 vl = vlCol * phase * acc * vlMult;\n"
+             + "    outColor = vec4(max(vl, vec3(0.0)), 1.0);\n"
+             + "}\n";
+    }
+
+    static String vertexShader() {
+        return "#version 300 es\n"
+             + "precision highp float;\n"
+             + "in vec2 aPos;\n"
+             + "in vec2 aUV;\n"
+             + "out vec2 vUV;\n"
+             + "void main() {\n"
+             + "    vUV = aUV;\n"
+             + "    gl_Position = vec4(aPos, 0.0, 1.0);\n"
+             + "}\n";
+    }
+
+    static String fragmentShader() {
+        return "#version 300 es\n"
+             + "precision highp float;\n"
+             + "in vec2 vUV;\n"
+             + "uniform sampler2D uAlbedo;\n"
+             + "uniform sampler2D uNormal;\n"
+             + "uniform sampler2D uPosition;\n"
+             + "uniform sampler2D uSky;\n"
+             + "uniform sampler2D uShadowMap;\n"
+             + "uniform mat4 uViewProj;\n"
+             + "uniform mat4 uLightVP;\n"
+             + "uniform vec4 uCamPos;\n"
+             + "uniform vec4 uLightDir;\n"
+             + "uniform vec4 uFogRange;    // x=fogStart y=fogEnd z=sunVisibility w=timeOfDay\n"
+             + "uniform vec4 uSkyParams;   // x=sunFactor y=rainFactor z=noonFactor w=nightFactor\n"
+             + "uniform vec4 uShadowParams;// x=enable y=texel z=bias w=strength\n"
+             + "uniform vec4 uMatParams;   // x=specPower y=specStrength z=rimStrength\n"
+             + "uniform float uTonemap;    // 1 = LDR fallback (tonemap di sini), 0 = HDR linear\n"
+             + "uniform float uTime;       // detik, untuk animasi awan/bayangan awan\n"
+             + "out vec4 outColor;\n"
+             + "#define PI 3.14159265359\n"
+             + "float pow2(float x) { return x * x; }\n"
+             + "float pow4(float x) { float x2 = x * x; return x2 * x2; }\n"
+             + "float sqrt3(float x) { return sqrt(sqrt(x)); }\n"
+             + "float clamp01(float x) { return clamp(x, 0.0, 1.0); }\n"
+             + "float D_GGX(float NdotH, float rough) {\n"
+             + "    float a = rough * rough;\n"
+             + "    float a2 = a * a;\n"
+             + "    float d = NdotH * NdotH * (a2 - 1.0) + 1.0;\n"
+             + "    return a2 / (PI * d * d + 1e-4);\n"
+             + "}\n"
+             + "float G_Schlick(float NdotV, float NdotL, float rough) {\n"
+             + "    float k = (rough + 1.0) * (rough + 1.0) / 8.0;\n"
+             + "    float gv = NdotV / (NdotV * (1.0 - k) + k);\n"
+             + "    float gl = NdotL / (NdotL * (1.0 - k) + k);\n"
+             + "    return gv * gl;\n"
+             + "}\n"
+             + "vec3 F_Schlick(float cosT) {\n"
+             + "    vec3 F0 = vec3(0.04);\n"
+             + "    return F0 + (vec3(1.0) - F0) * pow(1.0 - cosT, 5.0);\n"
+             + "}\n"
+             + "float chash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }\n"
+             + "float cvnoise(vec2 p) {\n"
+             + "    vec2 i = floor(p); vec2 f = fract(p);\n"
+             + "    f = f * f * (3.0 - 2.0 * f);\n"
+             + "    float a = chash21(i);\n"
+             + "    float b = chash21(i + vec2(1.0, 0.0));\n"
+             + "    float c = chash21(i + vec2(0.0, 1.0));\n"
+             + "    float d = chash21(i + vec2(1.0, 1.0));\n"
+             + "    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n"
+             + "}\n"
+             + "float cfbm(vec2 p) {\n"
+             + "    float v = 0.0; float amp = 0.5;\n"
+             + "    for (int i = 0; i < 3; i++) { v += amp * cvnoise(p); p *= 2.03; amp *= 0.5; }\n"
+             + "    return v;\n"
+             + "}\n"
+             // Cloud shadow: proyeksikan worldPos ke lapisan awan searah matahari,
+             // evaluasi noise yang SAMA dengan langit (fbm 2 lapis) → pola bayangan
+             // konsisten dengan awan yang terlihat di atas.
+             + "float CloudShadow(vec3 wp, vec3 L, float rainF) {\n"
+             + "    if (L.y <= 0.03) return 1.0;\n"
+             + "    float cloudAlt = 175.0;\n"
+             + "    float t = (cloudAlt - wp.y) / L.y;\n"
+             + "    if (t <= 0.0) return 1.0;\n"
+             // freq 10 → ukuran gumpalan awan ~18 unit, jadi lintasan 128 unit
+             // memuat beberapa gumpalan (bukan satu bidang rata).
+             + "    vec2 cp = (wp.xz + L.xz * t) * (10.0 / cloudAlt);\n"
+             + "    vec2 wind = vec2(uTime * 0.35, uTime * 0.14);\n"
+             + "    float dens = cfbm(cp * 1.8 + wind * 0.08);\n"
+             + "    dens += 0.5 * cfbm(cp * 4.6 - wind * 0.12 + vec2(11.3, 7.7));\n"
+             + "    dens *= 0.62;\n"
+             + "    float cover = mix(0.245, 0.185, rainF);\n"
+             + "    float cov = smoothstep(cover, cover + 0.12, dens);\n"
+             + "    float grazing = clamp(L.y * 3.5, 0.0, 1.0);\n"
+             + "    return 1.0 - 0.8 * cov * grazing;\n"
+             + "}\n"
+             // SSAO murah dari GBuffer posisi+normal (tanpa pass tambahan).
+             // Sampel spiral di sekitar fragmen; occluder = titik yang berada di
+             // depan permukaan sepanjang normal dan masih dalam radius dunia.
+             + "float ScreenAO(vec3 wp, vec3 N) {\n"
+             + "    ivec2 its = textureSize(uPosition, 0);\n"
+             + "    vec2 texel = 1.0 / vec2(its);\n"
+             + "    float radiusPx = 12.0;\n"
+             + "    float R = 1.6;\n"
+             + "    float ao = 0.0;\n"
+             + "    float wsum = 0.0;\n"
+             + "    for (int i = 0; i < 6; i++) {\n"
+             + "        float fi = float(i) + 0.5;\n"
+             + "        float ang = fi * 2.39996323;\n"
+             + "        float rr = sqrt(fi / 6.0);\n"
+             + "        vec2 suv = vUV + vec2(cos(ang), sin(ang)) * rr * radiusPx * texel;\n"
+             + "        if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;\n"
+             + "        if (texture(uAlbedo, suv).a < 0.5) continue;\n"
+             + "        vec3 sp = texture(uPosition, suv).xyz;\n"
+             + "        vec3 d = sp - wp;\n"
+             + "        float dl = length(d);\n"
+             + "        if (dl < 0.02 || dl > R) continue;\n"
+             + "        float nd = dot(N, d / dl);\n"
+             + "        ao += clamp(nd, 0.0, 1.0) * (1.0 - dl / R);\n"
+             + "        wsum += 1.0;\n"
+             + "    }\n"
+             + "    if (wsum < 0.5) return 1.0;\n"
+             + "    ao = ao / wsum;\n"
+             + "    return clamp(1.0 - ao * 1.5, 0.0, 1.0);\n"
+             + "}\n"
+             + "float GetLuminance(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
+             + "float unpackDepth(vec3 c) { return dot(c, vec3(1.0, 1.0 / 255.0, 1.0 / 65025.0)); }\n"
+             + "vec3 powv(vec3 a, vec3 b) { return vec3(pow(a.r, b.r), pow(a.g, b.g), pow(a.b, b.b)); }\n"
+             + "vec3 sqrtv(vec3 x) { return vec3(sqrt(x.r), sqrt(x.g), sqrt(x.b)); }\n"
+             + "vec3 maxv(vec3 a, vec3 b) { return vec3(max(a.r, b.r), max(a.g, b.g), max(a.b, b.b)); }\n"
+             + "vec3 mixv3(vec3 a, vec3 b, vec3 t) { return vec3(mix(a.r, b.r, t.r), mix(a.g, b.g, t.g), mix(a.b, b.b, t.b)); }\n"
+             + lightColorGLSL()
+             + "float ShadowFactor(vec3 wp, float bias) {\n"
+             + "    if (uShadowParams.x < 0.5) return 1.0;\n"
+             + "    vec4 lp = uLightVP * vec4(wp, 1.0);\n"
+             + "    vec3 sp = lp.xyz / max(lp.w, 0.0001);\n"
+             + "    sp = sp * 0.5 + 0.5;\n"
+             + "    if (sp.x <= 0.001 || sp.x >= 0.999 || sp.y <= 0.001 || sp.y >= 0.999 || sp.z >= 1.0) return 1.0;\n"
+             + "    float sum = 0.0;\n"
+             + "    for (int y = -1; y <= 1; y++) {\n"
+             + "        for (int x = -1; x <= 1; x++) {\n"
+             + "            vec2 uv = sp.xy + vec2(float(x), float(y)) * uShadowParams.y;\n"
+             + "            vec3 c = texture(uShadowMap, uv).rgb;\n"
+             + "            float d = unpackDepth(c);\n"
+             + "            sum += (sp.z - bias > d) ? 0.0 : 1.0;\n"
+             + "        }\n"
+             + "    }\n"
+             + "    return sum / 9.0;\n"
+             + "}\n"
+             + "vec3 LinearToRGB(vec3 color) {\n"
+             + "    float k = 0.055;\n"
+             + "    vec3 a = powv(color, vec3(1.0 / 2.4)) * (1.0 + k) - vec3(k);\n"
+             + "    vec3 b = color * 12.92;\n"
+             + "    return vec3(color.r < 0.0031308 ? b.r : a.r, color.g < 0.0031308 ? b.g : a.g, color.b < 0.0031308 ? b.b : a.b);\n"
+             + "}\n"
+             + "float ToneMapCh(float x, float a, float b, float c) { float xa = pow(x, a); return xa / (xa * b + c); }\n"
+             + "void DoCompTonemap(inout vec3 color) {\n"
+             + "    float TM_EXPOSURE = 1.0;\n"
+             + "    float TM_CONTRAST = 1.05;\n"
+             + "    float TM_WHITE_PATH = 1.0;\n"
+             + "    float TM_DARK_DESATURATION = 0.25;\n"
+             + "    color = TM_EXPOSURE * color;\n"
+             + "    float initialLuminance = GetLuminance(color);\n"
+             + "    float a = TM_CONTRAST;\n"
+             + "    float hdrMaxA = pow(8.0, a);\n"
+             + "    float midInA = pow(0.25, a);\n"
+             + "    float HM1 = hdrMaxA * 0.25;\n"
+             + "    float HM2 = hdrMaxA - midInA;\n"
+             + "    float b = (-midInA + HM1) / (HM2 * 0.25);\n"
+             + "    float c = (hdrMaxA * midInA - HM1 * midInA) / (HM2 * 0.25);\n"
+             + "    vec3 colorOut = vec3(ToneMapCh(color.r, a, b, c), ToneMapCh(color.g, a, b, c), ToneMapCh(color.b, a, b, c));\n"
+             + "    colorOut = LinearToRGB(colorOut);\n"
+             + "    float darkLift = smoothstep(0.1, 0.0, initialLuminance);\n"
+             + "    vec3 smoothColor = powv(color, vec3(1.0 / 2.2));\n"
+             + "    float liftFactor = darkLift * 0.75 * max(0.55 - abs(1.05 - TM_CONTRAST), 0.0) / 0.55;\n"
+             + "    colorOut = mixv3(colorOut, smoothColor, vec3(liftFactor));\n"
+             + "    float modifiedLuminance = pow(initialLuminance / 16.0, 2.0 - TM_WHITE_PATH) * 16.0;\n"
+             + "    float whitePath = smoothstep(0.0, 16.0, modifiedLuminance);\n"
+             + "    colorOut = mixv3(colorOut, vec3(1.0), vec3(whitePath));\n"
+             + "    float desaturatePath = smoothstep(0.1, 0.0, initialLuminance);\n"
+             + "    colorOut = mixv3(colorOut, vec3(GetLuminance(colorOut)), vec3(desaturatePath * TM_DARK_DESATURATION));\n"
+             + "    color = clamp(colorOut, vec3(0.0), vec3(1.0));\n"
+             + "}\n"
+             + "void DoBSLColorSaturation(inout vec3 color) {\n"
+             + "    float T_SATURATION = 1.0;\n"
+             + "    float T_VIBRANCE = 1.0;\n"
+             + "    float saturationFactor = T_SATURATION + 0.07;\n"
+             + "    float grayVibrance = (color.r + color.g + color.b) / 3.0;\n"
+             + "    float graySaturation = grayVibrance;\n"
+             + "    if (saturationFactor < 1.00) graySaturation = dot(color, vec3(0.299, 0.587, 0.114));\n"
+             + "    float mn = min(color.r, min(color.g, color.b));\n"
+             + "    float mx = max(color.r, max(color.g, color.b));\n"
+             + "    float sat = (1.0 - (mx - mn)) * (1.0 - mx) * grayVibrance * 5.0;\n"
+             + "    vec3 lightness = vec3((mn + mx) * 0.5);\n"
+             + "    color = mixv3(color, mixv3(color, lightness, vec3(1.0 - T_VIBRANCE)), vec3(sat));\n"
+             + "    color = mixv3(color, lightness, vec3((1.0 - lightness.r) * (2.0 - T_VIBRANCE) / 2.0 * abs(T_VIBRANCE - 1.0)));\n"
+             + "    color = color * saturationFactor - graySaturation * (saturationFactor - 1.0);\n"
+             + "}\n"
+             + "void main() {\n"
+             + "    vec4 alb = texture(uAlbedo, vUV);\n"
+             + "    vec3 skyLin = texture(uSky, vUV).rgb;\n"
+             // Background: GBuffer alpha 0 → pakai langit (HDR atau LDR).
+             + "    if (alb.a < 0.5) {\n"
+             + "        vec3 bg = max(skyLin, vec3(0.0));\n"
+             + "        if (uTonemap > 0.5) {\n"
+             + "            DoCompTonemap(bg);\n"
+             + "            DoBSLColorSaturation(bg);\n"
+             + "            outColor = vec4(clamp(bg, vec3(0.0), vec3(1.0)), 0.0);\n"
+             + "        } else {\n"
+             + "            outColor = vec4(bg, 0.0);\n"
+             + "        }\n"
+             + "        return;\n"
+             + "    }\n"
+             + "    vec3 N = normalize(texture(uNormal, vUV).rgb * 2.0 - 1.0);\n"
+             + "    vec3 worldPos = texture(uPosition, vUV).xyz;\n"
+             + "    float wetF = clamp(uSkyParams.y, 0.0, 1.0);\n"
+             // Permukaan basah: albedo lebih gelap, specular lebih tajam/kuat.
+             + "    vec3 albedo = max(alb.rgb, vec3(0.0)) * (1.0 - 0.14 * wetF);\n"
+             + "    float emissive = clamp(texture(uNormal, vUV).a, 0.0, 1.0);\n"
+             + "    vec3 L = normalize(uLightDir.xyz);\n"
+             + "    vec3 V = normalize(uCamPos.xyz - worldPos);\n"
+             + "    vec3 Vdir = normalize(worldPos - uCamPos.xyz);\n"
+             + "    float ndotl = dot(N, L);\n"
+             + "    float wrapDiff = clamp((ndotl + 0.55) / 1.55, 0.0, 1.0);\n"
+             + "    float softBand = mix(wrapDiff, floor(wrapDiff * 4.0 + 0.5) / 4.0, 0.15);\n"
+             + "    vec3 H = normalize(L + V);\n"
+             + "    float NdotH = clamp(dot(N, H), 0.0, 1.0);\n"
+             + "    float NdotV = clamp(dot(N, V), 1e-3, 1.0);\n"
+             + "    float NdotLg = clamp(dot(N, L), 0.0, 1.0);\n"
+             + "    float rough = clamp(sqrt(2.0 / (max(uMatParams.x, 4.0) + 2.0)) - 0.10 * wetF, 0.05, 0.95);\n"
+             + "    float ggxBRDF = D_GGX(NdotH, rough) * G_Schlick(NdotV, NdotLg, rough) / (4.0 * NdotV * NdotLg + 1e-3);\n"
+             + "    vec3 fSpec = F_Schlick(clamp(dot(H, V), 0.0, 1.0));\n"
+             + "    float spec = min(ggxBRDF * NdotLg, 10.0) * uMatParams.y * (fSpec.r + fSpec.g + fSpec.b) / 3.0 * (1.0 + 1.1 * wetF);\n"
+             + "    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * uMatParams.z;\n"
+             + "    vec3 ambientColor;\n"
+             + "    vec3 lightColor = LightColor(ambientColor);\n"
+             + "    float slopeBias = uShadowParams.z * (1.0 + 1.5 * (1.0 - clamp(ndotl, 0.0, 1.0)));\n"
+             + "    float shadow = ShadowFactor(worldPos, slopeBias);\n"
+             // Bayangan awan hanya di laut: permukaan opaque (alpha 1.0)
+             // tidak ikut termodulasi, air (alpha 0.75) tetap.
+             + "    float waterMask = step(0.6, alb.a) * step(alb.a, 0.9);\n"
+             // Bayangan awan di laut dimatikan: pada sudut pandang rendah
+             // proyeksinya memanjang jadi pita vertikal terang/gelap yang
+             // terlihat seperti air terjun, bukan bayangan awan.
+             + "    float cloudShadow = 1.0;\n"
+             + "    vec3 directLight = lightColor * mix(1.0, shadow * cloudShadow, uShadowParams.w);\n"
+             + "    float ssao = ScreenAO(worldPos, N);\n"
+             + "    vec3 baseCol = albedo * (ambientColor * ssao + directLight * softBand * mix(0.5, 1.0, ssao));\n"
+             + "    vec3 shaded = baseCol + directLight * spec + ambientColor * rim * ssao + albedo * emissive * (0.5 + 1.5 * uSkyParams.w);\n"
+             // ── Air reflektif (slime sea) ─────────────────────────
+             // Deteksi: albedo alpha 0.75. Refleksi langit di-reproyeksikan dari
+             // arah reflect(); ripple fbm menggerakkan normal & glint matahari.
+             + "    if (waterMask > 0.5) {\n"
+             + "        float rip = smoothstep(0.4, 0.85, N.y);\n"
+             + "        vec2 wpxz = worldPos.xz;\n"
+             + "        float rn1 = cfbm(wpxz * 0.20 + vec2(uTime * 0.05, uTime * 0.035));\n"
+             + "        float rn2 = cfbm(wpxz * 0.55 - vec2(uTime * 0.08, uTime * 0.06));\n"
+             + "        vec3 rippleN = normalize(vec3((rn1 - 0.5) * 0.5 + (rn2 - 0.5) * 0.35, 1.0, (rn2 - 0.5) * 0.5 - (rn1 - 0.5) * 0.3));\n"
+             + "        N = normalize(mix(N, rippleN, rip * 0.75));\n"
+             + "        vec3 Vdir2 = normalize(worldPos - uCamPos.xyz);\n"
+             + "        vec3 R = reflect(Vdir2, N);\n"
+             + "        vec3 rp = uCamPos.xyz + R * 2000.0;\n"
+             + "        vec4 rc = uViewProj * vec4(rp, 1.0);\n"
+             + "        vec2 ruv = vUV;\n"
+             + "        if (rc.w > 0.0001) {\n"
+             + "            vec2 pp = rc.xy / rc.w * 0.5 + 0.5;\n"
+             + "            if (pp.x >= 0.0 && pp.x <= 1.0 && pp.y >= 0.0 && pp.y <= 1.0) ruv = pp;\n"
+             + "        }\n"
+             + "        vec3 reflCol = max(texture(uSky, ruv).rgb, vec3(0.0));\n"
+             + "        if (R.y < 0.0) reflCol = BaseSkyColor() * (0.6 + 0.4 * max(-R.y, 0.0));\n"
+             + "        float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);\n"
+             + "        float gNV = clamp(dot(N, V), 1e-3, 1.0);\n"
+             + "        float gNL = clamp(dot(N, L), 0.0, 1.0);\n"
+             + "        float gNH = clamp(dot(N, normalize(L + V)), 0.0, 1.0);\n"
+             + "        float glint = min(D_GGX(gNH, 0.12) / (4.0 * gNV * gNL + 1e-3) * gNL, 24.0) * uMatParams.y;\n"
+             + "        vec3 waterBody = albedo * ambientColor * 0.9;\n"
+             + "        shaded = waterBody + reflCol * (0.06 + 0.82 * fres) + directLight * glint * 1.6 + albedo * emissive * (0.5 + 1.5 * uSkyParams.w);\n"
+             + "    }\n"
+             + "    float rainFactor = uSkyParams.y;\n"
+             + "    float rainFactor2 = rainFactor * rainFactor;\n"
+             + "    float invRainFactor = 1.0 - rainFactor;\n"
+             + "    float dist = length(uCamPos.xyz - worldPos);\n"
+             + "    float dither = fract(sin(dot(worldPos, vec3(12.9898, 78.233, 45.164))) * 43758.5453);\n"
+             + "    float renderDistance = 300.0;\n"
+             + "    float renDisFactor = min(1.0, 192.0 / renderDistance);\n"
+             + "    float atmFog = 1.0 - exp(-pow(dist * (0.001 - 0.0007 * rainFactor), 2.0 - rainFactor2) * dist * renDisFactor);\n"
+             + "    float atmAltFactorRaw = pow2(1.0 - clamp(worldPos.y - 63.0, 0.0, 60.0) / 60.0);\n"
+             + "    float atmAltFactor = atmAltFactorRaw * 0.9 + 0.1;\n"
+             + "    atmFog *= 0.95 - 0.1 - 0.15 * invRainFactor;\n"
+             + "    atmFog *= atmAltFactor;\n"
+             + "    atmFog = clamp(atmFog, 0.0, 1.0);\n"
+             + "    float fogDist = clamp((dist - uFogRange.x) / max(uFogRange.y - uFogRange.x, 0.001), 0.0, 1.0);\n"
+             + "    fogDist = pow2(pow2(fogDist));\n"
+             + "    fogDist = 1.0 - exp(-3.0 * fogDist);\n"
+             // Fog color: proyeksikan arah horizontal fragmen ke layar, lalu
+             // sampel langit di sana (≈ GetSkyColor(0.0, VdotS, dither)).
+             + "    vec3 hdir = Vdir;\n"
+             + "    float hlen = sqrt(hdir.x * hdir.x + hdir.z * hdir.z);\n"
+             + "    if (hlen < 0.0001) hdir = vec3(0.0, 0.0, 1.0);\n"
+             + "    else hdir = vec3(hdir.x / hlen, 0.0, hdir.z / hlen);\n"
+             + "    vec3 hp = uCamPos.xyz + hdir * 2000.0;\n"
+             + "    vec4 hc = uViewProj * vec4(hp, 1.0);\n"
+             + "    vec2 huv = vUV;\n"
+             + "    if (hc.w > 0.0001) {\n"
+             + "        vec2 pp = hc.xy / hc.w * 0.5 + 0.5;\n"
+             + "        if (pp.x >= 0.0 && pp.x <= 1.0 && pp.y >= 0.0 && pp.y <= 1.0) huv = pp;\n"
+             + "    }\n"
+             + "    vec3 fogCol = max(texture(uSky, huv).rgb, vec3(0.0));\n"
+             + "    vec3 horizonSky = max(skyLin, vec3(0.0));\n"
+             + "    vec3 finalCol = mixv3(shaded, fogCol, vec3(atmFog));\n"
+             + "    finalCol = mixv3(finalCol, horizonSky, vec3(fogDist * 0.6));\n"
+             + "    if (uTonemap > 0.5) {\n"
+             + "        DoCompTonemap(finalCol);\n"
+             + "        DoBSLColorSaturation(finalCol);\n"
+             + "        outColor = vec4(clamp(finalCol, vec3(0.0), vec3(1.0)), 1.0);\n"
+             + "    } else {\n"
+             + "        outColor = vec4(max(finalCol, vec3(0.0)), 1.0);\n"
+             + "    }\n"
+             + "}\n";
+    }
+
+    // ── resource ────────────────────────────────────────────────
+
+    boolean init(int w, int h, int hdr) {
+        if (w < 16 || h < 16) return false;
+        this.W = w;
+        this.H = h;
+
+        this.skyFBO = Net.glCreateFBOHDR(w, h);
+        if (this.skyFBO <= 0) return false;
+        this.skyTex = Net.glFBOTex(this.skyFBO);
+
+        this.gbufFBO = Net.glCreateFBOMRT(3, w, h, 1);
+        if (this.gbufFBO <= 0) return false;
+        this.texAlbedo = Net.glFBOTexN(this.gbufFBO, 0);
+        this.texNormal = Net.glFBOTexN(this.gbufFBO, 1);
+        this.texPos = Net.glFBOTexN(this.gbufFBO, 2);
+        if (this.texAlbedo <= 0 || this.texNormal <= 0 || this.texPos <= 0) return false;
+
+        // GBuffer disampel 1:1; posisi float wajib NEAREST (tanpa filter).
+        Net.glTexParams(this.texAlbedo, 0, 0);
+        Net.glTexParams(this.texNormal, 0, 0);
+        Net.glTexParams(this.texPos, 0, 0);
+        Net.glTexParams(this.skyTex, 1, 1);
+
+        this.lightProg = Net.glCreateProgram(
+            ComplementaryGBuffer.vertexShader(),
+            ComplementaryGBuffer.fragmentShader());
+        if (this.lightProg <= 0) return false;
+        Net.glUniformSampler(this.lightProg, "uAlbedo", 0);
+        Net.glUniformSampler(this.lightProg, "uNormal", 1);
+        Net.glUniformSampler(this.lightProg, "uPosition", 2);
+        Net.glUniformSampler(this.lightProg, "uSky", 3);
+        Net.glUniformSampler(this.lightProg, "uShadowMap", 4);
+
+        // Volumetric light: setengah resolusi (light shaft frekuensi rendah).
+        int vw = w / 2;
+        int vh = h / 2;
+        if (vw < 8) vw = 8;
+        if (vh < 8) vh = 8;
+        if (hdr != 0) {
+            this.volFBO = Net.glCreateFBOHDR(vw, vh);
+        } else {
+            this.volFBO = Net.glCreateFBO(vw, vh);
+        }
+        if (this.volFBO <= 0) return false;
+        this.volTex = Net.glFBOTex(this.volFBO);
+        Net.glTexParams(this.volTex, 1, 1);
+        this.volProg = Net.glCreateProgram(
+            ComplementaryGBuffer.vertexShader(),
+            ComplementaryGBuffer.volumetricFragmentShader());
+        if (this.volProg <= 0) return false;
+        Net.glUniformSampler(this.volProg, "uAlbedo", 0);
+        Net.glUniformSampler(this.volProg, "uPosition", 1);
+        Net.glUniformSampler(this.volProg, "uShadowMap", 2);
+
+        float[] q = new float[32];
+        float[] px = new float[4];
+        float[] py = new float[4];
+        float[] ux = new float[4];
+        float[] uy = new float[4];
+        px[0] = -1.0f; py[0] = -1.0f; ux[0] = 0.0f; uy[0] = 0.0f;
+        px[1] =  1.0f; py[1] = -1.0f; ux[1] = 1.0f; uy[1] = 0.0f;
+        px[2] =  1.0f; py[2] =  1.0f; ux[2] = 1.0f; uy[2] = 1.0f;
+        px[3] = -1.0f; py[3] =  1.0f; ux[3] = 0.0f; uy[3] = 1.0f;
+        int i = 0;
+        while (i < 4) {
+            int o = i * 8;
+            q[o] = px[i]; q[o + 1] = py[i];
+            q[o + 2] = ux[i]; q[o + 3] = uy[i];
+            q[o + 4] = 1.0f; q[o + 5] = 1.0f;
+            q[o + 6] = 1.0f; q[o + 7] = 1.0f;
+            i = i + 1;
+        }
+        int[] idx = new int[6];
+        idx[0] = 0; idx[1] = 1; idx[2] = 2;
+        idx[3] = 0; idx[4] = 2; idx[5] = 3;
+        this.quadVB = Net.glCreateBuffer(0, 32, q);
+        this.quadIB = Net.glCreateIndexBuffer(6, idx);
+        if (this.quadVB <= 0 || this.quadIB <= 0) return false;
+        return true;
+    }
+
+    boolean ready() {
+        return this.lightProg > 0 && this.gbufFBO > 0 && this.skyFBO > 0
+            && this.volProg > 0 && this.volFBO > 0;
+    }
+
+    // ── pass langit linear ──────────────────────────────────────
+
+    void skyBegin() {
+        Net.glBindFBO(this.skyFBO);
+        // lepas semua GBuffer/langit dari unit agar tidak feedback
+        Net.glBindTexUnit(0, 0);
+        Net.glBindTexUnit(1, 0);
+        Net.glBindTexUnit(2, 0);
+        Net.glBindTexUnit(3, 0);
+        Net.glBindTexUnit(4, 0);
+        Net.glDepthTest(0);
+        Net.glDepthMask(0);
+        Net.glBlend(0);
+        Net.glClear((int)(0x00000000));
+    }
+
+    void skyEnd() {
+        Net.glDepthMask(1);
+    }
+
+    // ── pass geometri → GBuffer MRT ─────────────────────────────
+
+    void geometryBegin() {
+        Net.glBindFBO(this.gbufFBO);
+        // Tekstur GBuffer adalah target render: jangan terikat di unit mana pun.
+        Net.glBindTexUnit(0, 0);
+        Net.glBindTexUnit(1, 0);
+        Net.glBindTexUnit(2, 0);
+        Net.glBindTexUnit(3, 0);
+        Net.glBindTexUnit(4, 0);
+        Net.glBindTexUnit(5, 0);
+        Net.glDepthTest(1);
+        Net.glDepthMask(1);
+        Net.glBlend(0);
+        // alpha 0 = latar langit; mesh menulis alpha 1.
+        Net.glClear((int)(0x00000000));
+    }
+
+    void geometryEnd() {
+        Net.glDepthMask(1);
+    }
+
+    // ── pass lighting fullscreen → targetFBO (scene RGBA8) ─────
+
+    void lighting(int targetFBO, Mat4 viewProj, Mat4 lightVP,
+                  float camX, float camY, float camZ,
+                  float sunX, float sunY, float sunZ,
+                  float timeOfDay, float rainFactor,
+                  float fogStart, float fogEnd, float sunVisibility,
+                  int shadowTex, float shadowOn,
+                  float specPower, float specStrength, float rimStrength,
+                  int tonemap, float timeSec) {
+        if (this.lightProg <= 0) return;
+
+        float sunElev = -F.cos(timeOfDay * 6.28318530718f);
+        float sunFactor = 0.0f;
+        if (sunElev < 0.0f) {
+            sunFactor = F.clamp((sunElev + 0.375f) / 0.75f, 0.0f, 1.0f);
+        } else {
+            sunFactor = F.clamp((sunElev + 0.03125f) / 0.0625f, 0.0f, 1.0f);
+        }
+        float noonFactor = F.sqrt(F.max(sunElev, 0.0f));
+        float nightFactor = F.max(-sunElev, 0.0f);
+
+        Net.glBindFBO(targetFBO);
+        Net.glDepthTest(0);
+        Net.glDepthMask(0);
+        Net.glBlend(0);
+
+        Net.glBindTexUnit(0, this.texAlbedo);
+        Net.glBindTexUnit(1, this.texNormal);
+        Net.glBindTexUnit(2, this.texPos);
+        Net.glBindTexUnit(3, this.skyTex);
+        Net.glBindTexUnit(4, shadowTex);
+
+        Net.glUniformMat4(this.lightProg, "uViewProj", viewProj.m);
+        Net.glUniformMat4(this.lightProg, "uLightVP", lightVP.m);
+        Net.glUniform4f(this.lightProg, "uCamPos", camX, camY, camZ, 1.0f);
+        Net.glUniform4f(this.lightProg, "uLightDir", sunX, sunY, sunZ, 0.0f);
+        Net.glUniform4f(this.lightProg, "uFogRange", fogStart, fogEnd, sunVisibility, timeOfDay);
+        Net.glUniform4f(this.lightProg, "uSkyParams", sunFactor, rainFactor, noonFactor, nightFactor);
+        Net.glUniform4f(this.lightProg, "uShadowParams", shadowOn, 1.0f / 1024.0f, 0.001f, 0.9f);
+        Net.glUniform4f(this.lightProg, "uMatParams", specPower, specStrength, rimStrength, 0.0f);
+        Net.glUniform1f(this.lightProg, "uTonemap", (float)tonemap);
+        Net.glUniform1f(this.lightProg, "uTime", timeSec);
+        Net.glDrawIndexed(this.lightProg, this.quadVB, this.quadIB, 6, 1);
+    }
+
+    // ── pass volumetric light (half-res) → volTex ───────────────
+    // ray-march dari kamera; tiap sample diuji ke shadow map. Hasil
+    // ditambahkan di composite (linear HDR atau sudah di-encode bila LDR).
+    void volumetric(Mat4 lightVP,
+                    float camX, float camY, float camZ,
+                    float sunX, float sunY, float sunZ,
+                    float rightX, float rightY, float rightZ, float tanHalf,
+                    float upX, float upY, float upZ, float aspect,
+                    float fwdX, float fwdY, float fwdZ, float maxDist,
+                    float timeOfDay, float rainFactor,
+                    float fogStart, float fogEnd, float sunVisibility,
+                    int shadowTex, float shadowOn, int tonemap) {
+        if (this.volProg <= 0) return;
+
+        float sunElev = -F.cos(timeOfDay * 6.28318530718f);
+        float sunFactor = 0.0f;
+        if (sunElev < 0.0f) {
+            sunFactor = F.clamp((sunElev + 0.375f) / 0.75f, 0.0f, 1.0f);
+        } else {
+            sunFactor = F.clamp((sunElev + 0.03125f) / 0.0625f, 0.0f, 1.0f);
+        }
+        float noonFactor = F.sqrt(F.max(sunElev, 0.0f));
+        float nightFactor = F.max(-sunElev, 0.0f);
+
+        Net.glBindFBO(this.volFBO);
+        // volTex adalah target render: lepas dari unit 5 (sisa composite
+        // frame lalu) supaya tidak feedback loop.
+        Net.glBindTexUnit(5, 0);
+        Net.glDepthTest(0);
+        Net.glDepthMask(0);
+        Net.glBlend(0);
+
+        Net.glBindTexUnit(0, this.texAlbedo);
+        Net.glBindTexUnit(1, this.texPos);
+        Net.glBindTexUnit(2, shadowTex);
+
+        Net.glUniformMat4(this.volProg, "uLightVP", lightVP.m);
+        Net.glUniform4f(this.volProg, "uCamPos", camX, camY, camZ, 1.0f);
+        Net.glUniform4f(this.volProg, "uLightDir", sunX, sunY, sunZ, 0.0f);
+        Net.glUniform4f(this.volProg, "uCamRight", rightX, rightY, rightZ, tanHalf);
+        Net.glUniform4f(this.volProg, "uCamUp", upX, upY, upZ, aspect);
+        Net.glUniform4f(this.volProg, "uCamFwd", fwdX, fwdY, fwdZ, maxDist);
+        Net.glUniform4f(this.volProg, "uFogRange", fogStart, fogEnd, sunVisibility, timeOfDay);
+        Net.glUniform4f(this.volProg, "uSkyParams", sunFactor, rainFactor, noonFactor, nightFactor);
+        Net.glUniform4f(this.volProg, "uShadowParams", shadowOn, 1.0f / 1024.0f, 0.001f, 0.9f);
+        Net.glUniform1f(this.volProg, "uTonemap", (float)tonemap);
+        Net.glDrawIndexed(this.volProg, this.quadVB, this.quadIB, 6, 1);
+    }
+}

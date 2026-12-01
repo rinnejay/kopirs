@@ -1,0 +1,108 @@
+/* XChaCha.kop — XChaCha20-Poly1305 (draft-irtf-cfrg-xchacha).
+ *
+ * Nonce 24 byte: cukup besar untuk diacak penuh per pesan, jadi tidak
+ * ada risiko nonce berulang seperti ChaCha20-Poly1305 (12 byte).
+ *
+ *   subkey = HChaCha20(key, nonce[0..15])
+ *   nonce12 = 00000000 ‖ nonce[16..23]
+ *   lalu ChaCha20-Poly1305 biasa (Aead.kop).
+ *
+ * API:
+ *   XChaCha.stream(key, nonce24, counter, data)   → data XOR keystream
+ *   XChaCha.seal(key, nonce24, aad, pt)           → ct ‖ tag(16)
+ *   XChaCha.verify(key, nonce24, aad, ctTag)      → 1/0 (constant-time)
+ *   XChaCha.open(key, nonce24, aad, ctTag)        → pt, kosong bila tag salah
+ *   XChaCha.sealRandom(key, aad, pt)              → nonce24 ‖ ct ‖ tag
+ *   XChaCha.openRandom(key, aad, blob)            → pt
+ */
+
+import ChaCha;
+import Aead;
+import Subtle;
+import Rand;
+
+class XChaCha {
+
+    private static int[] hchacha(int[] key, int[] n16) {
+        int[] s = new int[16];
+        s[0] = 1634760805;      /* 0x61707865 */
+        s[1] = 857760878;       /* 0x3320646e */
+        s[2] = 2036477234;      /* 0x79622d32 */
+        s[3] = 1797285236;      /* 0x6b206574 */
+        for (int i = 0; i < 8; i++) {
+            s[4 + i] = (key[4 * i] & 255)
+                     | ((key[4 * i + 1] & 255) << 8)
+                     | ((key[4 * i + 2] & 255) << 16)
+                     | ((key[4 * i + 3] & 255) << 24);
+        }
+        for (int i = 0; i < 4; i++) {
+            s[12 + i] = (n16[4 * i] & 255)
+                      | ((n16[4 * i + 1] & 255) << 8)
+                      | ((n16[4 * i + 2] & 255) << 16)
+                      | ((n16[4 * i + 3] & 255) << 24);
+        }
+        ChaCha.roundTo(s);
+        int[] out = new int[32];
+        int[] w = new int[8];
+        w[0] = s[0];  w[1] = s[1];  w[2] = s[2];  w[3] = s[3];
+        w[4] = s[12]; w[5] = s[13]; w[6] = s[14]; w[7] = s[15];
+        for (int i = 0; i < 8; i++) {
+            out[4 * i]     = w[i] & 255;
+            out[4 * i + 1] = (w[i] >>> 8) & 255;
+            out[4 * i + 2] = (w[i] >>> 16) & 255;
+            out[4 * i + 3] = (w[i] >>> 24) & 255;
+        }
+        return out;
+    }
+
+    private static int[] subkey(int[] key, int[] nonce24) {
+        int[] n16 = new int[16];
+        for (int i = 0; i < 16; i++) n16[i] = nonce24[i] & 255;
+        return hchacha(key, n16);
+    }
+
+    private static int[] nonce12(int[] nonce24) {
+        int[] n = new int[12];
+        for (int i = 0; i < 8; i++) n[4 + i] = nonce24[16 + i] & 255;
+        return n;
+    }
+
+    static int[] stream(int[] key, int[] nonce24, int counter, int[] data) {
+        int[] k = subkey(key, nonce24);
+        return ChaCha.xctr(k, nonce12(nonce24), counter, data);
+    }
+
+    static int[] seal(int[] key, int[] nonce24, int[] aad, int[] pt) {
+        int[] k = subkey(key, nonce24);
+        return Aead.seal(k, nonce12(nonce24), aad, pt);
+    }
+
+    static int verify(int[] key, int[] nonce24, int[] aad, int[] ctTag) {
+        int[] k = subkey(key, nonce24);
+        return Aead.verify(k, nonce12(nonce24), aad, ctTag);
+    }
+
+    static int[] open(int[] key, int[] nonce24, int[] aad, int[] ctTag) {
+        int[] k = subkey(key, nonce24);
+        return Aead.open(k, nonce12(nonce24), aad, ctTag);
+    }
+
+    /* hasil = nonce24 ‖ ciphertext ‖ tag(16) */
+    static int[] sealRandom(int[] key, int[] aad, int[] pt) {
+        int[] nonce = Rand.bytes(24);
+        int[] body = seal(key, nonce, aad, pt);
+        int[] out = new int[24 + body.length];
+        for (int i = 0; i < 24; i++) out[i] = nonce[i] & 255;
+        for (int i = 0; i < body.length; i++) out[24 + i] = body[i] & 255;
+        return out;
+    }
+
+    static int[] openRandom(int[] key, int[] aad, int[] blob) {
+        if (blob.length < 24 + 16) return new int[0];
+        int[] nonce = new int[24];
+        for (int i = 0; i < 24; i++) nonce[i] = blob[i] & 255;
+        int[] rest = new int[blob.length - 24];
+        for (int i = 0; i < rest.length; i++) rest[i] = blob[24 + i] & 255;
+        return open(key, nonce, aad, rest);
+    }
+}

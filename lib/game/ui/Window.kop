@@ -1,0 +1,240 @@
+// ui/Window.kop — jendela popup interaktif.
+//
+// Satu jendela = panel + title bar + isi. Title bar bisa digeser;
+// tombol minimize / maximize (fullscreen) / close punya role yang
+// diproses UIManager. Jendela hidup di layer absolute milik UIManager,
+// jadi tidak mengganggu layout root.
+
+import Widget;
+import Button;
+import Color;
+import Anim;
+import Layout;
+
+class Window {
+    static float barHeight(float s) {
+        float h = 30.0f * s;
+        if (h < 22.0f) h = 22.0f;
+        return h;
+    }
+
+    static int titleBg() { return Color.rgb(15, 23, 42); }
+    static int panelBg() { return Color.rgb(30, 41, 59); }
+    static int borderCol() { return Color.rgba(100, 116, 139, 170); }
+
+    static Widget button(String label, float x, float y, float bw, float bh,
+                         float s, int role, Widget win) {
+        Widget b = Button.makeSized(label, bw, bh);
+        b.x = x;
+        b.y = y;
+        b.setFontSize(7.0f * s);
+        b.textAlign = 1;
+        b.paddingL = 0.0f;
+        b.paddingR = 0.0f;
+        b.paddingT = (bh - 7.0f * s) * 0.5f;
+        b.setRadius(4.0f * s);
+        b.setBorder(1.0f, Color.rgba(100, 116, 139, 120));
+        b.setColors(Color.rgb(226, 232, 240),
+                    Color.rgb(51, 65, 85), Color.rgba(100, 116, 139, 120));
+        b.setGradient(0, 1);
+        b.setShadow(1.5f * s, 0.0f, 1.0f, Color.rgba(0, 0, 0, 40));
+        b.setRole(role, 0, win);
+        b.focusable = false;
+        return b;
+    }
+
+    // buat jendela; isi (body) awalnya kosong dengan layout absolute
+    static Widget make(String title, float x, float y, float w, float h,
+                       float s) {
+        Widget win = Widget.make(Widget.PANEL());
+        win.setSize(w, h);
+        win.setAbsolute();
+        win.x = x;
+        win.y = y;
+        win.winX0 = x;
+        win.winY0 = y;
+        win.winW0 = w;
+        win.winH0 = h;
+        win.winState = 0;
+        win.setRadius(10.0f * s);
+        win.setBorder(1.0f, Window.borderCol());
+        win.setColors(Color.rgb(226, 232, 240), Window.panelBg(),
+                      Window.borderCol());
+        win.setGradient(0, 1);
+        win.setShadow(10.0f * s, 0.0f, 3.0f * s, Color.rgba(0, 0, 0, 85));
+
+        float bh = Window.barHeight(s);
+        Widget bar = Widget.make(Widget.PANEL());
+        bar.setSize(w, bh);
+        bar.setPos(0.0f, 0.0f);
+        bar.setAbsolute();
+        bar.fillWidth();
+        bar.setRadius(10.0f * s);
+        bar.setBorder(0.0f, 0);
+        bar.setColors(Color.rgb(226, 232, 240), Window.titleBg(), 0);
+        bar.setGradient(0, 1);
+        bar.setShadow(0.0f, 0.0f, 0.0f, 0);
+        bar.role = Widget.ROLE_TITLEBAR();
+        bar.owner = win;
+        bar.focusable = false;
+
+        Widget cap = Widget.make(Widget.TEXT());
+        cap.text = title;
+        cap.setSize(2.0f, 2.0f);   // teks saja; jangan menutupi drag title bar
+        cap.setPos(12.0f * s, (bh - 8.0f * s) * 0.5f);
+        cap.setFontSize(8.0f * s);
+        cap.setColors(Color.rgb(241, 245, 249), 0, 0);
+        cap.paddingL = 0.0f;
+        cap.paddingT = 0.0f;
+
+        float bsz = 22.0f * s;
+        if (bsz < 18.0f) bsz = 18.0f;
+        float gap = 4.0f * s;
+        float by = (bh - bsz) * 0.5f;
+        float inset = 10.0f * s;
+
+        Widget bMin = Window.button("_", 0.0f, by, bsz, bsz, s,
+                                    Widget.ROLE_MIN(), win);
+        bMin.setAnchorRight(inset + (bsz + gap) * 2.0f);
+        Widget bMax = Window.button("O", 0.0f, by, bsz, bsz, s,
+                                    Widget.ROLE_MAX(), win);
+        bMax.setAnchorRight(inset + bsz + gap);
+        Widget bClose = Window.button("X", 0.0f, by, bsz, bsz, s,
+                                      Widget.ROLE_CLOSE(), win);
+        bClose.setAnchorRight(inset);
+        bClose.setColors(Color.rgb(255, 255, 255),
+                         Color.rgb(185, 28, 28),
+                         Color.rgba(248, 113, 113, 170));
+
+        bar.addChild(cap);
+        bar.addChild(bMin);
+        bar.addChild(bMax);
+        bar.addChild(bClose);
+
+        Widget body = Widget.make(Widget.PANEL());
+        body.setSize(w, h - bh);
+        body.setPos(0.0f, bh);
+        body.setAbsolute();
+        body.fillWidth();
+        body.fillHeight();
+        body.setClipChildren(1);
+        body.setColors(0, 0, 0);
+        body.setBorder(0.0f, 0);
+        body.setShadow(0.0f, 0.0f, 0.0f, 0);
+
+        win.addChild(bar);
+        win.addChild(body);
+        win.winBar = bar;
+        win.winBody = body;
+        return win;
+    }
+
+    static void layout(Widget win) {
+        Layout.apply(win);
+    }
+
+    // pindahkan jendela ke depan (urutan gambar = urutan anak layer)
+    static void toFront(Widget win) {
+        Widget p = win.parent;
+        if (p == win) return;
+        p.removeChild(win);
+        p.addChild(win);
+        Window.reflow(win);
+    }
+
+    static void reflow(Widget win) {
+        Widget p = win.parent;
+        if (p != win && p.visible) Layout.apply(p);
+        Layout.apply(win);
+    }
+
+    static void minimize(Widget win) {
+        if (win.winState == 1) {
+            Window.restore(win);
+            return;
+        }
+        if (win.winState == 0) {
+            win.winX0 = win.x;
+            win.winY0 = win.y;
+            win.winW0 = win.width;
+            win.winH0 = win.height;
+        }
+        Widget body = win.winBody;
+        Widget bar = win.winBar;
+        win.winState = 1;
+        body.visible = false;
+        win.height = bar.lh;
+        if (win.height <= 0.0f) win.height = 28.0f;
+        Anim.play(win, "scale-in-fast");
+        Window.reflow(win);
+    }
+
+    static void maximize(Widget win) {
+        if (win.winState == 2) {
+            Window.restore(win);
+            return;
+        }
+        if (win.winState == 0) {
+            win.winX0 = win.x;
+            win.winY0 = win.y;
+            win.winW0 = win.width;
+            win.winH0 = win.height;
+        }
+        Widget p = win.parent;
+        float pw = win.width;
+        float ph = win.height;
+        if (p != win) {
+            pw = p.lw;
+            ph = p.lh;
+            if (pw <= 0.0f) pw = p.width;
+            if (ph <= 0.0f) ph = p.height;
+        }
+        win.winState = 2;
+        win.x = 0.0f;
+        win.y = 0.0f;
+        win.width = pw;
+        win.height = ph;
+        Widget body = win.winBody;
+        Widget bar = win.winBar;
+        body.visible = true;
+        body.setSize(pw, ph - bar.lh);
+        Anim.play(win, "scale-in-fast");
+        Window.reflow(win);
+    }
+
+    static void restore(Widget win) {
+        win.winState = 0;
+        win.x = win.winX0;
+        win.y = win.winY0;
+        win.width = win.winW0;
+        win.height = win.winH0;
+        Widget body = win.winBody;
+        Widget bar = win.winBar;
+        body.visible = true;
+        body.setSize(win.width, win.height - bar.lh);
+        Anim.play(win, "pop-in-fast");
+        Window.reflow(win);
+    }
+
+    static void close(Widget win) {
+        Anim.stop(win);
+        win.hide();
+    }
+
+    static void drag(Widget win, float dx, float dy) {
+        if (win.winState != 0) return;
+        win.x = win.x + dx;
+        win.y = win.y + dy;
+        Widget p = win.parent;
+        if (p != win && p.lw > 0.0f) {
+            if (win.x < 0.0f) win.x = 0.0f;
+            if (win.y < 0.0f) win.y = 0.0f;
+            if (win.x + win.lw > p.lw) win.x = p.lw - win.lw;
+            if (win.y + win.lh > p.lh) win.y = p.lh - win.lh;
+        }
+        Window.reflow(win);
+    }
+
+    static boolean isMinimized(Widget win) { return win.winState == 1; }
+    static boolean isMaximized(Widget win) { return win.winState == 2; }
+}

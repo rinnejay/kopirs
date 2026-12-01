@@ -1,0 +1,101 @@
+// audio/backend/NullAudioBackend.kop — backend perekam perintah (Fase 10).
+//
+// Dinamai NullAudioBackend agar tidak bentrok dengan render/NullBackend.
+
+import AudioBackend;
+
+class NullAudioBackend {
+    AudioBackend core;
+    int cmdCap;
+    int cmdCount;
+    int[] cmds;
+    int[] arg0;
+    int[] arg1;
+    int[] arg2;
+    int[] arg3;
+    int dropped;
+
+    NullAudioBackend() {
+        this.core = AudioBackend.make(0);
+        this.cmdCap = 256;
+        this.cmdCount = 0;
+        this.cmds = new int[this.cmdCap + 1];
+        this.arg0 = new int[this.cmdCap + 1];
+        this.arg1 = new int[this.cmdCap + 1];
+        this.arg2 = new int[this.cmdCap + 1];
+        this.arg3 = new int[this.cmdCap + 1];
+        this.dropped = 0;
+    }
+
+    void record(int code, int a, int b, int c, int d) {
+        if (this.cmdCount >= this.cmdCap) {
+            this.dropped = this.dropped + 1;
+            return;
+        }
+        int i = this.cmdCount;
+        this.cmds[i] = code;
+        this.arg0[i] = a;
+        this.arg1[i] = b;
+        this.arg2[i] = c;
+        this.arg3[i] = d;
+        this.cmdCount = i + 1;
+    }
+
+    int init() {
+        AudioBackend c = this.core;
+        int r = c.init();
+        if (r == 0) this.record(1, 0, 0, 0, 0);
+        return r;
+    }
+
+    int shutdown() {
+        AudioBackend c = this.core;
+        int r = c.shutdown();
+        if (r == 0) this.record(2, 0, 0, 0, 0);
+        return r;
+    }
+
+    int createBuffer(int ch, int rate, int frames) {
+        AudioBackend c = this.core;
+        int r = c.createBuffer(ch, rate, frames);
+        if (r > 0) this.record(3, r, ch, rate, frames);
+        return r;
+    }
+
+    int play(int buffer, float volume, float pitch, int loop) {
+        AudioBackend c = this.core;
+        int r = c.play(buffer, volume, pitch, loop);
+        if (r > 0) this.record(4, r, buffer, loop, (int)(volume * 100.0f));
+        return r;
+    }
+
+    int stop(int source) {
+        AudioBackend c = this.core;
+        int r = c.stop(source);
+        if (r == 0) this.record(5, source, 0, 0, 0);
+        return r;
+    }
+
+    int setListener(float x, float y, float z, float fx, float fy, float fz) {
+        AudioBackend c = this.core;
+        int r = c.setListener(x, y, z, fx, fy, fz);
+        if (r == 0) this.record(6, (int)x, (int)y, (int)z, 0);
+        return r;
+    }
+
+    int commandCount() { return this.cmdCount; }
+    int commandAt(int i) {
+        if (i < 0 || i >= this.cmdCount) return -1;
+        return this.cmds[i];
+    }
+    int argAt(int i, int k) {
+        if (i < 0 || i >= this.cmdCount) return -1;
+        if (k == 0) return this.arg0[i];
+        if (k == 1) return this.arg1[i];
+        if (k == 2) return this.arg2[i];
+        if (k == 3) return this.arg3[i];
+        return -1;
+    }
+    int getActiveVoices() { return this.core.getActiveVoices(); }
+    int getBufferCount() { return this.core.getBufferCount(); }
+}

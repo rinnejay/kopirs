@@ -1,0 +1,100 @@
+// render/2d/Sprite.kop — data sprite 2D (Fase 6).
+//
+// Semua field publik; Sprite hanyalah deskriptor yang dibaca
+// SpriteBatch.drawSprite. Origin (0,0) = kiri-atas, (0.5,0.5) = tengah.
+
+import Rect;
+
+class Sprite {
+    int texture;        // handle tekstur (0 = putih)
+    float x;
+    float y;
+    float width;
+    float height;
+    float u0;
+    float v0;
+    float u1;
+    float v1;
+    int color;          // RGBA packed
+    float rotation;     // radian
+    float originX;      // piksel relatif terhadap kiri-atas
+    float originY;
+    int layer;
+    int flipX;
+    int flipY;
+
+    Sprite() {
+        this.texture = 0;
+        this.x = 0.0f; this.y = 0.0f;
+        this.width = 1.0f; this.height = 1.0f;
+        this.u0 = 0.0f; this.v0 = 0.0f;
+        this.u1 = 1.0f; this.v1 = 1.0f;
+        this.color = -1;
+        this.rotation = 0.0f;
+        this.originX = 0.0f; this.originY = 0.0f;
+        this.layer = 0;
+        this.flipX = 0; this.flipY = 0;
+    }
+
+    static Sprite make(int tex, float x, float y, float w, float h) {
+        Sprite s = new Sprite();
+        s.texture = tex;
+        s.x = x; s.y = y; s.width = w; s.height = h;
+        return s;
+    }
+
+    static Sprite fromRect(int tex, Rect r) {
+        Sprite s = new Sprite();
+        s.texture = tex;
+        s.x = r.x; s.y = r.y; s.width = r.width; s.height = r.height;
+        return s;
+    }
+
+    void setUv(float u0, float v0, float u1, float v1) {
+        this.u0 = u0; this.v0 = v0; this.u1 = u1; this.v1 = v1;
+    }
+
+    // region dari atlas (uv ternormalisasi)
+    void setRegion(float u, float v, float uw, float vh) {
+        this.u0 = u;
+        this.v0 = v;
+        this.u1 = u + uw;
+        this.v1 = v + vh;
+    }
+
+    void centerOrigin() {
+        this.originX = this.width * 0.5f;
+        this.originY = this.height * 0.5f;
+    }
+
+    void setColor(int c) { this.color = c; }
+    void setRotation(float rad) { this.rotation = rad; }
+    void setLayer(int l) { this.layer = l; }
+    void flipHorizontal() { this.flipX = this.flipX != 0 ? 0 : 1; }
+    void flipVertical() { this.flipY = this.flipY != 0 ? 0 : 1; }
+
+    Rect bounds() { return Rect.from(this.x, this.y, this.width, this.height); }
+
+    boolean contains(float px, float py) {
+        return px >= this.x && px <= this.x + this.width &&
+               py >= this.y && py <= this.y + this.height;
+    }
+
+    float centerX() { return this.x + this.width * 0.5f; }
+    float centerY() { return this.y + this.height * 0.5f; }
+
+    Sprite copy() {
+        Sprite s = new Sprite();
+        s.texture = this.texture;
+        s.x = this.x; s.y = this.y;
+        s.width = this.width; s.height = this.height;
+        s.u0 = this.u0; s.v0 = this.v0;
+        s.u1 = this.u1; s.v1 = this.v1;
+        s.color = this.color;
+        s.rotation = this.rotation;
+        s.originX = this.originX; s.originY = this.originY;
+        s.layer = this.layer;
+        s.flipX = this.flipX; s.flipY = this.flipY;
+        return s;
+    }
+}

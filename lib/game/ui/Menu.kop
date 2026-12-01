@@ -1,0 +1,391 @@
+// ui/Menu.kop — kumpulan menu & panel popup siap pakai.
+//
+// Jenis: menu bar, dropdown, context menu, toast, tab strip, toolbar,
+// sidebar/drawer, dialog. Semua memakai Widget biasa + role sehingga
+// UIManager bisa mendispatch klik tanpa callback pointer.
+
+import Widget;
+import Button;
+import Color;
+import Anim;
+
+class Menu {
+    static int bg() { return Color.rgb(30, 41, 59); }
+    static int bgDeep() { return Color.rgb(15, 23, 42); }
+    static int line() { return Color.rgba(100, 116, 139, 150); }
+    static int text() { return Color.rgb(226, 232, 240); }
+    static int textDim() { return Color.rgb(148, 163, 184); }
+    static int accent() { return Color.rgb(59, 130, 246); }
+
+    static float textW(String s, float scale) {
+        return (float)s.length * 8.0f * scale;
+    }
+
+    static Widget item(String label, float x, float y, float w, float h,
+                       float s, int role, int id) {
+        Widget it = Widget.make(Widget.BUTTON());
+        it.x = x;
+        it.y = y;
+        it.setSize(w, h);
+        it.text = label;
+        it.setFontSize(7.0f * s);
+        it.paddingL = 12.0f * s;
+        it.paddingT = (h - 7.0f * s) * 0.5f;
+        it.setRadius(6.0f * s);
+        it.setBorder(0.0f, 0);
+        it.setShadow(0.0f, 0.0f, 0.0f, 0);
+        it.setGradient(0, 0);
+        it.setColors(Menu.text(), 0, 0);
+        it.setRole(role, id, it);
+        it.focusable = false;
+        return it;
+    }
+
+    // panel gelap dengan border + bayangan, gaya dropdown/card
+    static Widget card(float x, float y, float w, float h, float s) {
+        Widget p = Widget.make(Widget.PANEL());
+        p.x = x;
+        p.y = y;
+        p.setSize(w, h);
+        p.setAbsolute();
+        p.paddingL = 0.0f;
+        p.paddingT = 0.0f;
+        p.setRadius(9.0f * s);
+        p.setBorder(1.0f, Menu.line());
+        p.setColors(Menu.text(), Menu.bg(), Menu.line());
+        p.setGradient(0, 1);
+        p.setShadow(10.0f * s, 0.0f, 3.0f * s, Color.rgba(0, 0, 0, 95));
+        return p;
+    }
+
+    // ── menu bar ────────────────────────────────────────────────
+    static Widget bar(String[] items, float s) {
+        Widget bar = Widget.make(Widget.PANEL());
+        float h = 30.0f * s;
+        float pad = 6.0f * s;
+        float x = pad;
+        bar.setSize(1.0f, h);
+        bar.setAbsolute();
+        bar.setRadius(0.0f);
+        bar.setBorder(0.0f, 0);
+        bar.setShadow(0.0f, 0.0f, 0.0f, 0);
+        bar.setColors(Menu.text(), Color.rgba(15, 23, 42, 210), 0);
+        bar.setGradient(0, 1);
+        int i = 0;
+        while (i < items.length) {
+            float iw = Menu.textW(items[i], s) + 22.0f * s;
+            Widget b = Menu.item(items[i], x, 3.0f * s, iw, h - 6.0f * s,
+                                 s, Widget.ROLE_MENU(), i);
+            b.owner = bar;
+            b.setColors(Menu.text(), 0, 0);
+            bar.addChild(b);
+            x = x + iw + 2.0f * s;
+            i = i + 1;
+        }
+        bar.width = x + pad;
+        return bar;
+    }
+
+    // ── dropdown ────────────────────────────────────────────────
+    static Widget dropdown(String[] items, float w, float s) {
+        float row = 28.0f * s;
+        if (row < 22.0f) row = 22.0f;
+        float pad = 6.0f * s;
+        float h = (float)items.length * row + pad * 2.0f;
+        Widget d = Menu.card(0.0f, 0.0f, w, h, s);
+        d.setRole(Widget.ROLE_MENU(), 0, d);
+        int i = 0;
+        while (i < items.length) {
+            Widget it = Menu.item(items[i], pad, pad + (float)i * row,
+                                  w - pad * 2.0f, row, s,
+                                  Widget.ROLE_MENU_ITEM(), i);
+            it.owner = d;
+            d.addChild(it);
+            i = i + 1;
+        }
+        Anim.play(d, "drop-in-fast");
+        return d;
+    }
+
+    // dropdown dengan judul kecil di atas
+    static Widget context(String title, String[] items, float w, float s) {
+        float row = 28.0f * s;
+        if (row < 22.0f) row = 22.0f;
+        float pad = 6.0f * s;
+        float head = 20.0f * s;
+        if (title.length == 0) head = 0.0f;
+        float h = (float)items.length * row + pad * 2.0f + head;
+        Widget d = Menu.card(0.0f, 0.0f, w, h, s);
+        d.setRole(Widget.ROLE_MENU(), 0, d);
+        if (head > 0.0f) {
+            Widget cap = Widget.make(Widget.TEXT());
+            cap.text = title;
+            cap.x = 0.0f;
+            cap.y = 0.0f;
+            cap.setFontSize(6.5f * s);
+            cap.setColors(Menu.textDim(), 0, 0);
+            cap.paddingL = pad + 6.0f * s;
+            cap.paddingT = pad;
+            d.addChild(cap);
+        }
+        int i = 0;
+        while (i < items.length) {
+            Widget it = Menu.item(items[i], pad, pad + head + (float)i * row,
+                                  w - pad * 2.0f, row, s,
+                                  Widget.ROLE_MENU_ITEM(), i);
+            it.owner = d;
+            d.addChild(it);
+            i = i + 1;
+        }
+        Anim.play(d, "drop-in-fast");
+        return d;
+    }
+
+    // ── toast ───────────────────────────────────────────────────
+    static Widget toast(String msg, float s) {
+        float w = Menu.textW(msg, s) + 34.0f * s;
+        float h = 30.0f * s;
+        if (h < 24.0f) h = 24.0f;
+        Widget t = Menu.card(0.0f, 0.0f, w, h, s);
+        t.setRadius(h * 0.5f);
+        t.role = Widget.ROLE_TOAST();
+        t.value = 0.0f;
+        Widget tx = Widget.make(Widget.TEXT());
+        tx.text = msg;
+        tx.setFontSize(7.0f * s);
+        tx.setColors(Menu.text(), 0, 0);
+        tx.paddingL = 12.0f * s;
+        tx.paddingT = (h - 7.0f * s) * 0.5f;
+        t.addChild(tx);
+        Anim.play(t, "rise-in-fast");
+        return t;
+    }
+
+    // ── tab strip ───────────────────────────────────────────────
+    static Widget tabStrip(String[] titles, float s) {
+        Widget bar = Widget.make(Widget.PANEL());
+        float h = 28.0f * s;
+        float x = 0.0f;
+        bar.setSize(1.0f, h);
+        bar.setAbsolute();
+        bar.setRadius(8.0f * s);
+        bar.setBorder(1.0f, Menu.line());
+        bar.setColors(Menu.text(), Color.rgba(15, 23, 42, 160), Menu.line());
+        bar.setGradient(0, 1);
+        bar.setShadow(0.0f, 0.0f, 0.0f, 0);
+        int i = 0;
+        while (i < titles.length) {
+            float iw = Menu.textW(titles[i], s) + 20.0f * s;
+            Widget t = Menu.item(titles[i], x, 3.0f * s, iw, h - 6.0f * s,
+                                 s, Widget.ROLE_TAB(), i);
+            t.owner = bar;
+            bar.addChild(t);
+            x = x + iw + 2.0f * s;
+            i = i + 1;
+        }
+        bar.width = x;
+        bar.selectedIndex = 0;
+        bar.owner = bar;
+        Menu.selectTab(bar, 0);
+        return bar;
+    }
+
+    // halaman kosong untuk tab; hanya halaman terpilih yang terlihat
+    static Widget pages(int n, float x, float y, float w, float h) {
+        Widget p = Widget.make(Widget.PANEL());
+        p.x = x;
+        p.y = y;
+        p.setSize(w, h);
+        p.setAbsolute();
+        p.setColors(0, 0, 0);
+        p.setBorder(0.0f, 0);
+        p.setShadow(0.0f, 0.0f, 0.0f, 0);
+        int i = 0;
+        while (i < n) {
+            Widget pg = Widget.make(Widget.PANEL());
+            pg.setSize(w, h);
+            pg.setPos(0.0f, 0.0f);
+            pg.setAbsolute();
+            pg.fillWidth();
+            pg.fillHeight();
+            pg.setClipChildren(1);
+            pg.setColors(0, 0, 0);
+            pg.setBorder(0.0f, 0);
+            pg.setShadow(0.0f, 0.0f, 0.0f, 0);
+            pg.visible = i == 0;
+            p.addChild(pg);
+            i = i + 1;
+        }
+        return p;
+    }
+
+    static void bindTabs(Widget strip, Widget pagePanel) {
+        strip.owner = pagePanel;
+        Menu.selectTab(strip, strip.selectedIndex);
+    }
+
+    static void selectTab(Widget strip, int idx) {
+        if (idx < 0) idx = 0;
+        strip.selectedIndex = idx;
+        int i = 0;
+        Widget c = strip.firstChild;
+        while (c != strip) {
+            if (c.role == Widget.ROLE_TAB()) {
+                if (i == idx) {
+                    c.setColors(Color.rgb(255, 255, 255), Menu.accent(), 0);
+                    c.setGradient(0, 1);
+                    c.setShadow(3.0f, 0.0f, 1.0f, Color.rgba(0, 0, 0, 60));
+                } else {
+                    c.setColors(Menu.textDim(), 0, 0);
+                    c.setGradient(0, 0);
+                    c.setShadow(0.0f, 0.0f, 0.0f, 0);
+                }
+                i = i + 1;
+            }
+            c = c.nextSibling;
+        }
+        Widget pg = strip.owner;
+        if (pg != strip && pg != strip.parent) {
+            i = 0;
+            Widget pc = pg.firstChild;
+            while (pc != pg) {
+                pc.visible = i == idx;
+                i = i + 1;
+                pc = pc.nextSibling;
+            }
+        }
+    }
+
+    // ── toolbar ─────────────────────────────────────────────────
+    static Widget toolbar(String[] items, float s) {
+        Widget bar = Widget.make(Widget.PANEL());
+        float h = 32.0f * s;
+        float x = 0.0f;
+        bar.setSize(1.0f, h);
+        bar.setAbsolute();
+        bar.setRadius(8.0f * s);
+        bar.setBorder(1.0f, Menu.line());
+        bar.setColors(Menu.text(), Color.rgba(15, 23, 42, 190), Menu.line());
+        bar.setGradient(0, 1);
+        bar.setShadow(4.0f * s, 0.0f, 1.0f * s, Color.rgba(0, 0, 0, 55));
+        int i = 0;
+        while (i < items.length) {
+            float iw = Menu.textW(items[i], s) + 18.0f * s;
+            Widget b = Menu.item(items[i], x + 4.0f * s, 4.0f * s, iw,
+                                 h - 8.0f * s, s,
+                                 Widget.ROLE_MENU_ITEM(), i);
+            b.owner = bar;
+            bar.addChild(b);
+            x = x + iw + 2.0f * s;
+            i = i + 1;
+        }
+        bar.width = x + 8.0f * s;
+        return bar;
+    }
+
+    // ── sidebar / drawer ────────────────────────────────────────
+    static Widget sidebar(String title, String[] items, float w, float h,
+                          float s) {
+        Widget p = Menu.card(0.0f, 0.0f, w, h, s);
+        p.setRadius(0.0f);
+        p.role = Widget.ROLE_DRAWER();
+        float head = 34.0f * s;
+        Widget t = Widget.make(Widget.TEXT());
+        t.text = title;
+        t.setFontSize(8.0f * s);
+        t.setColors(Menu.text(), 0, 0);
+        t.paddingL = 14.0f * s;
+        t.paddingT = 12.0f * s;
+        p.addChild(t);
+        float y = head + 6.0f * s;
+        float row = 30.0f * s;
+        int i = 0;
+        while (i < items.length) {
+            Widget it = Menu.item(items[i], 6.0f * s, y,
+                                  w - 12.0f * s, row, s,
+                                  Widget.ROLE_SIDEBAR_ITEM(), i);
+            it.owner = p;
+            p.addChild(it);
+            y = y + row;
+            i = i + 1;
+        }
+        return p;
+    }
+
+    // ── dialog modal ────────────────────────────────────────────
+    static Widget dialog(String title, String msg, float w, float s,
+                         String okLabel, String cancelLabel) {
+        float h = 132.0f * s;
+        if (h < 110.0f) h = 110.0f;
+        Widget d = Menu.card(0.0f, 0.0f, w, h, s);
+        d.setRole(Widget.ROLE_DIALOG(), 0, d);
+        d.setRadius(12.0f * s);
+        d.setClipChildren(1);
+        Widget t = Widget.make(Widget.TEXT());
+        t.text = title;
+        t.setFontSize(9.0f * s);
+        t.setColors(Menu.text(), 0, 0);
+        t.paddingL = 16.0f * s;
+        t.paddingT = 12.0f * s;
+        Widget m = Widget.make(Widget.TEXT());
+        m.text = msg;
+        m.setFontSize(7.0f * s);
+        m.setColors(Menu.textDim(), 0, 0);
+        m.paddingL = 16.0f * s;
+        m.paddingT = 38.0f * s;
+        d.addChild(t);
+        d.addChild(m);
+
+        // baris aksi mengikuti lebar dialog; tombol membagi sisa ruang
+        float bhr = 26.0f * s;
+        Widget row = Widget.make(Widget.PANEL());
+        row.setPos(16.0f * s, h - 16.0f * s - bhr);
+        row.setSize(1.0f, bhr);
+        row.fillWidth();
+        row.marginR = 16.0f * s;
+        row.setLayout(Widget.LAYOUT_FLEX());
+        row.setFlexDirection(0);
+        row.setGap(8.0f * s);
+        row.setAlign(2);
+        row.setColors(0, 0, 0);
+        row.setBorder(0.0f, 0);
+        row.setShadow(0.0f, 0.0f, 0.0f, 0);
+
+        Widget cancel = Menu.item(cancelLabel, 0.0f, 0.0f, 74.0f * s, bhr, s,
+                                  Widget.ROLE_DIALOG_CANCEL(), 0);
+        cancel.owner = d;
+        cancel.setBorder(1.0f, Menu.line());
+        cancel.setColors(Menu.text(), 0, Menu.line());
+        cancel.setTextAlign(1);
+        cancel.paddingL = 0.0f;
+        cancel.paddingR = 0.0f;
+        cancel.setFlex(1.0f, 1.0f, 0.0f);
+        Widget ok = Menu.item(okLabel, 0.0f, 0.0f, 74.0f * s, bhr, s,
+                              Widget.ROLE_DIALOG_OK(), 1);
+        ok.owner = d;
+        ok.setColors(Color.rgb(255, 255, 255), Menu.accent(), 0);
+        ok.setGradient(0, 1);
+        ok.setTextAlign(1);
+        ok.paddingL = 0.0f;
+        ok.paddingR = 0.0f;
+        ok.setFlex(1.0f, 1.0f, 0.0f);
+        row.addChild(cancel);
+        row.addChild(ok);
+        d.addChild(row);
+        Anim.play(d, "pop-in-fast");
+        return d;
+    }
+
+    // ambil aksi terakhir (dipanggil host setelah klik)
+    static String takeAction(Widget m) {
+        String a = m.action;
+        m.action = "";
+        return a;
+    }
+
+    static int takeIndex(Widget m) {
+        int i = m.actionId;
+        m.actionId = -1;
+        return i;
+    }
+}

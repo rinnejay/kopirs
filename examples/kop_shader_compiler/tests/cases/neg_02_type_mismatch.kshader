@@ -1,0 +1,12 @@
+shader TypeMismatch {
+    uniform mat4 uMVP @binding(0, 0);
+    in vec3 aPos @location(0);
+
+    stage vertex {
+        position = vec2(0.0, 1.0);
+    }
+
+    stage fragment {
+        color = vec4(1.0, 1.0, 1.0, 1.0);
+    }
+}

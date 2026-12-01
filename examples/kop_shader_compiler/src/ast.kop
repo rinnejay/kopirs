@@ -1,0 +1,267 @@
+// ast.kop — struktur AST & util bersama untuk kompiler shader Kopi (.kshader).
+//
+// Semua modul memakai kelas ini supaya pesan error konsisten:
+//   [LexerError line L:C] ...
+//   [ParseError line L:C] ...
+//   [CheckerError line L:C] ...
+
+import Str;
+
+class Diag {
+    boolean failed;
+    String message;
+
+    Diag() {
+        this.failed = false;
+        this.message = "";
+    }
+
+    void reset() {
+        this.failed = false;
+        this.message = "";
+    }
+
+    boolean hasFailed() { return this.failed; }
+
+    String text() { return this.message; }
+
+    void fail(String m) {
+        if (this.failed == false) {
+            this.failed = true;
+            this.message = m;
+        }
+    }
+
+    void failAt(String kind, int line, int col, String msg) {
+        this.fail(Diag.at(kind, line, col, msg));
+    }
+
+    static String at(String kind, int line, int col, String msg) {
+        return "[" + kind + " line " + Str.fromInt(line) + ":" + Str.fromInt(col) + "] " + msg;
+    }
+}
+
+class Token {
+    int kind;
+    String text;
+    int line;
+    int col;
+
+    Token(int tk, String tx, int ln, int cl) {
+        this.kind = tk;
+        this.text = tx;
+        this.line = ln;
+        this.col = cl;
+    }
+}
+
+// Expr.kind
+class ExprKind {
+    static int NUM = 1;
+    static int IDENT = 2;
+    static int MEMBER = 3;
+    static int CALL = 4;
+    static int BIN = 5;
+    static int NEG = 6;
+}
+
+class Expr {
+    int kind;
+    String text;
+    Expr left;
+    Expr right;
+    Expr[] args;
+    int line;
+    int col;
+
+    Expr() {
+        this.text = "";
+        this.args = new Expr[0];
+    }
+}
+
+// Stmt.kind
+class StmtKind {
+    static int DECL = 1;
+    static int ASSIGN = 2;
+}
+
+class Stmt {
+    int kind;
+    String type;
+    String name;
+    Expr target;
+    Expr value;
+    int line;
+    int col;
+
+    Stmt() {
+        this.type = "";
+        this.name = "";
+    }
+}
+
+class UniformDecl {
+    String type;
+    String name;
+    boolean hasBinding;
+    int setNo;
+    int binding;
+    int line;
+    int col;
+}
+
+class IoDecl {
+    String dir;          // "in" atau "out"
+    String type;
+    String name;
+    boolean hasLocation;
+    int location;
+    int line;
+    int col;
+}
+
+// StageBlock.kind
+class StageKind {
+    static int VERTEX = 1;
+    static int FRAGMENT = 2;
+}
+
+class StageBlock {
+    int kind;
+    Stmt[] stmts;
+    int stmtCount;
+    int line;
+    int col;
+
+    StageBlock() {
+        this.stmts = new Stmt[0];
+        this.stmtCount = 0;
+    }
+}
+
+class ShaderProgram {
+    String name;
+    UniformDecl[] uniforms;
+    int uniformCount;
+    IoDecl[] ins;
+    int inCount;
+    IoDecl[] outs;
+    int outCount;
+    StageBlock[] stages;
+    int stageCount;
+    int line;
+    int col;
+
+    ShaderProgram() {
+        this.name = "";
+        this.uniforms = new UniformDecl[0];
+        this.uniformCount = 0;
+        this.ins = new IoDecl[0];
+        this.inCount = 0;
+        this.outs = new IoDecl[0];
+        this.outCount = 0;
+        this.stages = new StageBlock[0];
+        this.stageCount = 0;
+        this.line = 1;
+        this.col = 1;
+    }
+}
+
+// Helper pertumbuhan array kecil — dipakai parser & codegen.
+class Ast {
+    static Expr[] pushExpr(Expr[] a, int n, Expr x) {
+        if (n >= a.length) {
+            int cap = a.length * 2 + 4;
+            Expr[] b = new Expr[cap];
+            for (int i = 0; i < n; i++) b[i] = a[i];
+            a = b;
+        }
+        a[n] = x;
+        return a;
+    }
+
+    static Stmt[] pushStmt(Stmt[] a, int n, Stmt x) {
+        if (n >= a.length) {
+            int cap = a.length * 2 + 4;
+            Stmt[] b = new Stmt[cap];
+            for (int i = 0; i < n; i++) b[i] = a[i];
+            a = b;
+        }
+        a[n] = x;
+        return a;
+    }
+
+    static UniformDecl[] pushUniform(UniformDecl[] a, int n, UniformDecl x) {
+        if (n >= a.length) {
+            int cap = a.length * 2 + 4;
+            UniformDecl[] b = new UniformDecl[cap];
+            for (int i = 0; i < n; i++) b[i] = a[i];
+            a = b;
+        }
+        a[n] = x;
+        return a;
+    }
+
+    static IoDecl[] pushIo(IoDecl[] a, int n, IoDecl x) {
+        if (n >= a.length) {
+            int cap = a.length * 2 + 4;
+            IoDecl[] b = new IoDecl[cap];
+            for (int i = 0; i < n; i++) b[i] = a[i];
+            a = b;
+        }
+        a[n] = x;
+        return a;
+    }
+
+    static StageBlock[] pushStage(StageBlock[] a, int n, StageBlock x) {
+        if (n >= a.length) {
+            int cap = a.length * 2 + 4;
+            StageBlock[] b = new StageBlock[cap];
+            for (int i = 0; i < n; i++) b[i] = a[i];
+            a = b;
+        }
+        a[n] = x;
+        return a;
+    }
+
+    static int[] pushInt(int[] a, int n, int x) {
+        if (n >= a.length) {
+            int cap = a.length * 2 + 4;
+            int[] b = new int[cap];
+            for (int i = 0; i < n; i++) b[i] = a[i];
+            a = b;
+        }
+        a[n] = x;
+        return a;
+    }
+
+    static boolean isBaseType(String t) {
+        return Str.eq(t, "float") || Str.eq(t, "vec2") || Str.eq(t, "vec3") ||
+               Str.eq(t, "vec4") || Str.eq(t, "mat4") || Str.eq(t, "sampler2D");
+    }
+
+    static boolean isScalar(String t) {
+        return Str.eq(t, "float") || Str.eq(t, "int");
+    }
+
+    static boolean isVec(String t) {
+        return Str.eq(t, "vec2") || Str.eq(t, "vec3") || Str.eq(t, "vec4");
+    }
+
+    static int vecSize(String t) {
+        if (Str.eq(t, "vec2")) return 2;
+        if (Str.eq(t, "vec3")) return 3;
+        if (Str.eq(t, "vec4")) return 4;
+        return 0;
+    }
+
+    static int components(String t) {
+        if (Str.eq(t, "float") || Str.eq(t, "int")) return 1;
+        if (Str.eq(t, "vec2")) return 2;
+        if (Str.eq(t, "vec3")) return 3;
+        if (Str.eq(t, "vec4")) return 4;
+        if (Str.eq(t, "mat4")) return 16;
+        return 0;
+    }
+}

@@ -1,0 +1,33 @@
+// physics/2d/PrismaticJoint2D.kop — joint prismatik (Fase 7).
+//
+// Mengunci gerak relatif pada arah tegak lurus sumbu (axisX,axisY);
+// batas bawah/atas membatasi translasi sepanjang sumbu.
+
+import Joint2D;
+
+class PrismaticJoint2D {
+    static Joint2D make(int a, int b, float axisX, float axisY) {
+        Joint2D j = new Joint2D();
+        j.type = JointType.PRISMATIC();
+        j.bodyA = a;
+        j.bodyB = b;
+        j.axisX = axisX;
+        j.axisY = axisY;
+        j.restLength = 0.0f;
+        return j;
+    }
+
+    static Joint2D withLimit(int a, int b, float axisX, float axisY,
+                             float lower, float upper) {
+        Joint2D j = new Joint2D();
+        j.type = JointType.PRISMATIC();
+        j.bodyA = a;
+        j.bodyB = b;
+        j.axisX = axisX;
+        j.axisY = axisY;
+        j.enableLimit = 1;
+        j.lowerLimit = lower;
+        j.upperLimit = upper;
+        return j;
+    }
+}

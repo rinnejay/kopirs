@@ -1,0 +1,35 @@
+// src/Palette.kop — warna bersama untuk dek, rintangan, dan kabut.
+//
+// Nilai warna rintangan adalah INDEKS palet (0..9), bukan ARGB, supaya
+// renderer cukup memilih mesh yang sudah di-upload sekali.
+import F;
+
+class Palette {
+    static int color(int i) {
+        int v = i % 10;
+        if (v < 0) v = v + 10;
+        if (v == 0) return (int)(0xFFFF5992); // coral
+        if (v == 1) return (int)(0xFF29E7CD); // cyan
+        if (v == 2) return (int)(0xFFFFD13B); // gold
+        if (v == 3) return (int)(0xFF9B5DE5); // violet
+        if (v == 4) return (int)(0xFF00F5D4); // mint
+        if (v == 5) return (int)(0xFF3A86FF); // blue
+        if (v == 6) return (int)(0xFFFB5607); // orange
+        if (v == 7) return (int)(0xFF80ED99); // lime
+        if (v == 8) return (int)(0xFFF8F9FA); // white
+        return (int)(0xFFFF3040);             // red
+    }
+
+    static int fog(int i) {
+        int v = i % 8;
+        if (v < 0) v = v + 8;
+        if (v == 0) return (int)(0xFF8CE0FF);
+        if (v == 1) return (int)(0xFFFFD6E8);
+        if (v == 2) return (int)(0xFFDCCBFF);
+        if (v == 3) return (int)(0xFFFFE0B2);
+        if (v == 4) return (int)(0xFFB8F2E6);
+        if (v == 5) return (int)(0xFFD9F2FF);
+        if (v == 6) return (int)(0xFFC8FFD4);
+        return (int)(0xFFFFC9C9);
+    }
+}

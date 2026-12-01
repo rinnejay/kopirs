@@ -1,0 +1,53 @@
+// ui/Button.kop — tombol (Fase 8).
+
+import Widget;
+import Color;
+
+class Button {
+    static Widget make(String label) {
+        Widget w = Widget.make(Widget.BUTTON());
+        w.text = label;
+        w.width = 120.0f;
+        w.height = 36.0f;
+        w.paddingL = 10.0f;
+        w.paddingT = 10.0f;
+        w.bgColor = Color.rgb(40, 44, 52);
+        w.textColor = Color.rgb(235, 235, 235);
+        w.borderColor = Color.rgb(90, 96, 108);
+        w.focusable = true;
+        return w;
+    }
+
+    static Widget makeSized(String label, float wd, float ht) {
+        Widget w = Button.make(label);
+        w.width = wd;
+        w.height = ht;
+        return w;
+    }
+
+    static boolean isClicked(Widget w) { return w.clicked != 0; }
+
+    static boolean consumeClick(Widget w) {
+        boolean r = w.clicked != 0;
+        w.clicked = 0;
+        return r;
+    }
+
+    static void press(Widget w) { w.pressed = true; }
+
+    static void release(Widget w, boolean inside) {
+        if (w.pressed && inside) {
+            w.clicked = 1;
+            w.clickCount = w.clickCount + 1;
+        }
+        w.pressed = false;
+    }
+
+    // aktivasi lewat keyboard/gamepad
+    static void activate(Widget w) {
+        w.clicked = 1;
+        w.clickCount = w.clickCount + 1;
+    }
+
+    static int clickCount(Widget w) { return w.clickCount; }
+}

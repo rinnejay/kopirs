@@ -1,0 +1,63 @@
+// src/ObstacleSystem.kop — dispatcher rintangan.
+//
+// Setiap jenis rintangan punya file sendiri di src/obstacles/. File ini
+// hanya meneruskan update/collide berdasarkan kind, supaya tidak ada
+// logika besar yang menumpuk di Main atau BeanRunner.
+import Obstacle;
+import BeanRunner;
+import "obstacles/Spinner.kop";
+import "obstacles/MovingBlock.kop";
+import "obstacles/Bumper.kop";
+import "obstacles/Pendulum.kop";
+import "obstacles/RollingBall.kop";
+import "obstacles/Turntable.kop";
+import "obstacles/Sweeper.kop";
+import "obstacles/LaserGate.kop";
+import "obstacles/Conveyor.kop";
+import "obstacles/WindZone.kop";
+import "obstacles/CrossSpinner.kop";
+import "obstacles/RotatingDoor.kop";
+
+class ObstacleSystem {
+    static void updateAll(Obstacle[] obs, int count, float dt) {
+        int i = 0;
+        while (i < count) {
+            Obstacle ob = obs[i];
+            int k = ob.kind;
+            if (k == 1) Spinner.update(ob, dt);
+            else if (k == 2) MovingBlock.update(ob, dt);
+            else if (k == 3) Bumper.update(ob, dt);
+            else if (k == 4) Pendulum.update(ob, dt);
+            else if (k == 5) RollingBall.update(ob, dt);
+            else if (k == 6) Turntable.update(ob, dt);
+            else if (k == 7) Sweeper.update(ob, dt);
+            else if (k == 8) LaserGate.update(ob, dt);
+            else if (k == 9) Conveyor.update(ob, dt);
+            else if (k == 10) WindZone.update(ob, dt);
+            else if (k == 11) CrossSpinner.update(ob, dt);
+            else if (k == 12) RotatingDoor.update(ob, dt);
+            i = i + 1;
+        }
+    }
+
+    static void collideAll(BeanRunner b, Obstacle[] obs, int count, float dt) {
+        int i = 0;
+        while (i < count) {
+            Obstacle ob = obs[i];
+            int k = ob.kind;
+            if (k == 1) Spinner.collide(b, ob, dt);
+            else if (k == 2) MovingBlock.collide(b, ob, dt);
+            else if (k == 3) Bumper.collide(b, ob, dt);
+            else if (k == 4) Pendulum.collide(b, ob, dt);
+            else if (k == 5) RollingBall.collide(b, ob, dt);
+            else if (k == 6) Turntable.collide(b, ob, dt);
+            else if (k == 7) Sweeper.collide(b, ob, dt);
+            else if (k == 8) LaserGate.collide(b, ob, dt);
+            else if (k == 9) Conveyor.collide(b, ob, dt);
+            else if (k == 10) WindZone.collide(b, ob, dt);
+            else if (k == 11) CrossSpinner.collide(b, ob, dt);
+            else if (k == 12) RotatingDoor.collide(b, ob, dt);
+            i = i + 1;
+        }
+    }
+}

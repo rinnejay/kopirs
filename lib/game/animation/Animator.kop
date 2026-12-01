@@ -1,0 +1,328 @@
+// animation/Animator.kop — state machine + crossfade (Fase 9).
+//
+// State dan transisi disimpan sebagai linked list (tanpa array-of-class).
+// Parameter disimpan di array paralel String[]/float[].
+
+import AnimationClip;
+import AnimationState;
+import AnimationTransition;
+
+class Animator {
+    String name;
+    float speed;
+    int playing;
+
+    AnimationState head;
+    AnimationState current;
+    AnimationState previous;
+    int stateCount;
+
+    AnimationTransition thead;
+    int transitionCount;
+
+    int paramCount;
+    int paramCap;
+    String[] paramNames;
+    float[] paramValues;
+
+    int triggerCount;
+    int triggerCap;
+    String[] triggerNames;
+    int[] triggerOn;
+
+    float blendDuration;
+    float blendTime;
+    int blending;
+
+    Animator next;
+
+    Animator() {
+        this.name = "";
+        this.speed = 1.0f;
+        this.playing = 0;
+        this.head = new AnimationState();
+        this.head.name = "__head";
+        this.current = this.head;
+        this.previous = this.head;
+        this.stateCount = 0;
+        this.thead = new AnimationTransition();
+        this.thead.from = "__head";
+        this.transitionCount = 0;
+        this.paramCap = 8;
+        this.paramCount = 0;
+        this.paramNames = new String[this.paramCap + 1];
+        this.paramValues = new float[this.paramCap + 1];
+        int i = 0;
+        while (i <= this.paramCap) {
+            this.paramNames[i] = "";
+            i = i + 1;
+        }
+        this.triggerCap = 8;
+        this.triggerCount = 0;
+        this.triggerNames = new String[this.triggerCap + 1];
+        this.triggerOn = new int[this.triggerCap + 1];
+        i = 0;
+        while (i <= this.triggerCap) {
+            this.triggerNames[i] = "";
+            i = i + 1;
+        }
+        this.blendDuration = 0.0f;
+        this.blendTime = 0.0f;
+        this.blending = 0;
+        this.next = this;
+    }
+
+    // ── state ───────────────────────────────────────────────────
+
+    AnimationState findState(String n) {
+        AnimationState s = this.head.next;
+        while (s != this.head) {
+            if (s.name == n) return s;
+            s = s.next;
+        }
+        return this.head;
+    }
+
+    void addState(String n, AnimationClip clip) {
+        if (this.findState(n) != this.head) return;
+        AnimationState s = AnimationState.make(n, clip);
+        AnimationState last = this.head;
+        while (last.next != this.head) last = last.next;
+        last.next = s;
+        s.next = this.head;
+        this.stateCount = this.stateCount + 1;
+    }
+
+    int getStateCount() { return this.stateCount; }
+    String currentName() {
+        AnimationState c = this.current;
+        return c.name;
+    }
+    float currentTime() {
+        AnimationState c = this.current;
+        return c.time;
+    }
+    float normalizedTime() {
+        AnimationState c = this.current;
+        return c.normalized();
+    }
+    boolean isPlaying() { return this.playing != 0; }
+
+    void play(String n) {
+        AnimationState s = this.findState(n);
+        if (s == this.head) return;
+        AnimationState c = this.current;
+        if (c != this.head) this.previous = c;
+        this.current = s;
+        this.blending = 0;
+        this.blendTime = 0.0f;
+        this.blendDuration = 0.0f;
+        this.playing = 1;
+        AnimationState cs = this.current;
+        cs.reset();
+    }
+
+    void crossFade(String n, float d) {
+        AnimationState s = this.findState(n);
+        if (s == this.head) return;
+        AnimationState c = this.current;
+        if (c != this.head) {
+            this.previous = c;
+            this.blending = 1;
+            this.blendDuration = d;
+            this.blendTime = 0.0f;
+        }
+        this.current = s;
+        this.playing = 1;
+        AnimationState cs = this.current;
+        cs.reset();
+    }
+
+    void stop() { this.playing = 0; }
+
+    float blendWeight() {
+        if (this.blending == 0) return 1.0f;
+        if (this.blendDuration <= 0.0f) return 1.0f;
+        float w = this.blendTime / this.blendDuration;
+        if (w < 0.0f) w = 0.0f;
+        if (w > 1.0f) w = 1.0f;
+        return w;
+    }
+
+    float sample(int kind) {
+        AnimationState c = this.current;
+        if (c == this.head) return 0.0f;
+        if (this.blending == 0) return c.sample(kind);
+        AnimationState p = this.previous;
+        if (p == this.head) return c.sample(kind);
+        float w = this.blendWeight();
+        return p.sample(kind) * (1.0f - w) + c.sample(kind) * w;
+    }
+
+    // ── parameter ───────────────────────────────────────────────
+
+    int findParam(String n) {
+        int i = 0;
+        while (i < this.paramCount) {
+            if (this.paramNames[i] == n) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    void ensureParam(String n) {
+        if (this.findParam(n) >= 0) return;
+        if (this.paramCount >= this.paramCap) {
+            int nc = this.paramCap * 2;
+            String[] nn = new String[nc + 1];
+            float[] nv = new float[nc + 1];
+            int i = 0;
+            while (i <= this.paramCap) {
+                nn[i] = this.paramNames[i];
+                nv[i] = this.paramValues[i];
+                i = i + 1;
+            }
+            i = this.paramCap + 1;
+            while (i <= nc) {
+                nn[i] = "";
+                i = i + 1;
+            }
+            this.paramCap = nc;
+            this.paramNames = nn;
+            this.paramValues = nv;
+        }
+        int k = this.paramCount;
+        this.paramNames[k] = n;
+        this.paramValues[k] = 0.0f;
+        this.paramCount = k + 1;
+    }
+
+    void setFloat(String n, float v) {
+        this.ensureParam(n);
+        int i = this.findParam(n);
+        if (i >= 0) this.paramValues[i] = v;
+    }
+
+    float getFloat(String n) {
+        int i = this.findParam(n);
+        if (i < 0) return 0.0f;
+        return this.paramValues[i];
+    }
+
+    void setBool(String n, boolean v) { this.setFloat(n, v ? 1.0f : 0.0f); }
+    boolean getBool(String n) { return this.getFloat(n) > 0.5f; }
+    int getParamCount() { return this.paramCount; }
+
+    int findTrigger(String n) {
+        int i = 0;
+        while (i < this.triggerCount) {
+            if (this.triggerNames[i] == n) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    void setTrigger(String n) {
+        int i = this.findTrigger(n);
+        if (i < 0) {
+            if (this.triggerCount >= this.triggerCap) {
+                int nc = this.triggerCap * 2;
+                String[] nn = new String[nc + 1];
+                int[] no = new int[nc + 1];
+                int j = 0;
+                while (j <= this.triggerCap) {
+                    nn[j] = this.triggerNames[j];
+                    no[j] = this.triggerOn[j];
+                    j = j + 1;
+                }
+                j = this.triggerCap + 1;
+                while (j <= nc) {
+                    nn[j] = "";
+                    j = j + 1;
+                }
+                this.triggerCap = nc;
+                this.triggerNames = nn;
+                this.triggerOn = no;
+            }
+            i = this.triggerCount;
+            this.triggerNames[i] = n;
+            this.triggerOn[i] = 0;
+            this.triggerCount = i + 1;
+        }
+        this.triggerOn[i] = 1;
+    }
+
+    boolean triggerActive(String n) {
+        int i = this.findTrigger(n);
+        if (i < 0) return false;
+        return this.triggerOn[i] != 0;
+    }
+
+    void resetTrigger(String n) {
+        int i = this.findTrigger(n);
+        if (i >= 0) this.triggerOn[i] = 0;
+    }
+
+    int getTriggerCount() { return this.triggerCount; }
+
+    // ── transisi ────────────────────────────────────────────────
+
+    void addTransition(AnimationTransition t) {
+        AnimationTransition last = this.thead;
+        while (last.next != this.thead) last = last.next;
+        last.next = t;
+        t.next = this.thead;
+        this.transitionCount = this.transitionCount + 1;
+    }
+
+    int getTransitionCount() { return this.transitionCount; }
+
+    float paramFor(String pname) {
+        int i = this.findParam(pname);
+        if (i >= 0) return this.paramValues[i];
+        int t = this.findTrigger(pname);
+        if (t >= 0) return this.triggerOn[t] != 0 ? 1.0f : 0.0f;
+        return 0.0f;
+    }
+
+    // ambil transisi pertama yang cocok; kepala sentinel
+    AnimationTransition pickTransition() {
+        AnimationState c = this.current;
+        String cname = c.name;
+        float cnorm = c.normalized();
+        AnimationTransition t = this.thead.next;
+        while (t != this.thead) {
+            String pn = t.param;
+            float pv = this.paramFor(pn);
+            if (t.matches(cname, pn, pv, cnorm)) return t;
+            t = t.next;
+        }
+        return this.thead;
+    }
+
+    void update(float dt) {
+        if (this.playing == 0) return;
+        AnimationState c = this.current;
+        if (c == this.head) return;
+        c.advance(dt * this.speed);
+        AnimationState p = this.previous;
+        if (this.blending != 0) {
+            if (p != this.head) p.advance(dt * this.speed);
+            this.blendTime = this.blendTime + dt;
+            if (this.blendTime >= this.blendDuration) {
+                this.blending = 0;
+                this.blendTime = this.blendDuration;
+            }
+        }
+        AnimationTransition tr = this.pickTransition();
+        if (tr != this.thead) {
+            this.resetTrigger(tr.param);
+            String dest = tr.to;
+            if (tr.duration > 0.0f) {
+                this.crossFade(dest, tr.duration);
+            } else {
+                this.play(dest);
+            }
+        }
+    }
+}

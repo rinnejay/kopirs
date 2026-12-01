@@ -1,0 +1,30 @@
+// physics/2d/DistanceJoint2D.kop — joint jarak (Fase 7).
+
+import Joint2D;
+import Math2D;
+
+class DistanceJoint2D {
+    static Joint2D make(int a, int b, float restLength) {
+        Joint2D j = new Joint2D();
+        j.type = JointType.DISTANCE();
+        j.bodyA = a;
+        j.bodyB = b;
+        j.restLength = restLength;
+        return j;
+    }
+
+    // anchor lokal eksplisit
+    static Joint2D makeAt(int a, int b, float ax, float ay, float bx, float by,
+                          float restLength) {
+        Joint2D j = DistanceJoint2D.make(a, b, restLength);
+        j.anchorAX = ax;
+        j.anchorAY = ay;
+        j.anchorBX = bx;
+        j.anchorBY = by;
+        return j;
+    }
+
+    static float distance(float ax, float ay, float bx, float by) {
+        return Math2D.sqrt(Math2D.distSq(ax, ay, bx, by));
+    }
+}

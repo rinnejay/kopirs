@@ -1,0 +1,120 @@
+// render/2d/TextureAtlas.kop — pengemas region tekstur (Fase 6).
+//
+// Shelf packing deterministik: region diletakkan kiri→kanan, baris baru
+// bila tidak cukup. Tidak butuh algoritma berat; cukup untuk sprite
+// game 2D dan hasilnya stabil antar-build (penting untuk test).
+
+import Rect;
+
+class TextureAtlas {
+    int width;
+    int height;
+    int padding;
+    int usedX;
+    int usedY;
+    int shelfHeight;
+    int count;
+    int cap;
+
+    String[] names;
+    int[] rx;
+    int[] ry;
+    int[] rw;
+    int[] rh;
+
+    TextureAtlas(int w, int h) {
+        this.width = w;
+        this.height = h;
+        this.padding = 1;
+        this.usedX = 0;
+        this.usedY = 0;
+        this.shelfHeight = 0;
+        this.count = 0;
+        this.cap = 64;
+        this.names = new String[64];
+        this.rx = new int[64];
+        this.ry = new int[64];
+        this.rw = new int[64];
+        this.rh = new int[64];
+    }
+
+    // tambah region; return id (1..count), -1 bila atlas penuh
+    int add(String name, int w, int h) {
+        if (w <= 0 || h <= 0 || w > this.width || h > this.height) return -1;
+        if (this.usedX + w + this.padding > this.width) {
+            this.usedY = this.usedY + this.shelfHeight + this.padding;
+            this.usedX = 0;
+            this.shelfHeight = 0;
+        }
+        if (this.usedY + h > this.height) return -1;
+        if (this.count >= this.cap) this.grow();
+        int id = this.count + 1;
+        this.names[this.count] = name;
+        this.rx[this.count] = this.usedX;
+        this.ry[this.count] = this.usedY;
+        this.rw[this.count] = w;
+        this.rh[this.count] = h;
+        this.count = this.count + 1;
+        this.usedX = this.usedX + w + this.padding;
+        if (h > this.shelfHeight) this.shelfHeight = h;
+        return id;
+    }
+
+    void grow() {
+        int nc = this.cap * 2;
+        String[] nn = new String[nc];
+        int[] nx = new int[nc];
+        int[] ny = new int[nc];
+        int[] nw = new int[nc];
+        int[] nh = new int[nc];
+        int i = 0;
+        while (i < this.cap) {
+            nn[i] = this.names[i];
+            nx[i] = this.rx[i];
+            ny[i] = this.ry[i];
+            nw[i] = this.rw[i];
+            nh[i] = this.rh[i];
+            i = i + 1;
+        }
+        this.names = nn; this.rx = nx; this.ry = ny;
+        this.rw = nw; this.rh = nh;
+        this.cap = nc;
+    }
+
+    int find(String name) {
+        int i = 0;
+        while (i < this.count) {
+            if (this.names[i] == name) return i + 1;
+            i = i + 1;
+        }
+        return 0;
+    }
+
+    String nameAt(int id) {
+        if (id <= 0 || id > this.count) return "";
+        return this.names[id - 1];
+    }
+
+    int regionX(int id) { if (id <= 0 || id > this.count) return 0; return this.rx[id - 1]; }
+    int regionY(int id) { if (id <= 0 || id > this.count) return 0; return this.ry[id - 1]; }
+    int regionW(int id) { if (id <= 0 || id > this.count) return 0; return this.rw[id - 1]; }
+    int regionH(int id) { if (id <= 0 || id > this.count) return 0; return this.rh[id - 1]; }
+
+    Rect regionRect(int id) {
+        if (id <= 0 || id > this.count) return Rect.zero();
+        return Rect.from((float)this.rx[id - 1], (float)this.ry[id - 1],
+                         (float)this.rw[id - 1], (float)this.rh[id - 1]);
+    }
+
+    float u0(int id) { return (float)this.regionX(id) / (float)this.width; }
+    float v0(int id) { return (float)this.regionY(id) / (float)this.height; }
+    float u1(int id) { return (float)(this.regionX(id) + this.regionW(id)) / (float)this.width; }
+    float v1(int id) { return (float)(this.regionY(id) + this.regionH(id)) / (float)this.height; }
+
+    // persen area terpakai (0..100)
+    int occupancy() {
+        return (int)((float)(this.usedY + this.shelfHeight) * 100.0f / (float)this.height);
+    }
+
+    int regionCount() { return this.count; }
+}

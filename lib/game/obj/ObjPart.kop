@@ -1,0 +1,20 @@
+import MtlMaterial;
+import Mesh;
+
+class ObjPart {
+    String objectName;
+    String groupName;
+    String materialName;
+    MtlMaterial material;
+    Mesh mesh;
+    ObjPart next;
+
+    ObjPart(String objName, String grpName, String matName, MtlMaterial mat) {
+        this.objectName = objName;
+        this.groupName = grpName;
+        this.materialName = matName;
+        this.material = mat;
+        this.mesh = new Mesh();
+        this.next = this;
+    }
+}

@@ -1,0 +1,102 @@
+// animation/AnimationSystem.kop — orkestrasi animator/tween/timeline (Fase 9).
+
+import Animator;
+import Tween;
+import Timeline;
+
+class AnimationSystem {
+    Animator aHead;
+    Tween tHead;
+    Timeline lHead;
+    int animatorCount;
+    int tweenCount;
+    int timelineCount;
+    float time;
+    int frameCount;
+
+    AnimationSystem() {
+        this.aHead = new Animator();
+        this.aHead.name = "__head";
+        this.tHead = new Tween();
+        this.lHead = new Timeline();
+        this.lHead.name = "__head";
+        this.animatorCount = 0;
+        this.tweenCount = 0;
+        this.timelineCount = 0;
+        this.time = 0.0f;
+        this.frameCount = 0;
+    }
+
+    void addAnimator(Animator a) {
+        Animator cur = this.aHead;
+        while (cur.next != this.aHead) cur = cur.next;
+        cur.next = a;
+        a.next = this.aHead;
+        this.animatorCount = this.animatorCount + 1;
+    }
+
+    void addTween(Tween t) {
+        Tween cur = this.tHead;
+        while (cur.next != this.tHead) cur = cur.next;
+        cur.next = t;
+        t.next = this.tHead;
+        this.tweenCount = this.tweenCount + 1;
+    }
+
+    void addTimeline(Timeline tl) {
+        Timeline cur = this.lHead;
+        while (cur.next != this.lHead) cur = cur.next;
+        cur.next = tl;
+        tl.next = this.lHead;
+        this.timelineCount = this.timelineCount + 1;
+    }
+
+    int getAnimatorCount() { return this.animatorCount; }
+    int getTweenCount() { return this.tweenCount; }
+    int getTimelineCount() { return this.timelineCount; }
+    int getFrameCount() { return this.frameCount; }
+
+    // jumlah marker yang menyala pada frame ini
+    int update(float dt) {
+        this.time = this.time + dt;
+        int markers = 0;
+        Animator a = this.aHead.next;
+        while (a != this.aHead) {
+            a.update(dt);
+            a = a.next;
+        }
+        Tween t = this.tHead.next;
+        while (t != this.tHead) {
+            t.update(dt);
+            t = t.next;
+        }
+        Timeline l = this.lHead.next;
+        while (l != this.lHead) {
+            markers = markers + l.update(dt);
+            l = l.next;
+        }
+        this.frameCount = this.frameCount + 1;
+        return markers;
+    }
+
+    int removeFinishedTweens() {
+        int removed = 0;
+        Tween prev = this.tHead;
+        Tween cur = this.tHead.next;
+        while (cur != this.tHead) {
+            Tween nx = cur.next;
+            if (cur.isDone()) {
+                prev.next = nx;
+                cur.next = cur;
+                this.tweenCount = this.tweenCount - 1;
+                removed = removed + 1;
+            } else {
+                prev = cur;
+            }
+            cur = nx;
+        }
+        return removed;
+    }
+
+    int activeTweens() { return this.tweenCount; }
+}

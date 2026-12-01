@@ -1,0 +1,279 @@
+// animation/Timeline.kop — multi-track + marker/event (Fase 9).
+//
+// Track keyframe disimpan SOA seperti AnimationClip, ditambah marker
+// waktu yang menyala sekali (re-arm saat loop).
+
+class Timeline {
+    String name;
+    float duration;
+    float time;
+    float speed;
+    boolean loop;
+    int playing;
+    int frameCount;
+    Timeline next;
+
+    int trackCount;
+    int trackCap;
+    int[] trackKind;
+    int[] trackStart;
+    int[] trackN;
+    int keyCount;
+    int keyCap;
+    float[] keyTime;
+    float[] keyValue;
+
+    int markerCount;
+    int markerCap;
+    String[] markerName;
+    float[] markerTime;
+    int[] markerFired;
+
+    Timeline() {
+        this.name = "";
+        this.duration = 1.0f;
+        this.time = 0.0f;
+        this.speed = 1.0f;
+        this.loop = false;
+        this.playing = 0;
+        this.frameCount = 0;
+        this.next = this;
+        this.trackCap = 8;
+        this.trackCount = 0;
+        this.trackKind = new int[this.trackCap + 1];
+        this.trackStart = new int[this.trackCap + 1];
+        this.trackN = new int[this.trackCap + 1];
+        this.keyCap = 32;
+        this.keyCount = 0;
+        this.keyTime = new float[this.keyCap + 1];
+        this.keyValue = new float[this.keyCap + 1];
+        this.markerCap = 8;
+        this.markerCount = 0;
+        this.markerName = new String[this.markerCap + 1];
+        this.markerTime = new float[this.markerCap + 1];
+        this.markerFired = new int[this.markerCap + 1];
+        int i = 0;
+        while (i <= this.markerCap) {
+            this.markerName[i] = "";
+            i = i + 1;
+        }
+    }
+
+    static Timeline make(String n, float d) {
+        Timeline t = new Timeline();
+        t.name = n;
+        t.duration = d;
+        return t;
+    }
+
+    int findTrack(int kind) {
+        int i = 0;
+        while (i < this.trackCount) {
+            if (this.trackKind[i] == kind) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    int addTrack(int kind) {
+        int t = this.findTrack(kind);
+        if (t >= 0) return t;
+        if (this.trackCount >= this.trackCap) {
+            int nc = this.trackCap * 2;
+            int[] nk = new int[nc + 1];
+            int[] ns = new int[nc + 1];
+            int[] nn = new int[nc + 1];
+            int i = 0;
+            while (i <= this.trackCap) {
+                nk[i] = this.trackKind[i];
+                ns[i] = this.trackStart[i];
+                nn[i] = this.trackN[i];
+                i = i + 1;
+            }
+            this.trackCap = nc;
+            this.trackKind = nk;
+            this.trackStart = ns;
+            this.trackN = nn;
+        }
+        int k = this.trackCount;
+        this.trackKind[k] = kind;
+        this.trackStart[k] = this.keyCount;
+        this.trackN[k] = 0;
+        this.trackCount = k + 1;
+        return k;
+    }
+
+    void addKey(int track, float t, float v) {
+        if (track < 0 || track >= this.trackCount) return;
+        if (this.keyCount >= this.keyCap) {
+            int nc = this.keyCap * 2;
+            float[] nt = new float[nc + 1];
+            float[] nv = new float[nc + 1];
+            int i = 0;
+            while (i <= this.keyCap) {
+                nt[i] = this.keyTime[i];
+                nv[i] = this.keyValue[i];
+                i = i + 1;
+            }
+            this.keyCap = nc;
+            this.keyTime = nt;
+            this.keyValue = nv;
+        }
+        int at = this.trackStart[track] + this.trackN[track];
+        int i = this.keyCount;
+        while (i > at) {
+            this.keyTime[i] = this.keyTime[i - 1];
+            this.keyValue[i] = this.keyValue[i - 1];
+            i = i - 1;
+        }
+        this.keyTime[at] = t;
+        this.keyValue[at] = v;
+        this.keyCount = this.keyCount + 1;
+        this.trackN[track] = this.trackN[track] + 1;
+        int k = track + 1;
+        while (k < this.trackCount) {
+            this.trackStart[k] = this.trackStart[k] + 1;
+            k = k + 1;
+        }
+    }
+
+    float sampleTrack(int track, float t) {
+        if (track < 0 || track >= this.trackCount) return 0.0f;
+        int n = this.trackN[track];
+        if (n == 0) return 0.0f;
+        int s = this.trackStart[track];
+        if (n == 1) return this.keyValue[s];
+        if (t <= this.keyTime[s]) return this.keyValue[s];
+        int last = s + n - 1;
+        if (t >= this.keyTime[last]) return this.keyValue[last];
+        int i = s;
+        while (i < last) {
+            float t0 = this.keyTime[i];
+            float t1 = this.keyTime[i + 1];
+            if (t >= t0 && t <= t1) {
+                float span = t1 - t0;
+                if (span <= 0.0f) return this.keyValue[i + 1];
+                float u = (t - t0) / span;
+                return this.keyValue[i] + (this.keyValue[i + 1] - this.keyValue[i]) * u;
+            }
+            i = i + 1;
+        }
+        return this.keyValue[last];
+    }
+
+    float sample(int kind, float t) {
+        int i = this.findTrack(kind);
+        if (i < 0) return 0.0f;
+        return this.sampleTrack(i, t);
+    }
+
+    void addMarker(String n, float t) {
+        if (this.markerCount >= this.markerCap) {
+            int nc = this.markerCap * 2;
+            String[] nn = new String[nc + 1];
+            float[] nt = new float[nc + 1];
+            int[] nf = new int[nc + 1];
+            int i = 0;
+            while (i <= this.markerCap) {
+                nn[i] = this.markerName[i];
+                nt[i] = this.markerTime[i];
+                nf[i] = this.markerFired[i];
+                i = i + 1;
+            }
+            i = this.markerCap + 1;
+            while (i <= nc) {
+                nn[i] = "";
+                i = i + 1;
+            }
+            this.markerCap = nc;
+            this.markerName = nn;
+            this.markerTime = nt;
+            this.markerFired = nf;
+        }
+        int k = this.markerCount;
+        this.markerName[k] = n;
+        this.markerTime[k] = t;
+        this.markerFired[k] = 0;
+        this.markerCount = k + 1;
+    }
+
+    int getMarkerCount() { return this.markerCount; }
+    String markerNameAt(int i) {
+        if (i < 0 || i >= this.markerCount) return "";
+        return this.markerName[i];
+    }
+    boolean markerFired(int i) {
+        if (i < 0 || i >= this.markerCount) return false;
+        return this.markerFired[i] != 0;
+    }
+
+    void play() { this.playing = 1; }
+    void stop() { this.playing = 0; }
+    void reset() {
+        this.time = 0.0f;
+        this.frameCount = 0;
+        int i = 0;
+        while (i < this.markerCount) {
+            this.markerFired[i] = 0;
+            i = i + 1;
+        }
+    }
+
+    float progress() {
+        if (this.duration <= 0.0f) return 0.0f;
+        return this.time / this.duration;
+    }
+
+    int fireRange(float a, float b) {
+        int n = 0;
+        int i = 0;
+        while (i < this.markerCount) {
+            float mt = this.markerTime[i];
+            boolean in = false;
+            if (a < 0.0f) {
+                in = mt >= 0.0f && mt <= b;
+            } else {
+                in = mt > a && mt <= b;
+            }
+            if (in && this.markerFired[i] == 0) {
+                this.markerFired[i] = 1;
+                n = n + 1;
+            }
+            i = i + 1;
+        }
+        return n;
+    }
+
+    void rearm() {
+        int i = 0;
+        while (i < this.markerCount) {
+            this.markerFired[i] = 0;
+            i = i + 1;
+        }
+    }
+
+    // maju; kembalikan jumlah marker yang menyala pada langkah ini
+    int update(float dt) {
+        if (this.playing == 0) return 0;
+        float old = this.time;
+        float nt = old + dt * this.speed;
+        int fired = 0;
+        if (nt > this.duration) {
+            if (this.loop) {
+                fired = fired + this.fireRange(old, this.duration);
+                while (nt > this.duration) nt = nt - this.duration;
+                this.rearm();
+                fired = fired + this.fireRange(-1.0f, nt);
+            } else {
+                nt = this.duration;
+                fired = fired + this.fireRange(old, nt);
+                this.playing = 0;
+            }
+        } else {
+            fired = fired + this.fireRange(old, nt);
+        }
+        this.time = nt;
+        this.frameCount = this.frameCount + 1;
+        return fired;
+    }
+}

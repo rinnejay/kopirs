@@ -1,0 +1,8 @@
+shader MissingFragment {
+    uniform mat4 uMVP @binding(0, 0);
+    in vec3 aPos @location(0);
+
+    stage vertex {
+        position = uMVP * vec4(aPos, 1.0);
+    }
+}

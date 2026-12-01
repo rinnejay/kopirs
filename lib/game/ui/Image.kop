@@ -1,0 +1,25 @@
+// ui/Image.kop — gambar/ikon (Fase 8).
+
+import Widget;
+
+class Image {
+    static Widget make(int imageId, float wd, float ht) {
+        Widget w = Widget.make(Widget.IMAGE());
+        w.imageId = imageId;
+        w.width = wd;
+        w.height = ht;
+        return w;
+    }
+
+    static void setImage(Widget w, int id) { w.imageId = id; }
+    static int imageOf(Widget w) { return w.imageId; }
+
+    static void fit(Widget w, float availW, float availH) {
+        if (w.width <= 0.0f || w.height <= 0.0f) return;
+        float sx = availW / w.width;
+        float sy = availH / w.height;
+        float s = sx < sy ? sx : sy;
+        w.lw = w.width * s;
+        w.lh = w.height * s;
+    }
+}

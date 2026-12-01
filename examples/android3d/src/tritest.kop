@@ -1,0 +1,84 @@
+// tritest.kop — uji pipeline segitiga vs quad.
+import F;
+import Vec3;
+import Mat4;
+import Mesh;
+import Camera3D;
+import Renderer3D;
+import UiGles;
+import GlesSubmit;
+import RaceScene;
+
+class TriTest {
+    static Mesh quad(float x0, float y0, float x1, float y1, int rev) {
+        Mesh m = new Mesh();
+        if (rev == 0) {
+            m.addVert(x0, y0, 0.0f);
+            m.addVert(x1, y0, 0.0f);
+            m.addVert(x1, y1, 0.0f);
+            m.addVert(x0, y1, 0.0f);
+        } else {
+            m.addVert(x0, y1, 0.0f);
+            m.addVert(x1, y1, 0.0f);
+            m.addVert(x1, y0, 0.0f);
+            m.addVert(x0, y0, 0.0f);
+        }
+        m.pushFace(0, 1, 2, 3);
+        return m;
+    }
+
+    static Mesh tri(float x0, float y0, float x1, float y1, int rev) {
+        Mesh m = new Mesh();
+        if (rev == 0) {
+            m.addVert(x0, y0, 0.0f);
+            m.addVert(x1, y0, 0.0f);
+            m.addVert(x1, y1, 0.0f);
+        } else {
+            m.addVert(x1, y1, 0.0f);
+            m.addVert(x1, y0, 0.0f);
+            m.addVert(x0, y0, 0.0f);
+        }
+        m.pushFace(0, 1, 2, 2);
+        return m;
+    }
+
+    public static void main(String[] args) {
+        UiGles g = new UiGles(640, 360);
+        if (!g.init()) return;
+        Renderer3D r = new Renderer3D();
+        Camera3D cam = new Camera3D();
+        GlesSubmit gs = g.gles();
+        Mesh q0 = TriTest.quad(-3.0f, 0.2f, -1.7f, 1.9f, 0);
+        Mesh t0 = TriTest.tri(-1.4f, 0.2f, -0.1f, 1.9f, 0);
+        Mesh q1 = TriTest.quad(-3.0f, -1.9f, -1.7f, -0.2f, 1);
+        Mesh t1 = TriTest.tri(-1.4f, -1.9f, -0.1f, -0.2f, 1);
+        Mesh q2 = TriTest.quad(0.3f, 0.2f, 1.6f, 1.9f, 1);
+        Mesh t2 = TriTest.tri(1.9f, 0.2f, 3.2f, 1.9f, 1);
+        int f = 0;
+        while (f < 3) {
+            g.beginFrame(0x05070dff);
+            gs.bindTexture(gs.whiteTex);
+            r.setLight(0.35f, 0.9f, 0.5f);
+            r.setFog(200.0f, 300.0f, RaceScene.c3(5, 7, 13));
+            r.setTwoSided(1);
+            r.setSpec(0.0f, 1);
+            cam.fov = 0.78f;
+            cam.setViewport(640.0f, 360.0f);
+            cam.pos = Vec3.from(0.0f, 0.0f, 9.0f);
+            cam.target = Vec3.from(0.0f, 0.0f, 0.0f);
+            cam.update();
+            Mat4 id = Mat4.identity();
+            r.draw(q0, id, cam, gs, 640.0f, 360.0f, (int)0xFFCC4444);
+            r.draw(t0, id, cam, gs, 640.0f, 360.0f, (int)0xFF44CC44);
+            r.draw(q1, id, cam, gs, 640.0f, 360.0f, (int)0xFF4444CC);
+            r.draw(t1, id, cam, gs, 640.0f, 360.0f, (int)0xFFCCCC44);
+            r.draw(q2, id, cam, gs, 640.0f, 360.0f, (int)0xFF44CCCC);
+            r.draw(t2, id, cam, gs, 640.0f, 360.0f, (int)0xFFCC44CC);
+            g.flushScene();
+            g.present();
+            if (f == 2) gs.snapPPM("/data/data/com.termux/files/usr/tmp/opencode/tritest.ppm");
+            f = f + 1;
+        }
+        g.shutdown();
+    }
+}

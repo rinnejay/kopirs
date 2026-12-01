@@ -1,0 +1,429 @@
+// F.kop — float math static utility (semua operasi float 32-bit).
+// Import: import F; → F.sqrt(x), F.sin(x), dst.
+// Basis: VM sudah punya + - * / % neg < > <= >= == != pada float.
+
+class F {
+
+    /* ═══════════════ konstanta ═══════════════ */
+    static float PI()      { return 3.14159265358979f; }
+    static float PI2()     { return 6.28318530717958f; }
+    static float PI_2()    { return 1.57079632679489f; }
+    static float PI_4()    { return 0.78539816339744f; }
+    static float E()       { return 2.71828182845904f; }
+    static float EPS()     { return 0.000001f; }
+
+    /* ═══════════════ dasar ═══════════════ */
+
+    static float abs(float x) {
+        if (x < 0.0f) { return -x; }
+        return x;
+    }
+
+    /* tanda: -1.0, 0.0, +1.0 */
+    static float sign(float x) {
+        if (x < 0.0f) { return -1.0f; }
+        if (x > 0.0f) { return 1.0f; }
+        return 0.0f;
+    }
+
+    static float min(float a, float b) {
+        if (a < b) { return a; }
+        return b;
+    }
+
+    static float max(float a, float b) {
+        if (a > b) { return a; }
+        return b;
+    }
+
+    static float clamp(float x, float lo, float hi) {
+        if (x < lo) { return lo; }
+        if (x > hi) { return hi; }
+        return x;
+    }
+
+    /* batasi ke [0,1] */
+    static float clamp01(float x) {
+        return clamp(x, 0.0f, 1.0f);
+    }
+
+    /* lerp linear a → b pada t ∈ [0,1] */
+    static float lerp(float a, float b, float t) {
+        return a + (b - a) * t;
+    }
+
+    /* smoothstep: 0 di edge0, 1 di edge1, smooth di antara */
+    static float smoothstep(float edge0, float edge1, float x) {
+        float t = clamp01((x - edge0) / (edge1 - edge0));
+        return t * t * (3.0f - 2.0f * t);
+    }
+
+    /* ═══════════════ pembulatan ═══════════════ */
+
+    /* floor: bulat ke bawah (bilangan bulat kecil terdekat) */
+    static float floor(float x) {
+        int xi = (int)x;
+        float r = (float)xi;
+        if (x < 0.0f && r != x) { return r - 1.0f; }
+        return r;
+    }
+
+    /* ceil: bulat ke atas (bilangan bulat besar terdekat) */
+    static float ceil(float x) {
+        int xi = (int)x;
+        float r = (float)xi;
+        if (x > 0.0f && r != x) { return r + 1.0f; }
+        return r;
+    }
+
+    /* round: bulatkan ke bilangan bulat terdekat (0.5 naik) */
+    static float round(float x) {
+        if (x >= 0.0f) { return (float)((int)(x + 0.5f)); }
+        return (float)((int)(x - 0.5f));
+    }
+
+    /* bagian pecahan: x - floor(x) → [0,1) */
+    static float fract(float x) {
+        return x - floor(x);
+    }
+
+    /* modulo non-negatif: hasil selalu 0..m-1 (m > 0) */
+    static float mod(float x, float m) {
+        float r = x - m * floor(x / m);
+        if (r < 0.0f) { r = r + m; }
+        return r;
+    }
+
+    /* sisa pembagian (bisa negatif, sesuai tanda pembilang) */
+    static float rem(float x, float m) {
+        return x - m * ((float)((int)(x / m)));
+    }
+
+    /* ═══════════════ pangkat & akar ═══════════════ */
+
+    /* x^e untuk e >= 0 (eksponensiasi cepat) */
+    static float pow(float x, int e) {
+        if (e < 0) { return 0.0f; }
+        if (e == 0) { return 1.0f; }
+        float r = 1.0f;
+        float b = x;
+        int n = e;
+        while (n > 0) {
+            if ((n & 1) == 1) { r = r * b; }
+            b = b * b;
+            n = n >>> 1;
+        }
+        return r;
+    }
+
+    /* x^y untuk y float; x > 0; y bilangan bulat atau tidak */
+    /* pakai exp(y * ln(x)) */
+    static float powf(float x, float y) {
+        if (x <= 0.0f) { return 0.0f; }
+        if (y == 0.0f) { return 1.0f; }
+        return exp(y * ln(x));
+    }
+
+    /* akar kuadrat float (Newton-Raphson, 12 iterasi cukup presisi) */
+    static float sqrt(float x) {
+        if (x <= 0.0f) { return 0.0f; }
+        float g = x;
+        if (x < 1.0f) { g = 1.0f; }
+        int i = 0;
+        while (i < 12) {
+            float ng = (g + x / g) * 0.5f;
+            if (abs(ng - g) < EPS() * ng) { return ng; }
+            g = ng;
+            i = i + 1;
+        }
+        return g;
+    }
+
+    /* akar pangkat tiga (Newton-Raphson) */
+    static float cbrt(float x) {
+        if (x == 0.0f) { return 0.0f; }
+        float g = x;
+        if (x < 1.0f) { g = 1.0f; }
+        int i = 0;
+        while (i < 20) {
+            float ng = (2.0f * g + x / (g * g)) / 3.0f;
+            if (abs(ng - g) < EPS() * abs(ng)) { return ng; }
+            g = ng;
+            i = i + 1;
+        }
+        return g;
+    }
+
+    /* invers akar kuadrat (1/sqrt), versi cepat Newton */
+    static float rsqrt(float x) {
+        if (x <= 0.0f) { return 0.0f; }
+        return 1.0f / sqrt(x);
+    }
+
+    /* ═══════════════ trigonometri ═══════════════ */
+
+    /* kurangi sudut ke [-π, π] untuk akurasi deret */
+    static float wrapAngle(float x) {
+        float t = x - PI2() * floor(x / PI2() + 0.5f);
+        if (t > PI()) { t = t - PI2(); }
+        if (t < -PI()) { t = t + PI2(); }
+        return t;
+    }
+
+    /* sin(x) — deret Taylor pada x ∈ [-π, π], 10 suku */
+    /* suku_k = -suku_{k-1} * x² / ((2k)(2k+1)) */
+    static float sin(float x) {
+        float a = wrapAngle(x);
+        float a2 = a * a;
+        float t = a;
+        float r = a;
+        int n = 1;
+        while (n < 10) {
+            t = t * a2 / (float)(2 * n * (2 * n + 1));
+            t = -t;
+            r = r + t;
+            if (abs(t) < EPS()) { return r; }
+            n = n + 1;
+        }
+        return r;
+    }
+
+    /* cos(x) = sin(x + π/2) — hemat kode */
+    static float cos(float x) {
+        return sin(x + PI_2());
+    }
+
+    /* tan(x) = sin(x)/cos(x) */
+    static float tan(float x) {
+        float c = cos(x);
+        if (abs(c) < 1e-10f) { return 0.0f; }
+        return sin(x) / c;
+    }
+
+    /* arc sin: x ∈ [-1, 1] → [-π/2, π/2] */
+    static float asin(float x) {
+        if (x > 1.0f)  { return  PI_2(); }
+        if (x < -1.0f) { return -PI_2(); }
+        boolean neg = x < 0.0f;
+        if (neg) { x = -x; }
+        float r = 0.0f;
+        if (x > 0.7f) {
+            /* identitas: asin(x) = π/2 - 2*asin(sqrt((1-x)/2)) */
+            r = PI_2() - 2.0f * asin(F.sqrt((1.0f - x) * 0.5f));
+        } else {
+            /* deret: x + x³·(1/6) + x⁵·(3/40) + ... koefisien kumulatif */
+            float x2 = x * x;
+            float t = x;
+            r = x;
+            int n = 1;
+            float coef = 1.0f;
+            while (n < 12) {
+                coef = coef * (float)(2 * n - 1) / (float)(2 * n);
+                t = t * x2;
+                float term = coef * t / (float)(2 * n + 1);
+                r = r + term;
+                if (abs(term) < EPS()) { break; }
+                n = n + 1;
+            }
+        }
+        if (neg) { return -r; }
+        return r;
+    }
+
+    /* arc cos: x ∈ [-1, 1] → [0, π] */
+    static float acos(float x) {
+        return PI_2() - asin(x);
+    }
+
+    /* arc tan: x → [-π/2, π/2] */
+    /* identitas: atan(x) = 2*atan(x/(1+sqrt(1+x²))) untuk |x| < 1 */
+    static float atan(float x) {
+        boolean neg = x < 0.0f;
+        if (neg) { x = -x; }
+        float r = 0.0f;
+        if (x > 1.0f) {
+            /* atan(x) = π/2 - atan(1/x) */
+            r = PI_2() - atan(1.0f / x);
+        } else {
+            /* deret: x - x³/3 + x⁵/5 - ... */
+            float x2 = x * x;
+            float t = x;
+            r = x;
+            int n = 1;
+            while (n < 15) {
+                t = -t * x2;
+                float term = t / (float)(2 * n + 1);
+                r = r + term;
+                if (abs(term) < EPS()) { break; }
+                n = n + 1;
+            }
+        }
+        if (neg) { return -r; }
+        return r;
+    }
+
+    /* atan2(y, x) → sudut (x, y) terhadap sumbu x positif ∈ [-π, π] */
+    static float atan2(float y, float x) {
+        if (x == 0.0f) {
+            if (y > 0.0f)  { return  PI_2(); }
+            if (y < 0.0f)  { return -PI_2(); }
+            return 0.0f;
+        }
+        boolean negX = x < 0.0f;
+        float ax = x;
+        if (negX) { ax = -x; }
+        float r = atan(y / ax);
+        if (negX) {
+            if (y >= 0.0f) { r = r + PI(); }
+            else { r = r - PI(); }
+        }
+        return r;
+    }
+
+    /* ═══════════════ eksponensial & log ═══════════════ */
+
+    /* e^x — deret Taylor 1 + x + x²/2! + ... */
+    static float exp(float x) {
+        if (x > 87.0f) { return 3.4e38f; }  /* dekat float max */
+        if (x < -87.0f) { return 0.0f; }
+        /* pisahkan bagian bulat: e^x = e^k * e^f */
+        int k = (int)x;
+        if (x < 0.0f && (float)k != x) { k = k - 1; }
+        float f = x - (float)k;
+        /* deret untuk e^f */
+        float term = 1.0f;
+        float r = 1.0f;
+        int n = 1;
+        while (n < 12) {
+            term = term * f / (float)n;
+            r = r + term;
+            if (term < EPS()) { break; }
+            n = n + 1;
+        }
+        /* kalikan e^k */
+        if (k > 0) {
+            float e = 2.718281828f;
+            float ek = 1.0f;
+            int i = 0;
+            while (i < k) { ek = ek * e; i = i + 1; }
+            return r * ek;
+        }
+        if (k < 0) {
+            float e = 0.367879441f;  /* 1/e */
+            float ek = 1.0f;
+            int i = 0;
+            while (i > k) { ek = ek * e; i = i - 1; }
+            return r * ek;
+        }
+        return r;
+    }
+
+    /* ln(x) — x > 0; reduksi: x = m * 2^k, ln(x) = ln(m) + k*ln2 */
+    static float ln(float x) {
+        if (x <= 0.0f) { return -1.0e38f; }
+        if (x == 1.0f) { return 0.0f; }
+        int k = 0;
+        /* reduksi ke [1, 2) */
+        while (x >= 2.0f) { x = x * 0.5f; k = k + 1; }
+        while (x < 1.0f)  { x = x * 2.0f; k = k - 1; }
+        /* atanh: ln(m) = 2 * atanh((m-1)/(m+1)), m ∈ [1,2) → |t| < 1/3 */
+        float t = (x - 1.0f) / (x + 1.0f);
+        float t2 = t * t;
+        float sum = 0.0f;
+        float tk = t;
+        int n = 1;
+        while (n < 15) {
+            float term = tk / (float)(2 * n - 1);
+            sum = sum + term;
+            if (abs(term) < EPS()) { break; }
+            tk = tk * t2;
+            n = n + 1;
+        }
+        float r = 2.0f * sum;
+        if (k != 0) { r = r + (float)k * 0.69314718055995f; }  /* k * ln2 */
+        return r;
+    }
+
+    /* log10(x) = ln(x) / ln(10) */
+    static float log10(float x) {
+        return ln(x) / 2.30258509299404f;
+    }
+
+    /* log2(x) = ln(x) / ln(2) */
+    static float log2(float x) {
+        return ln(x) / 0.69314718055995f;
+    }
+
+    /* log basis bebas: log_b(x) = ln(x) / ln(b) */
+    static float logb(float b, float x) {
+        return ln(x) / ln(b);
+    }
+
+    /* ═══════════════ hyperbolik ═══════════════ */
+
+    static float sinh(float x) {
+        float ex = exp(x);
+        float inv = 1.0f / ex;
+        return (ex - inv) * 0.5f;
+    }
+
+    static float cosh(float x) {
+        float ex = exp(x);
+        float inv = 1.0f / ex;
+        return (ex + inv) * 0.5f;
+    }
+
+    static float tanh(float x) {
+        float ex = exp(2.0f * x);
+        return (ex - 1.0f) / (ex + 1.0f);
+    }
+
+    /* ═══════════════ klasifikasi ═══════════════ */
+
+    /* NaN dibandingkan dengan dirinya sendiri menghasilkan false (IEEE) */
+    static boolean isNaN(float x) {
+        return !(x == x);
+    }
+
+    /* apakah x bukan NaN dan bukan infinity */
+    static boolean isFinite(float x) {
+        return x == x && x < 3.4028235e38f && x > -3.4028235e38f;
+    }
+
+    /* apakah x mendekati 0 */
+    static boolean isNearZero(float x) {
+        return abs(x) < EPS();
+    }
+
+    /* ═══════════════ konversi & sudut ═══════════════ */
+
+    static float deg2rad(float d) { return d * 0.01745329251994f; }
+    static float rad2deg(float r) { return r * 57.29577951308f; }
+
+    /* ═══════════════ utilitas gerak ═══════════════ */
+
+    /* pindahkan `cur` menuju `target` maksimal `maxDelta` */
+    static float moveTowards(float cur, float target, float maxDelta) {
+        float d = target - cur;
+        if (abs(d) <= maxDelta) { return target; }
+        return cur + sign(d) * maxDelta;
+    }
+
+    /* damp eksponensial: cur → target dengan lafu konstanta `smoothing` */
+    static float damp(float cur, float target, float smoothing, float dt) {
+        float w = exp(ln(smoothing) * dt);
+        return lerp(target, cur, w);
+    }
+
+    /* ping-pong nilai antara 0 dan len */
+    static float pingPong(float t, float len) {
+        float m = mod(t, 2.0f * len);
+        if (m < len) { return m; }
+        return 2.0f * len - m;
+    }
+
+    /* repeat: t mod len (wrap) */
+    static float repeat(float t, float len) {
+        return mod(t, len);
+    }
+}

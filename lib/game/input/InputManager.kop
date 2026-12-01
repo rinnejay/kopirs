@@ -1,0 +1,234 @@
+// input/InputManager.kop — agregator input (Fase 4).
+//
+// Menyatukan keyboard/mouse/touch/gamepad/gesture/mapper. Evaluasi
+// binding dilakukan di sini (bukan di InputMapper) agar tidak ada
+// impor melingkar.
+//
+// Siklus per frame:
+//   im.pollEvents();      // snapshot state → prev, host isi state baru
+//   im.fixedUpdate(16);   // update gesture (dtMs)
+//   ... game logic ...
+//   im.endFrame();        // bebaskan pointer yang berakhir
+
+import Keyboard;
+import Mouse;
+import Touch;
+import Gamepad;
+import GestureRecognizer;
+import InputMapper;
+import InputAction;
+import Vec2;
+
+class InputManager {
+    Keyboard keyboard;
+    Mouse mouse;
+    Touch touch;
+    Gamepad gamepad;
+    GestureRecognizer gesture;
+    InputMapper mapper;
+
+    InputManager() {
+        this.keyboard = new Keyboard();
+        this.mouse = new Mouse();
+        this.touch = new Touch();
+        this.gamepad = new Gamepad();
+        this.gesture = new GestureRecognizer();
+        this.mapper = new InputMapper();
+    }
+
+    // ── lifecycle ────────────────────────────────────────────────
+
+    void pollEvents() {
+        Keyboard kb = this.keyboard;
+        Mouse ms = this.mouse;
+        Touch tc = this.touch;
+        Gamepad gp = this.gamepad;
+        GestureRecognizer gs = this.gesture;
+        kb.poll();
+        ms.poll();
+        tc.poll();
+        gp.poll();
+        gs.beginFrame();
+    }
+
+    void fixedUpdate(int dtMs) {
+        Touch tc = this.touch;
+        GestureRecognizer gs = this.gesture;
+        gs.update(tc, dtMs);
+    }
+
+    void endFrame() {
+        Touch tc = this.touch;
+        tc.endFrame();
+    }
+
+    // ── query aksi ───────────────────────────────────────────────
+
+    boolean isActionPressed(String action) {
+        InputMapper mp = this.mapper;
+        int n = mp.bindingCount(action);
+        int k = 0;
+        while (k < n) {
+            if (this.bindingDown(action, k)) return true;
+            k = k + 1;
+        }
+        return false;
+    }
+
+    boolean isActionJustPressed(String action) {
+        InputMapper mp = this.mapper;
+        int n = mp.bindingCount(action);
+        int k = 0;
+        while (k < n) {
+            if (this.bindingJustPressed(action, k)) return true;
+            k = k + 1;
+        }
+        return false;
+    }
+
+    boolean isActionJustReleased(String action) {
+        InputMapper mp = this.mapper;
+        int n = mp.bindingCount(action);
+        int k = 0;
+        while (k < n) {
+            if (this.bindingJustReleased(action, k)) return true;
+            k = k + 1;
+        }
+        return false;
+    }
+
+    // nilai analog 0..1 (tombol = 1.0 bila ditekan)
+    float getActionValue(String action) {
+        InputMapper mp = this.mapper;
+        float best = 0.0f;
+        int n = mp.bindingCount(action);
+        int k = 0;
+        while (k < n) {
+            float v = this.bindingValue(action, k);
+            if (v > best) best = v;
+            k = k + 1;
+        }
+        return best;
+    }
+
+    // sumbu 2D dari binding analog (-1..1 per sumbu)
+    Vec2 getAxis(String action) {
+        InputMapper mp = this.mapper;
+        Keyboard kb = this.keyboard;
+        Gamepad gp = this.gamepad;
+        float ax = 0.0f;
+        float ay = 0.0f;
+        int n = mp.bindingCount(action);
+        int k = 0;
+        while (k < n) {
+            int src = mp.bindingSourceAt(action, k);
+            int code = mp.bindingCodeAt(action, k);
+            float sc = mp.bindingScaleAt(action, k);
+            float dz = mp.bindingDeadzoneAt(action, k);
+            if (src == InputSource.GAMEPAD_AXIS()) {
+                if (code == 0) ax = ax + this.deadzone(gp.axis(0), dz) * sc;
+                if (code == 1) ay = ay + this.deadzone(gp.axis(1), dz) * sc;
+            } else if (src == InputSource.KEY() && kb.isDown(code)) {
+                if (code == 65 || code == 100) ax = ax - 1.0f;   // A / LEFT
+                if (code == 68 || code == 101) ax = ax + 1.0f;   // D / RIGHT
+                if (code == 87 || code == 102) ay = ay + 1.0f;   // W / UP
+                if (code == 83 || code == 103) ay = ay - 1.0f;   // S / DOWN
+            }
+            k = k + 1;
+        }
+        if (ax > 1.0f) ax = 1.0f;
+        if (ax < -1.0f) ax = -1.0f;
+        if (ay > 1.0f) ay = 1.0f;
+        if (ay < -1.0f) ay = -1.0f;
+        return Vec2.from(ax, ay);
+    }
+
+    // ── evaluasi satu binding ────────────────────────────────────
+
+    boolean bindingDown(String action, int k) {
+        InputMapper mp = this.mapper;
+        Keyboard kb = this.keyboard;
+        Mouse ms = this.mouse;
+        Touch tc = this.touch;
+        Gamepad gp = this.gamepad;
+        int src = mp.bindingSourceAt(action, k);
+        int code = mp.bindingCodeAt(action, k);
+        if (src == InputSource.KEY()) return kb.isDown(code);
+        if (src == InputSource.MOUSE_BUTTON()) return ms.isDown(code);
+        if (src == InputSource.TOUCH()) return tc.count() > 0;
+        if (src == InputSource.GAMEPAD_BUTTON()) return gp.button(code);
+        if (src == InputSource.GAMEPAD_TRIGGER()) return gp.trigger(code) > 0.5f;
+        if (src == InputSource.GAMEPAD_AXIS())
+            return this.deadzone(gp.axis(code), mp.bindingDeadzoneAt(action, k)) != 0.0f;
+        return false;
+    }
+
+    boolean bindingJustPressed(String action, int k) {
+        InputMapper mp = this.mapper;
+        Keyboard kb = this.keyboard;
+        Mouse ms = this.mouse;
+        Touch tc = this.touch;
+        Gamepad gp = this.gamepad;
+        int src = mp.bindingSourceAt(action, k);
+        int code = mp.bindingCodeAt(action, k);
+        if (src == InputSource.KEY()) return kb.isPressed(code);
+        if (src == InputSource.MOUSE_BUTTON()) return ms.isPressed(code);
+        if (src == InputSource.TOUCH()) return tc.count() > 0;
+        if (src == InputSource.GAMEPAD_BUTTON()) return gp.buttonPressed(code);
+        if (src == InputSource.GAMEPAD_TRIGGER()) return gp.trigger(code) > 0.5f;
+        return false;
+    }
+
+    boolean bindingJustReleased(String action, int k) {
+        InputMapper mp = this.mapper;
+        Keyboard kb = this.keyboard;
+        Mouse ms = this.mouse;
+        Gamepad gp = this.gamepad;
+        int src = mp.bindingSourceAt(action, k);
+        int code = mp.bindingCodeAt(action, k);
+        if (src == InputSource.KEY()) return kb.isReleased(code);
+        if (src == InputSource.MOUSE_BUTTON()) return ms.isReleased(code);
+        if (src == InputSource.GAMEPAD_BUTTON()) return gp.buttonReleased(code);
+        if (src == InputSource.GAMEPAD_TRIGGER()) return gp.trigger(code) < 0.5f;
+        return false;
+    }
+
+    float bindingValue(String action, int k) {
+        InputMapper mp = this.mapper;
+        Keyboard kb = this.keyboard;
+        Mouse ms = this.mouse;
+        Touch tc = this.touch;
+        Gamepad gp = this.gamepad;
+        int src = mp.bindingSourceAt(action, k);
+        int code = mp.bindingCodeAt(action, k);
+        float sc = mp.bindingScaleAt(action, k);
+        float dz = mp.bindingDeadzoneAt(action, k);
+        if (src == InputSource.KEY()) return kb.isDown(code) ? 1.0f : 0.0f;
+        if (src == InputSource.MOUSE_BUTTON()) return ms.isDown(code) ? 1.0f : 0.0f;
+        if (src == InputSource.GAMEPAD_BUTTON()) return gp.button(code) ? 1.0f : 0.0f;
+        if (src == InputSource.GAMEPAD_TRIGGER()) return gp.trigger(code) * sc;
+        if (src == InputSource.GAMEPAD_AXIS()) {
+            float v = this.deadzone(gp.axis(code), dz);
+            if (v < 0.0f) v = 0.0f - v;
+            return v * sc;
+        }
+        if (src == InputSource.TOUCH()) return tc.count() > 0 ? 1.0f : 0.0f;
+        return 0.0f;
+    }
+
+    // terapkan zona mati pada nilai analog
+    float deadzone(float v, float dz) {
+        if (v > 0.0f - dz && v < dz) return 0.0f;
+        if (v >= dz) return (v - dz) / (1.0f - dz);
+        return (v + dz) / (1.0f - dz);
+    }
+
+    // ── akses langsung sub-input ─────────────────────────────────
+
+    Keyboard keys() { return this.keyboard; }
+    Mouse pointer() { return this.mouse; }
+    Touch touches() { return this.touch; }
+    Gamepad pad() { return this.gamepad; }
+    GestureRecognizer gestures() { return this.gesture; }
+    InputMapper bindings() { return this.mapper; }
+}

@@ -1,0 +1,284 @@
+import F;
+import Vec3;
+import Vec4;
+import Quat;
+// Mat4.kop — 4x4 Matrix (column-major, OpenGL/Vulkan compatible).
+
+class Mat4 {
+    float[] m; // m[col*4 + row], 16 elemen
+
+    Mat4() {
+        this.m = new float[16];
+    }
+
+    // ── factories ─────────────────────────────────────────────
+
+    static Mat4 identity() {
+        Mat4 mat = new Mat4();
+        mat.m[0] = 1.0f; mat.m[5] = 1.0f; mat.m[10] = 1.0f; mat.m[15] = 1.0f;
+        return mat;
+    }
+
+    static Mat4 fromArray(float[] arr) {
+        Mat4 mat = new Mat4();
+        int i = 0;
+        while (i < 16) { mat.m[i] = arr[i]; i = i + 1; }
+        return mat;
+    }
+
+    static Mat4 fromColumns(Vec4 c0, Vec4 c1, Vec4 c2, Vec4 c3) {
+        Mat4 mat = new Mat4();
+        mat.m[0] = c0.x; mat.m[1] = c0.y; mat.m[2] = c0.z; mat.m[3] = c0.w;
+        mat.m[4] = c1.x; mat.m[5] = c1.y; mat.m[6] = c1.z; mat.m[7] = c1.w;
+        mat.m[8] = c2.x; mat.m[9] = c2.y; mat.m[10] = c2.z; mat.m[11] = c2.w;
+        mat.m[12] = c3.x; mat.m[13] = c3.y; mat.m[14] = c3.z; mat.m[15] = c3.w;
+        return mat;
+    }
+
+    static Mat4 translation(float x, float y, float z) {
+        Mat4 mat = Mat4.identity();
+        mat.m[12] = x; mat.m[13] = y; mat.m[14] = z;
+        return mat;
+    }
+
+    static Mat4 translationV(Vec3 v) { return Mat4.translation(v.x, v.y, v.z); }
+
+    static Mat4 rotationX(float angle) {
+        float c = F.cos(angle);
+        float s = F.sin(angle);
+        Mat4 mat = Mat4.identity();
+        mat.m[5] = c;  mat.m[6] = s;
+        mat.m[9] = -s; mat.m[10] = c;
+        return mat;
+    }
+
+    static Mat4 rotationY(float angle) {
+        float c = F.cos(angle);
+        float s = F.sin(angle);
+        Mat4 mat = Mat4.identity();
+        mat.m[0] = c;  mat.m[2] = -s;
+        mat.m[8] = s;  mat.m[10] = c;
+        return mat;
+    }
+
+    static Mat4 rotationZ(float angle) {
+        float c = F.cos(angle);
+        float s = F.sin(angle);
+        Mat4 mat = Mat4.identity();
+        mat.m[0] = c; mat.m[4] = -s;
+        mat.m[1] = s; mat.m[5] = c;
+        return mat;
+    }
+
+    static Mat4 scale(float x, float y, float z) {
+        Mat4 mat = Mat4.identity();
+        mat.m[0] = x; mat.m[5] = y; mat.m[10] = z;
+        return mat;
+    }
+
+    static Mat4 scaleV(Vec3 s) { return Mat4.scale(s.x, s.y, s.z); }
+
+    static Mat4 lookAt(Vec3 eye, Vec3 target, Vec3 up) {
+        Vec3 fwd0 = eye.sub(target);
+        Vec3 forward = fwd0.normalize();
+        Vec3 cr = up.cross(forward);
+        Vec3 right = cr.normalize();
+        Vec3 newUp = forward.cross(right);
+        Mat4 mat = Mat4.identity();
+        mat.m[0] = right.x;   mat.m[4] = right.y;   mat.m[8] = right.z;   mat.m[12] = -right.dot(eye);
+        mat.m[1] = newUp.x;   mat.m[5] = newUp.y;   mat.m[9] = newUp.z;   mat.m[13] = -newUp.dot(eye);
+        mat.m[2] = forward.x; mat.m[6] = forward.y; mat.m[10] = forward.z; mat.m[14] = -forward.dot(eye);
+        return mat;
+    }
+
+    static Mat4 perspective(float fov, float aspect, float near, float far) {
+        float f = 1.0f / F.tan(fov * 0.5f);
+        Mat4 mat = new Mat4();
+        mat.m[0] = f / aspect;
+        mat.m[5] = f;
+        mat.m[10] = (far + near) / (near - far);
+        mat.m[11] = -1.0f;
+        mat.m[14] = 2.0f * far * near / (near - far);
+        return mat;
+    }
+
+    static Mat4 ortho(float l, float r, float b, float t, float near, float far) {
+        Mat4 mat = Mat4.identity();
+        mat.m[0] = 2.0f / (r - l);
+        mat.m[5] = 2.0f / (t - b);
+        mat.m[10] = -2.0f / (far - near);
+        mat.m[12] = -(r + l) / (r - l);
+        mat.m[13] = -(t + b) / (t - b);
+        mat.m[14] = -(far + near) / (far - near);
+        return mat;
+    }
+
+    static Mat4 fromQuat(Quat q) {
+        float x = q.x, y = q.y, z = q.z, w = q.w;
+        float x2 = x + x, y2 = y + y, z2 = z + z;
+        float xx = x * x2, xy = x * y2, xz = x * z2;
+        float yy = y * y2, yz = y * z2, zz = z * z2;
+        float wx = w * x2, wy = w * y2, wz = w * z2;
+        Mat4 m = new Mat4();
+        m.m[0] = 1.0f - (yy + zz); m.m[1] = xy + wz; m.m[2] = xz - wy; m.m[3] = 0.0f;
+        m.m[4] = xy - wz; m.m[5] = 1.0f - (xx + zz); m.m[6] = yz + wx; m.m[7] = 0.0f;
+        m.m[8] = xz + wy; m.m[9] = yz - wx; m.m[10] = 1.0f - (xx + yy); m.m[11] = 0.0f;
+        m.m[12] = 0.0f; m.m[13] = 0.0f; m.m[14] = 0.0f; m.m[15] = 1.0f;
+        return m;
+    }
+
+    static Mat4 compose(Vec3 pos, Quat rot, Vec3 scale) {
+        Mat4 mat = Mat4.fromQuat(rot);
+        mat.m[0] = mat.m[0] * scale.x; mat.m[4] = mat.m[4] * scale.y; mat.m[8] = mat.m[8] * scale.z;
+        mat.m[1] = mat.m[1] * scale.x; mat.m[5] = mat.m[5] * scale.y; mat.m[9] = mat.m[9] * scale.z;
+        mat.m[2] = mat.m[2] * scale.x; mat.m[6] = mat.m[6] * scale.y; mat.m[10] = mat.m[10] * scale.z;
+        mat.m[12] = pos.x; mat.m[13] = pos.y; mat.m[14] = pos.z;
+        return mat;
+    }
+
+    // ── operations ─────────────────────────────────────────────────
+
+    Mat4 mul(Mat4 b) {
+        Mat4 r = new Mat4();
+        int col = 0;
+        while (col < 4) {
+            int row = 0;
+            while (row < 4) {
+                float sum = 0.0f;
+                int k = 0;
+                while (k < 4) { sum = sum + this.m[k*4 + row] * b.m[col*4 + k]; k = k + 1; }
+                r.m[col*4 + row] = sum;
+                row = row + 1;
+            }
+            col = col + 1;
+        }
+        return r;
+    }
+
+    Vec3 mulVec3(Vec3 v) {
+        float x = this.m[0]*v.x + this.m[4]*v.y + this.m[8]*v.z + this.m[12];
+        float y = this.m[1]*v.x + this.m[5]*v.y + this.m[9]*v.z + this.m[13];
+        float z = this.m[2]*v.x + this.m[6]*v.y + this.m[10]*v.z + this.m[14];
+        float w = this.m[3]*v.x + this.m[7]*v.y + this.m[11]*v.z + this.m[15];
+        if (w != 1.0f && w != 0.0f) { x = x / w; y = y / w; z = z / w; }
+        return Vec3.from(x, y, z);
+    }
+
+    Vec4 mulVec4(Vec4 v) {
+        float x = this.m[0]*v.x + this.m[4]*v.y + this.m[8]*v.z + this.m[12]*v.w;
+        float y = this.m[1]*v.x + this.m[5]*v.y + this.m[9]*v.z + this.m[13]*v.w;
+        float z = this.m[2]*v.x + this.m[6]*v.y + this.m[10]*v.z + this.m[14]*v.w;
+        float w = this.m[3]*v.x + this.m[7]*v.y + this.m[11]*v.z + this.m[15]*v.w;
+        return Vec4.from(x, y, z, w);
+    }
+
+    Mat4 transpose() {
+        Mat4 r = new Mat4();
+        int col = 0;
+        while (col < 4) {
+            int row = 0;
+            while (row < 4) { r.m[col*4 + row] = this.m[row*4 + col]; row = row + 1; }
+            col = col + 1;
+        }
+        return r;
+    }
+
+    float determinant() {
+        float a00 = this.m[0], a01 = this.m[1], a02 = this.m[2], a03 = this.m[3];
+        float a10 = this.m[4], a11 = this.m[5], a12 = this.m[6], a13 = this.m[7];
+        float a20 = this.m[8], a21 = this.m[9], a22 = this.m[10], a23 = this.m[11];
+        float a30 = this.m[12], a31 = this.m[13], a32 = this.m[14], a33 = this.m[15];
+        float b00 = a00*a11 - a01*a10, b01 = a00*a12 - a02*a10;
+        float b02 = a00*a13 - a03*a10, b03 = a01*a12 - a02*a11;
+        float b04 = a01*a13 - a03*a11, b05 = a02*a13 - a03*a12;
+        float b06 = a20*a31 - a21*a30, b07 = a20*a32 - a22*a30;
+        float b08 = a20*a33 - a23*a30, b09 = a21*a32 - a22*a31;
+        float b10 = a21*a33 - a23*a31, b11 = a22*a33 - a23*a32;
+        return b00*b11 - b01*b10 + b02*b09 + b03*b08 - b04*b07 + b05*b06;
+    }
+
+    Mat4 inverse() {
+        float det = this.determinant();
+        if (F.abs(det) < 1e-7f) return Mat4.identity();
+        float d = 1.0f / det;
+        float a00 = this.m[0], a01 = this.m[1], a02 = this.m[2], a03 = this.m[3];
+        float a10 = this.m[4], a11 = this.m[5], a12 = this.m[6], a13 = this.m[7];
+        float a20 = this.m[8], a21 = this.m[9], a22 = this.m[10], a23 = this.m[11];
+        float a30 = this.m[12], a31 = this.m[13], a32 = this.m[14], a33 = this.m[15];
+        float b00 = a00*a11 - a01*a10, b01 = a00*a12 - a02*a10;
+        float b02 = a00*a13 - a03*a10, b03 = a01*a12 - a02*a11;
+        float b04 = a01*a13 - a03*a11, b05 = a02*a13 - a03*a12;
+        float b06 = a20*a31 - a21*a30, b07 = a20*a32 - a22*a30;
+        float b08 = a20*a33 - a23*a30, b09 = a21*a32 - a22*a31;
+        float b10 = a21*a33 - a23*a31, b11 = a22*a33 - a23*a32;
+        Mat4 r = new Mat4();
+        r.m[0] = (a11*b11 - a12*b10 + a13*b09) * d;
+        r.m[1] = (-a01*b11 + a02*b10 - a03*b09) * d;
+        r.m[2] = (a31*b05 - a32*b04 + a33*b03) * d;
+        r.m[3] = (-a21*b05 + a22*b04 - a23*b03) * d;
+        r.m[4] = (-a10*b11 + a12*b08 - a13*b07) * d;
+        r.m[5] = (a00*b11 - a02*b08 + a03*b07) * d;
+        r.m[6] = (-a30*b05 + a32*b02 - a33*b01) * d;
+        r.m[7] = (a20*b05 - a22*b02 + a23*b01) * d;
+        r.m[8] = (a10*b10 - a11*b08 + a13*b06) * d;
+        r.m[9] = (-a00*b10 + a01*b08 - a03*b06) * d;
+        r.m[10] = (a30*b04 - a31*b02 + a33*b00) * d;
+        r.m[11] = (-a20*b04 + a21*b02 - a23*b00) * d;
+        r.m[12] = (-a10*b09 + a11*b07 - a12*b06) * d;
+        r.m[13] = (a00*b09 - a01*b07 + a02*b06) * d;
+        r.m[14] = (-a30*b03 + a31*b01 - a32*b00) * d;
+        r.m[15] = (a20*b03 - a21*b01 + a22*b00) * d;
+        return r;
+    }
+
+    // ── getters / decomposition ────────────────────────────────────
+
+    Vec3 getTranslation() { return Vec3.from(this.m[12], this.m[13], this.m[14]); }
+
+    Vec3 getScale() {
+        float sx = F.sqrt(this.m[0]*this.m[0] + this.m[1]*this.m[1] + this.m[2]*this.m[2]);
+        float sy = F.sqrt(this.m[4]*this.m[4] + this.m[5]*this.m[5] + this.m[6]*this.m[6]);
+        float sz = F.sqrt(this.m[8]*this.m[8] + this.m[9]*this.m[9] + this.m[10]*this.m[10]);
+        return Vec3.from(sx, sy, sz);
+    }
+
+    Quat toQuat() {
+        float trace = this.m[0] + this.m[5] + this.m[10];
+        Quat q = new Quat();
+        if (trace > 0.0f) {
+            float s = F.sqrt(trace + 1.0f) * 2.0f;
+            q.w = 0.25f * s;
+            q.x = (this.m[9] - this.m[6]) / s;
+            q.y = (this.m[2] - this.m[8]) / s;
+            q.z = (this.m[4] - this.m[1]) / s;
+        } else if (this.m[0] > this.m[5] && this.m[0] > this.m[10]) {
+            float s = F.sqrt(1.0f + this.m[0] - this.m[5] - this.m[10]) * 2.0f;
+            q.w = (this.m[9] - this.m[6]) / s;
+            q.x = 0.25f * s;
+            q.y = (this.m[1] + this.m[4]) / s;
+            q.z = (this.m[2] + this.m[8]) / s;
+        } else if (this.m[5] > this.m[10]) {
+            float s = F.sqrt(1.0f + this.m[5] - this.m[0] - this.m[10]) * 2.0f;
+            q.w = (this.m[2] - this.m[8]) / s;
+            q.x = (this.m[1] + this.m[4]) / s;
+            q.y = 0.25f * s;
+            q.z = (this.m[6] + this.m[9]) / s;
+        } else {
+            float s = F.sqrt(1.0f + this.m[10] - this.m[0] - this.m[5]) * 2.0f;
+            q.w = (this.m[4] - this.m[1]) / s;
+            q.x = (this.m[2] + this.m[8]) / s;
+            q.y = (this.m[6] + this.m[9]) / s;
+            q.z = 0.25f * s;
+        }
+        return q.normalize();
+    }
+
+    // ── utility ───────────────────────────────────────────────────
+
+    Mat4 toArray(float[] out) {
+        int i = 0;
+        while (i < 16) { out[i] = this.m[i]; i = i + 1; }
+        return this;
+    }
+
+}

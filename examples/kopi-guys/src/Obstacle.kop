@@ -1,0 +1,68 @@
+// src/Obstacle.kop — data satu rintangan (dipakai bersama fisika & renderer).
+//
+// Perilaku per jenis ada di src/obstacles/ (Spinner.kop, Pendulum.kop, ...);
+// file ini sengaja hanya menyimpan data supaya tidak menumpuk.
+import F;
+
+class Obstacle {
+    // 1 spinner, 2 moving block, 3 bumper, 4 pendulum, 5 rolling ball,
+    // 6 turntable, 7 sweeper, 8 laser gate, 9 conveyor, 10 wind zone,
+    // 11 cross spinner, 12 rotating door.
+    int kind;
+    float x;
+    float y;
+    float z;
+    float baseX;
+    float baseY;
+    float baseZ;
+    float hx;
+    float hy;
+    float hz;
+    float angle;
+    float speed;
+    float range;
+    float phase;
+    int active;
+    int color;
+
+    Obstacle(int kind, float x, float y, float z, float hx, float hy, float hz,
+             float speed, float range, int color) {
+        this.kind = kind;
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.baseX = x;
+        this.baseY = y;
+        this.baseZ = z;
+        this.hx = hx;
+        this.hy = hy;
+        this.hz = hz;
+        this.angle = 0.0f;
+        this.speed = speed;
+        this.range = range;
+        this.phase = 0.0f;
+        this.active = 1;
+        this.color = color;
+    }
+
+    // Konfigurasi ulang tanpa alokasi (pool rintangan dipakai dari init).
+    void reset(int kind, float x, float y, float z, float hx, float hy, float hz,
+               float speed, float range, int color) {
+        this.kind = kind;
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.baseX = x;
+        this.baseY = y;
+        this.baseZ = z;
+        this.hx = hx;
+        this.hy = hy;
+        this.hz = hz;
+        this.angle = 0.0f;
+        this.speed = speed;
+        this.range = range;
+        this.phase = 0.0f;
+        this.active = 1;
+        this.color = color;
+    }
+}

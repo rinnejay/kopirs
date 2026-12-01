@@ -1,0 +1,47 @@
+// RacingUiFactory.kop — membuat instance RacingUi, menyusun semua layar,
+// lalu menyembunyikan layar yang tidak aktif. Dipisah agar RacingUi tidak
+// perlu meng-import RacingScreens (menghindari import melingkar).
+import Widget;
+import UIManager;
+import RacingUi;
+import RacingScreens;
+
+class RacingUiFactory {
+    static RacingUi build(float w, float h) {
+        RacingUi v = new RacingUi();
+        v.w = w;
+        v.h = h;
+        v.s = h / 360.0f;
+        float sw = w / 640.0f;
+        if (sw < v.s) v.s = sw;
+        if (v.s < 1.0f) v.s = 1.0f;
+
+        Widget root = Widget.make(Widget.PANEL());
+        root.setSize(w, h);
+        root.setAbsolute();
+        root.setColors(0, 0, 0);
+        root.setBorder(0.0f, 0);
+        root.setShadow(0.0f, 0.0f, 0.0f, 0);
+        root.setClampInParent(0);
+        UIManager um = v.ui;
+        um.setRoot(root);
+        root.setColors(0, 0, 0);
+        root.setShadow(0.0f, 0.0f, 0.0f, 0);
+        v.root = root;
+
+        RacingScreens.buildHome(v);
+        RacingScreens.buildCareer(v);
+        RacingScreens.buildGarage(v);
+        RacingScreens.buildStore(v);
+        RacingScreens.buildMulti(v);
+        RacingScreens.buildSettings(v);
+        RacingScreens.buildRace(v);
+        RacingScreens.buildResults(v);
+        um.relayout();
+
+        v.hideAll();
+        Widget hw = v.home;
+        hw.show();
+        return v;
+    }
+}

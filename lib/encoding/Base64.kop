@@ -1,0 +1,127 @@
+/* Base64.kop — encoding Base64 / Base64URL (RFC 4648).
+ *
+ * Encoding BUKAN enkripsi: tidak ada kunci rahasia. Karena itu tinggal
+ * di lib/encoding/, bukan lib/crypto/ (lihat aturan desain blueprint).
+ *
+ * Konvensi data: int[] berisi byte 0..255. String hasil selalu ASCII.
+ *
+ *   Base64.enc(data)        → "aGVsbG8="        (standar, padding)
+ *   Base64.encRaw(data)     → "aGVsbG8"         (tanpa padding)
+ *   Base64.encUrl(data)     → "aGVsbG8="        ('-' '_', padding)
+ *   Base64.encUrlRaw(data)  → "aGVsbG8"         ('-' '_', tanpa padding)
+ *   Base64.dec(txt)         → int[]             (terima +/-, abaikan '=')
+ */
+
+class Base64 {
+
+    private static int[] tabStd() {
+        int[] t = new int[64];
+        int i = 0;
+        int c = 65;
+        while (c <= 90)  { t[i] = c; i++; c++; }     /* 'A'..'Z' */
+        c = 97;
+        while (c <= 122) { t[i] = c; i++; c++; }     /* 'a'..'z' */
+        c = 48;
+        while (c <= 57)  { t[i] = c; i++; c++; }     /* '0'..'9' */
+        t[62] = 43;                                  /* '+' */
+        t[63] = 47;                                  /* '/' */
+        return t;
+    }
+
+    private static int[] tabUrl() {
+        int[] t = tabStd();
+        t[62] = 45;                                  /* '-' */
+        t[63] = 95;                                  /* '_' */
+        return t;
+    }
+
+    private static String encWith(int[] data, int[] t, int pad) {
+        int n = data.length;
+        int ol = (n + 2) / 3 * 4;
+        int[] out = new int[ol];
+        int o = 0;
+        for (int i = 0; i < n; i += 3) {
+            int b0 = data[i] & 255;
+            int b1 = 0;
+            int b2 = 0;
+            if (i + 1 < n) b1 = data[i + 1] & 255;
+            if (i + 2 < n) b2 = data[i + 2] & 255;
+            int tr = b0 * 65536 + b1 * 256 + b2;
+            out[o] = t[(tr / 262144) % 64]; o++;
+            out[o] = t[(tr / 4096) % 64];   o++;
+            if (i + 1 < n) { out[o] = t[(tr / 64) % 64]; o++; }
+            else           { out[o] = 61;                o++; }   /* '=' */
+            if (i + 2 < n) { out[o] = t[tr % 64];        o++; }
+            else           { out[o] = 61;                o++; }
+        }
+        if (pad == 0) {
+            int w = 0;
+            while (w < ol && out[w] != 61) w++;
+            int[] q = new int[w];
+            for (int i = 0; i < w; i++) q[i] = out[i];
+            return Net.mkstr(q);
+        }
+        return Net.mkstr(out);
+    }
+
+    static String enc(int[] data) {
+        return encWith(data, tabStd(), 1);
+    }
+
+    static String encRaw(int[] data) {
+        return encWith(data, tabStd(), 0);
+    }
+
+    static String encUrl(int[] data) {
+        return encWith(data, tabUrl(), 1);
+    }
+
+    static String encUrlRaw(int[] data) {
+        return encWith(data, tabUrl(), 0);
+    }
+
+    /* nilai digit: 0..63, -1 bila bukan karakter base64 valid */
+    private static int val(int c) {
+        if (c >= 65 && c <= 90)  return c - 65;       /* 'A'..'Z' */
+        if (c >= 97 && c <= 122) return c - 71;       /* 'a'..'z' */
+        if (c >= 48 && c <= 57)  return c + 4;        /* '0'..'9' */
+        if (c == 43 || c == 45)  return 62;           /* '+' '-' */
+        if (c == 47 || c == 95)  return 63;           /* '/' '_' */
+        return -1;
+    }
+
+    static int[] dec(String txt) {
+        int n = txt.length;
+        int[] raw = new int[n];
+        int nr = 0;
+        for (int i = 0; i < n; i++) {
+            int c = txt[i] & 255;
+            if (c == 61) break;                       /* '=' akhir */
+            int v = val(c);
+            if (v < 0) continue;                      /* spasi/baris baru */
+            raw[nr] = v;
+            nr++;
+        }
+        int ol = nr / 4 * 3;
+        if (nr % 4 == 2) ol = ol + 1;
+        if (nr % 4 == 3) ol = ol + 2;
+        int[] out = new int[ol];
+        int o = 0;
+        int i = 0;
+        while (o < ol) {
+            int v0 = raw[i];
+            int v1 = 0;
+            int v2 = 0;
+            int v3 = 0;
+            if (i + 1 < nr) v1 = raw[i + 1];
+            if (i + 2 < nr) v2 = raw[i + 2];
+            if (i + 3 < nr) v3 = raw[i + 3];
+            int tr = v0 * 262144 + v1 * 4096 + v2 * 64 + v3;
+            out[o] = (tr / 65536) % 256; o++;
+            if (o < ol) { out[o] = (tr / 256) % 256; o++; }
+            if (o < ol) { out[o] = tr % 256; o++; }
+            i += 4;
+        }
+        return out;
+    }
+}

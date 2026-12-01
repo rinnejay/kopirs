@@ -1,0 +1,30 @@
+// src/obstacles/MovingBlock.kop — balok yang bergeser kiri-kanan.
+import "../Obstacle.kop";
+import "../BeanRunner.kop";
+import F;
+
+class MovingBlock {
+    static void update(Obstacle ob, float dt) {
+        ob.angle = ob.angle + ob.speed * dt;
+        ob.x = ob.baseX + F.sin(ob.angle) * ob.range;
+    }
+
+    static void collide(BeanRunner b, Obstacle ob, float dt) {
+        float dx = b.x - ob.x;
+        float dy = b.y - ob.y;
+        float dz = b.z - ob.z;
+        if (F.abs(dx) < ob.hx + 0.52f && F.abs(dy) < ob.hy + 0.85f
+            && F.abs(dz) < ob.hz + 0.52f) {
+            float dir = (dx >= 0.0f) ? 1.0f : -1.0f;
+            if (dz < 0.0f) {
+                b.z = ob.z - (ob.hz + 0.55f);
+                b.ragdollHit(b.vx * 0.5f, 8.0f, -11.5f,
+                             (0.0f - dir) * 5.0f, 0.0f, dir * 5.0f, 0.95f);
+            } else {
+                b.x = ob.x + dir * (ob.hx + 0.55f);
+                b.ragdollHit(dir * 12.5f, 8.0f, b.vz,
+                             0.0f, 0.0f, (0.0f - dir) * 6.0f, 0.95f);
+            }
+        }
+    }
+}

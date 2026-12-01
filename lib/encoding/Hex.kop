@@ -1,0 +1,78 @@
+/* Hex.kop — encoding hexadecimal (RFC 4648 §8).
+ *
+ * Encoding, bukan enkripsi. Data int[] byte 0..255 ↔ teks ASCII.
+ *
+ *   Hex.enc(data)        → "48656c6c6f"   (huruf kecil)
+ *   Hex.encUpper(data)   → "48656C6C6F"
+ *   Hex.dec(txt)         → int[]          (lenient: pasangan tidak valid → 0)
+ *   Hex.decStrict(txt)   → int[]          (kosong bila ada karakter salah)
+ *   Hex.valid(txt)       → 1/0
+ */
+
+class Hex {
+
+    private static int dig(int n) {
+        if (n < 10) return 48 + n;              /* '0'+n */
+        return 87 + n;                          /* 'a'+n-10 */
+    }
+
+    private static int digUp(int n) {
+        if (n < 10) return 48 + n;
+        return 55 + n;                          /* 'A'+n-10 */
+    }
+
+    private static String encWith(int[] data, int upper) {
+        int[] out = new int[data.length * 2];
+        int o = 0;
+        for (int i = 0; i < data.length; i++) {
+            int b = data[i] & 255;
+            int hi = b / 16;
+            int lo = b % 16;
+            out[o] = upper == 0 ? dig(hi) : digUp(hi); o++;
+            out[o] = upper == 0 ? dig(lo) : digUp(lo); o++;
+        }
+        return Net.mkstr(out);
+    }
+
+    static String enc(int[] data) {
+        return encWith(data, 0);
+    }
+
+    static String encUpper(int[] data) {
+        return encWith(data, 1);
+    }
+
+    static int val(int c) {
+        if (c >= 48 && c <= 57)  return c - 48;
+        if (c >= 65 && c <= 70)  return c - 55;   /* 'A'..'F' */
+        if (c >= 97 && c <= 102) return c - 87;   /* 'a'..'f' */
+        return -1;
+    }
+
+    static int valid(String txt) {
+        if (txt.length % 2 != 0) return 0;
+        for (int i = 0; i < txt.length; i++)
+            if (val(txt[i] & 255) < 0) return 0;
+        return 1;
+    }
+
+    static int[] dec(String txt) {
+        int n = txt.length / 2;
+        int[] out = new int[n];
+        int o = 0;
+        for (int i = 0; i + 1 < txt.length; i += 2) {
+            int hi = val(txt[i] & 255);
+            int lo = val(txt[i + 1] & 255);
+            if (hi < 0 || lo < 0) { out[o] = 0; o++; continue; }
+            out[o] = hi * 16 + lo;
+            o++;
+        }
+        return out;
+    }
+
+    /* ketat: panjang ganjil atau karakter salah → array kosong */
+    static int[] decStrict(String txt) {
+        if (valid(txt) == 0) return new int[0];
+        return dec(txt);
+    }
+}

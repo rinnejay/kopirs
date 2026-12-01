@@ -1,0 +1,229 @@
+// physics/2d/Body2D.kop — deskriptor body rigid 2D (Fase 7).
+//
+// Body2D dipakai sebagai deskriptor saat addBody(world) dan sebagai
+// hasil syncBody(world, id). Fisika nyata dihitung PhysicsWorld2D dalam
+// SOA (Kopi tanpa array-of-class).
+//
+// Bentuk: SHAPE_CIRCLE, SHAPE_BOX, SHAPE_POLYGON, SHAPE_CAPSULE.
+
+import Vec2;
+import Math2D;
+
+class BodyType {
+    static int STATIC() { return 0; }
+    static int KINEMATIC() { return 1; }
+    static int DYNAMIC() { return 2; }
+}
+
+class Body2D {
+    int type;
+    Vec2 position;
+    float rotation;
+    Vec2 velocity;
+    float angularVelocity;
+    Vec2 force;
+    float torque;
+    float mass;
+    float invMass;
+    float inertia;
+    float invInertia;
+    float linearDamping;
+    float angularDamping;
+    float gravityScale;
+    float restitution;
+    float friction;
+
+    int shape;
+    float radius;
+    float halfW;
+    float halfH;
+    float[] polyX;
+    float[] polyY;
+    int polyCount;
+
+    int isBullet;
+    int isSleeping;
+    float sleepThreshold;
+    int group;
+    int mask;
+
+    Body2D() {
+        this.type = 2;
+        this.position = Vec2.zero();
+        this.rotation = 0.0f;
+        this.velocity = Vec2.zero();
+        this.angularVelocity = 0.0f;
+        this.force = Vec2.zero();
+        this.torque = 0.0f;
+        this.mass = 1.0f;
+        this.invMass = 1.0f;
+        this.inertia = 1.0f;
+        this.invInertia = 1.0f;
+        this.linearDamping = 0.05f;
+        this.angularDamping = 0.05f;
+        this.gravityScale = 1.0f;
+        this.restitution = 0.0f;
+        this.friction = 0.6f;
+        this.shape = 0;
+        this.radius = 0.5f;
+        this.halfW = 0.5f;
+        this.halfH = 0.5f;
+        this.polyX = new float[16];
+        this.polyY = new float[16];
+        this.polyCount = 0;
+        this.isBullet = 0;
+        this.isSleeping = 0;
+        this.sleepThreshold = 0.01f;
+        this.group = 1;
+        this.mask = 1;
+    }
+
+    static int SHAPE_CIRCLE() { return 0; }
+    static int SHAPE_BOX() { return 1; }
+    static int SHAPE_POLYGON() { return 2; }
+    static int SHAPE_CAPSULE() { return 3; }
+
+    static Body2D circle(float x, float y, float r, float m) {
+        Body2D b = new Body2D();
+        b.shape = 0;
+        b.position = Vec2.from(x, y);
+        b.radius = r;
+        b.halfW = r;
+        b.halfH = r;
+        b.setMass(m);
+        return b;
+    }
+
+    static Body2D box(float x, float y, float hw, float hh, float m) {
+        Body2D b = new Body2D();
+        b.shape = 1;
+        b.position = Vec2.from(x, y);
+        b.halfW = hw;
+        b.halfH = hh;
+        b.radius = hw > hh ? hw : hh;
+        b.setMass(m);
+        return b;
+    }
+
+    static Body2D capsule(float x, float y, float hw, float hh, float m) {
+        Body2D b = new Body2D();
+        b.shape = 3;
+        b.position = Vec2.from(x, y);
+        b.halfW = hw;
+        b.halfH = hh;
+        b.radius = hh;
+        b.setMass(m);
+        return b;
+    }
+
+    // vx/vy = daftar titik lokal (rata kanan), n = jumlah titik
+    static Body2D polygon(float x, float y, float[] vx, float[] vy, int n, float m) {
+        Body2D b = new Body2D();
+        b.shape = 2;
+        b.position = Vec2.from(x, y);
+        b.polyCount = n;
+        int i = 0;
+        while (i < n && i < 16) {
+            b.polyX[i] = vx[i];
+            b.polyY[i] = vy[i];
+            i = i + 1;
+        }
+        float maxR = 0.0f;
+        i = 0;
+        while (i < n) {
+            float d = Math2D.sqrt(vx[i] * vx[i] + vy[i] * vy[i]);
+            if (d > maxR) maxR = d;
+            i = i + 1;
+        }
+        b.radius = maxR;
+        b.halfW = maxR;
+        b.halfH = maxR;
+        b.setMass(m);
+        return b;
+    }
+
+    void setMass(float m) {
+        this.mass = m;
+        if (m <= 0.0f || this.type == 0) {
+            this.invMass = 0.0f;
+            this.inertia = 0.0f;
+            this.invInertia = 0.0f;
+            return;
+        }
+        this.invMass = 1.0f / m;
+        float in = 1.0f;
+        if (this.shape == 0) {
+            in = 0.5f * m * this.radius * this.radius;
+        } else if (this.shape == 1) {
+            in = m * (4.0f * this.halfW * this.halfW + 4.0f * this.halfH * this.halfH) / 12.0f;
+        } else {
+            in = 0.5f * m * this.radius * this.radius;
+        }
+        this.inertia = in;
+        this.invInertia = 1.0f / in;
+    }
+
+    void setStatic() { this.type = 0; this.setMass(0.0f); }
+    void setDynamic(float m) { this.type = 2; this.setMass(m); }
+    void setKinematic() { this.type = 1; this.setMass(0.0f); }
+    void setRotation(float rad) { this.rotation = rad; }
+    void setVelocity(float vx, float vy) { this.velocity = Vec2.from(vx, vy); }
+    void setAngularVelocity(float w) { this.angularVelocity = w; }
+    void setRestitution(float e) { this.restitution = e; }
+    void setFriction(float f) { this.friction = f; }
+    void setGravityScale(float g) { this.gravityScale = g; }
+    void setBullet(int on) { this.isBullet = on != 0 ? 1 : 0; }
+    void setGroup(int g) { this.group = g; }
+    void setMask(int m) { this.mask = m; }
+
+    void applyForce(float fx, float fy) {
+        this.force = Vec2.from(this.force.x + fx, this.force.y + fy);
+    }
+
+    void applyTorque(float t) { this.torque = this.torque + t; }
+
+    void applyImpulse(float ix, float iy) {
+        if (this.invMass == 0.0f) return;
+        this.velocity = Vec2.from(this.velocity.x + ix * this.invMass,
+                                  this.velocity.y + iy * this.invMass);
+    }
+
+    void applyAngularImpulse(float j) {
+        if (this.invInertia == 0.0f) return;
+        this.angularVelocity = this.angularVelocity + j * this.invInertia;
+    }
+
+    // impuls pada titik dunia → linier + sudut
+    void applyImpulseAt(float ix, float iy, float px, float py) {
+        this.applyImpulse(ix, iy);
+        float rx = px - this.position.x;
+        float ry = py - this.position.y;
+        this.applyAngularImpulse(rx * iy - ry * ix);
+    }
+
+    Vec2 worldPoint(float lx, float ly) {
+        float c = Math2D.cos(this.rotation);
+        float s = Math2D.sin(this.rotation);
+        return Vec2.from(this.position.x + lx * c - ly * s,
+                         this.position.y + lx * s + ly * c);
+    }
+
+    Vec2 localPoint(float wx, float wy) {
+        float c = Math2D.cos(this.rotation);
+        float s = Math2D.sin(this.rotation);
+        float dx = wx - this.position.x;
+        float dy = wy - this.position.y;
+        return Vec2.from(dx * c + dy * s, 0.0f - dx * s + dy * c);
+    }
+
+    Vec2 worldVector(float lx, float ly) {
+        float c = Math2D.cos(this.rotation);
+        float s = Math2D.sin(this.rotation);
+        return Vec2.from(lx * c - ly * s, lx * s + ly * c);
+    }
+
+    float kineticEnergy() {
+        float v2 = this.velocity.x * this.velocity.x + this.velocity.y * this.velocity.y;
+        return 0.5f * this.mass * v2 + 0.5f * this.inertia * this.angularVelocity * this.angularVelocity;
+    }
+}

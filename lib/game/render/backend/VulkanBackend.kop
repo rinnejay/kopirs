@@ -1,0 +1,146 @@
+// render/backend/VulkanBackend.kop — backend Vulkan (Fase 5).
+//
+// State khas Vulkan: instance/device, swapchain, image index, fence,
+// pipeline SPIR-V, dan validasi layer. Panggilan vk* nyata dilakukan
+// host lewat JNI (Net.vk*); di VM semua langkah divalidasi + dicatat.
+
+import RenderBackend;
+
+class VulkanBackend {
+    RenderBackend core;
+    int deviceReady;
+    String deviceName;
+    int apiMajor;
+    int apiMinor;
+    int validation;
+    int swapchainW;
+    int swapchainH;
+    int imageIndex;
+    int framesInFlight;
+    int submitted;
+    int pipelineCreated;
+    int shaderReloads;
+
+    VulkanBackend(int w, int h) {
+        RenderConfig cfg = new RenderConfig();
+        cfg.width = w;
+        cfg.height = h;
+        this.core = RenderBackend.make(RenderBackend.VULKAN(), cfg);
+        this.deviceReady = 0;
+        this.deviceName = "Kopi Vulkan";
+        this.apiMajor = 1;
+        this.apiMinor = 1;
+        this.validation = 0;
+        this.swapchainW = w;
+        this.swapchainH = h;
+        this.imageIndex = 0;
+        this.framesInFlight = 2;
+        this.submitted = 0;
+        this.pipelineCreated = 0;
+        this.shaderReloads = 0;
+    }
+
+    static String name() { return "vulkan"; }
+
+    int init() {
+        RenderBackend c = this.core;
+        int r = c.init();
+        if (r == 0) this.deviceReady = 1;
+        return r;
+    }
+
+    int shutdown() {
+        RenderBackend c = this.core;
+        this.deviceReady = 0;
+        return c.shutdown();
+    }
+
+    int isInit() { return this.core.initialized; }
+    int width() { return this.core.width; }
+    int height() { return this.core.height; }
+
+    int setDevice(String name, int validationOn) {
+        if (name.length == 0) return -1;
+        this.deviceName = name;
+        this.validation = validationOn != 0 ? 1 : 0;
+        return 0;
+    }
+
+    int setApiVersion(int maj, int min) {
+        if (maj < 1) return -1;
+        this.apiMajor = maj;
+        this.apiMinor = min;
+        return 0;
+    }
+
+    boolean supportsCompute() { return this.apiMajor > 1 || this.apiMinor >= 1; }
+
+    int createSwapchain(int w, int h) {
+        if (w <= 0 || h <= 0) return -1;
+        if (this.deviceReady == 0) return -2;
+        this.swapchainW = w;
+        this.swapchainH = h;
+        return 0;
+    }
+
+    int acquireNextImage() {
+        if (this.deviceReady == 0) return -1;
+        this.imageIndex = (this.imageIndex + 1) % this.framesInFlight;
+        return this.imageIndex;
+    }
+
+    int submit() {
+        if (this.deviceReady == 0) return -1;
+        this.submitted = this.submitted + 1;
+        return 0;
+    }
+
+    // SPIR-V divalidasi: minimal 1 kata (4 byte) dan kelipatan 4
+    int createPipeline(String vertSpirv, String fragSpirv) {
+        if (vertSpirv.length == 0 || fragSpirv.length == 0) return -1;
+        if (vertSpirv.length % 4 != 0 || fragSpirv.length % 4 != 0) return -2;
+        RenderBackend c = this.core;
+        int p = c.createPipeline(vertSpirv, fragSpirv, 0);
+        if (p > 0) this.pipelineCreated = this.pipelineCreated + 1;
+        return p;
+    }
+
+    // hot reload: pipeline baru menggantikan lama
+    int reloadPipeline(int oldPipeline, String vertSpirv, String fragSpirv) {
+        int p = this.createPipeline(vertSpirv, fragSpirv);
+        if (p <= 0) return p;
+        RenderBackend c = this.core;
+        if (oldPipeline > 0) c.destroyPipeline(oldPipeline);
+        this.shaderReloads = this.shaderReloads + 1;
+        return p;
+    }
+
+    int clear(int rgba) {
+        RenderBackend c = this.core;
+        return c.clear(rgba);
+    }
+
+    int drawIndexed(int pipeline, int vb, int ib, int count, int instances) {
+        RenderBackend c = this.core;
+        return c.drawIndexed(pipeline, vb, ib, count, instances);
+    }
+
+    int draw(int pipeline, int vcount, int instances) {
+        RenderBackend c = this.core;
+        return c.draw(pipeline, vcount, instances, 0, 0);
+    }
+
+    int present() {
+        if (this.deviceReady == 0) return -1;
+        RenderBackend c = this.core;
+        int r = c.present();
+        if (r == 0) this.submitted = this.submitted + 1;
+        return r;
+    }
+
+    int getDrawCount() { return this.core.drawCount; }
+    int getSubmitted() { return this.submitted; }
+    int getPipelineCreated() { return this.pipelineCreated; }
+    int getShaderReloads() { return this.shaderReloads; }
+    int getValidation() { return this.validation; }
+}

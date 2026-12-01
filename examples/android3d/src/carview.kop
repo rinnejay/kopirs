@@ -1,0 +1,52 @@
+// carview.kop — hi mesh besar di layar (cek apakah noise = face kecil).
+import F;
+import Vec3;
+import Mat4;
+import Mesh;
+import Camera3D;
+import Renderer3D;
+import UiGles;
+import GlesSubmit;
+import RaceScene;
+import CarModel;
+
+class CarView {
+    public static void main(String[] args) {
+        UiGles g = new UiGles(640, 360);
+        if (!g.init()) return;
+        Mesh chi = CarModel.load("models/car0_hi.fcm");
+        chi.hasCol = 0;
+        if (chi.fCount == 0) { System.out.println("load gagal"); return; }
+        
+        Renderer3D r = new Renderer3D();
+        Camera3D cam = new Camera3D();
+        GlesSubmit gs = g.gles();
+        int f = 0;
+        while (f < 4) {
+            g.beginFrame(0x05070dff);
+            gs.bindTexture(gs.whiteTex);
+            r.setLight(0.35f, 0.9f, 0.5f);
+            r.setFog(60.0f, 160.0f, RaceScene.c3(5, 7, 13));
+            r.setTwoSided(1);
+            r.setSpec(0.0f, 1);
+            r.flat = 1;
+            cam.fov = 0.78f;
+            cam.setViewport(640.0f, 360.0f);
+            cam.pos = Vec3.from(0.0f, 1.4f, 6.2f);
+            cam.target = Vec3.from(0.0f, 0.6f, 0.0f);
+            float yaw = 3.14f;
+            if (f == 2) yaw = 0.4f;
+            cam.update();
+            Mat4 id = Mat4.identity();
+            Mat4 ry = Mat4.rotationY(yaw);
+            r.draw(chi, ry.mul(id), cam, gs, 640.0f, 360.0f, (int)0xFFCC4444);
+            g.flushScene();
+            g.present();
+            if (f == 1) gs.snapPPM("/data/data/com.termux/files/usr/tmp/opencode/z_close.ppm");
+            if (f == 2) gs.snapPPM("/data/data/com.termux/files/usr/tmp/opencode/z_ang.ppm");
+            if (f == 3) gs.snapPPM("/data/data/com.termux/files/usr/tmp/opencode/z_close2.ppm");
+            f = f + 1;
+        }
+        g.shutdown();
+    }
+}

@@ -1,0 +1,156 @@
+import F;
+import Vec3;
+// Mat3.kop — 3x3 Matrix (column-major, OpenGL/Vulkan compatible).
+
+class Mat3 {
+    float[] m; // m[col*3 + row], 9 elemen
+
+    Mat3() {
+        this.m = new float[9];
+    }
+
+    // ── factories ─────────────────────────────────────────────
+
+    static Mat3 identity() {
+        Mat3 mat = new Mat3();
+        mat.m[0] = 1.0f; mat.m[4] = 1.0f; mat.m[8] = 1.0f;
+        return mat;
+    }
+
+    static Mat3 fromArray(float[] arr) {
+        Mat3 mat = new Mat3();
+        int i = 0;
+        while (i < 9) { mat.m[i] = arr[i]; i = i + 1; }
+        return mat;
+    }
+
+    static Mat3 fromColumns(Vec3 c0, Vec3 c1, Vec3 c2) {
+        Mat3 mat = new Mat3();
+        mat.m[0] = c0.x; mat.m[1] = c0.y; mat.m[2] = c0.z;
+        mat.m[3] = c1.x; mat.m[4] = c1.y; mat.m[5] = c1.z;
+        mat.m[6] = c2.x; mat.m[7] = c2.y; mat.m[8] = c2.z;
+        return mat;
+    }
+
+    static Mat3 translation(float x, float y) {
+        Mat3 mat = Mat3.identity();
+        mat.m[6] = x; mat.m[7] = y;
+        return mat;
+    }
+
+    static Mat3 rotation(float angle) {
+        float c = F.cos(angle);
+        float s = F.sin(angle);
+        Mat3 mat = Mat3.identity();
+        mat.m[0] = c;  mat.m[3] = -s;
+        mat.m[1] = s;  mat.m[4] = c;
+        return mat;
+    }
+
+    static Mat3 scale(float sx, float sy) {
+        Mat3 mat = Mat3.identity();
+        mat.m[0] = sx; mat.m[4] = sy;
+        return mat;
+    }
+
+    // ── operations ─────────────────────────────────────────────────
+
+    Mat3 mul(Mat3 b) {
+        Mat3 r = new Mat3();
+        int col = 0;
+        while (col < 3) {
+            int row = 0;
+            while (row < 3) {
+                float sum = 0.0f;
+                int k = 0;
+                while (k < 3) { sum = sum + this.m[k*3 + row] * b.m[col*3 + k]; k = k + 1; }
+                r.m[col*3 + row] = sum;
+                row = row + 1;
+            }
+            col = col + 1;
+        }
+        return r;
+    }
+
+    Vec2 mulVec2(Vec2 v) {
+        Vec2 r = new Vec2();
+        r.x = this.m[0]*v.x + this.m[3]*v.y + this.m[6];
+        r.y = this.m[1]*v.x + this.m[4]*v.y + this.m[7];
+        return r;
+    }
+
+    Vec3 mulVec3(Vec3 v) {
+        Vec3 r = new Vec3();
+        r.x = this.m[0]*v.x + this.m[3]*v.y + this.m[6]*v.z;
+        r.y = this.m[1]*v.x + this.m[4]*v.y + this.m[7]*v.z;
+        r.z = this.m[2]*v.x + this.m[5]*v.y + this.m[8]*v.z;
+        return r;
+    }
+
+    Mat3 transpose() {
+        Mat3 r = new Mat3();
+        int col = 0;
+        while (col < 3) {
+            int row = 0;
+            while (row < 3) { r.m[col*3 + row] = this.m[row*3 + col]; row = row + 1; }
+            col = col + 1;
+        }
+        return r;
+    }
+
+    float determinant() {
+        return this.m[0]*(this.m[4]*this.m[8] - this.m[7]*this.m[5])
+             - this.m[3]*(this.m[1]*this.m[8] - this.m[7]*this.m[2])
+             + this.m[6]*(this.m[1]*this.m[5] - this.m[4]*this.m[2]);
+    }
+
+    Mat3 inverse() {
+        float det = this.determinant();
+        if (F.abs(det) < 1e-7f) return Mat3.identity();
+        float inv = 1.0f / det;
+        Mat3 r = new Mat3();
+        r.m[0] = (this.m[4]*this.m[8] - this.m[7]*this.m[5]) * inv;
+        r.m[1] = (this.m[7]*this.m[2] - this.m[1]*this.m[8]) * inv;
+        r.m[2] = (this.m[1]*this.m[5] - this.m[4]*this.m[2]) * inv;
+        r.m[3] = (this.m[6]*this.m[5] - this.m[3]*this.m[8]) * inv;
+        r.m[4] = (this.m[0]*this.m[8] - this.m[6]*this.m[2]) * inv;
+        r.m[5] = (this.m[3]*this.m[2] - this.m[0]*this.m[5]) * inv;
+        r.m[6] = (this.m[3]*this.m[7] - this.m[6]*this.m[4]) * inv;
+        r.m[7] = (this.m[6]*this.m[1] - this.m[0]*this.m[7]) * inv;
+        r.m[8] = (this.m[0]*this.m[4] - this.m[3]*this.m[1]) * inv;
+        return r;
+    }
+
+    // ── getters ────────────────────────────────────────────────────
+
+    Vec3 getColumn(int col) {
+        Vec3 v = new Vec3();
+        v.x = this.m[col*3 + 0]; v.y = this.m[col*3 + 1]; v.z = this.m[col*3 + 2];
+        return v;
+    }
+
+    Vec3 getRow(int row) {
+        Vec3 v = new Vec3();
+        v.x = this.m[0*3 + row]; v.y = this.m[1*3 + row]; v.z = this.m[2*3 + row];
+        return v;
+    }
+
+    Vec2 getTranslation() { return Vec2.from(this.m[6], this.m[7]); }
+
+    Vec2 getScale() {
+        float sx = F.sqrt(this.m[0]*this.m[0] + this.m[1]*this.m[1]);
+        float sy = F.sqrt(this.m[3]*this.m[3] + this.m[4]*this.m[4]);
+        return Vec2.from(sx, sy);
+    }
+
+    float getRotation() { return F.atan2(this.m[1], this.m[0]); }
+
+    // ── utility ───────────────────────────────────────────────────
+
+    Mat3 toArray(float[] out) {
+        int i = 0;
+        while (i < 9) { out[i] = this.m[i]; i = i + 1; }
+        return this;
+    }
+
+}

@@ -1,0 +1,149 @@
+// FMath.kop — helper matematika float/double untuk hasil port.
+// (lib/core/Math.kop hanya menyediakan versi int.)
+
+class FMath {
+    static float absf(float x) {
+        if (x < 0.0f) { return 0.0f - x; }
+        return x;
+    }
+
+    static float minf(float a, float b) {
+        if (a < b) { return a; }
+        return b;
+    }
+
+    static float maxf(float a, float b) {
+        if (a > b) { return a; }
+        return b;
+    }
+
+    static float clampf(float x, float lo, float hi) {
+        if (x < lo) { return lo; }
+        if (x > hi) { return hi; }
+        return x;
+    }
+
+    // akar kuadrat via Newton, cukup untuk nilai positif
+    static float sqrtf(float x) {
+        if (x <= 0.0f) { return 0.0f; }
+        float g = x;
+        if (g > 1.0f) { g = g * 0.5f; }
+        int i = 0;
+        while (i < 24) {
+            g = 0.5f * (g + x / g);
+            i = i + 1;
+        }
+        return g;
+    }
+
+    static float floorf(float x) {
+        int i = (int)x;
+        float f = (float)i;
+        if (f > x) { f = f - 1.0f; }
+        return f;
+    }
+
+    static float ceilf(float x) {
+        int i = (int)x;
+        float f = (float)i;
+        if (f < x) { f = f + 1.0f; }
+        return f;
+    }
+
+    static float fmodf(float x, float y) {
+        if (y == 0.0f) { return 0.0f; }
+        float q = FMath.floorf(x / y);
+        return x - q * y;
+    }
+
+    static float powf(float b, float e) {
+        int n = (int)e;
+        float frac = e - (float)n;
+        float r = 1.0f;
+        int i = 0;
+        if (n >= 0) {
+            while (i < n) { r = r * b; i = i + 1; }
+        } else {
+            while (i < -n) { r = r / b; i = i + 1; }
+        }
+        // koreksi pecahan: b^frac ~ 1 + frac*ln(b) (cukup untuk orde pertama)
+        if (frac != 0.0f) {
+            float lnb = FMath.lnf(b);
+            r = r * (1.0f + frac * lnb + frac * frac * lnb * lnb * 0.5f);
+        }
+        return r;
+    }
+
+    // ln via atanh series
+    static float lnf(float x) {
+        if (x <= 0.0f) { return 0.0f; }
+        int k = 0;
+        while (x >= 2.0f) { x = x * 0.5f; k = k + 1; }
+        while (x < 1.0f) { x = x * 2.0f; k = k - 1; }
+        float z = (x - 1.0f) / (x + 1.0f);
+        float z2 = z * z;
+        float sum = 0.0f;
+        float term = z;
+        int n = 1;
+        int m = 0;
+        while (m < 20) {
+            sum = sum + term / (float)n;
+            term = term * z2;
+            n = n + 2;
+            m = m + 1;
+        }
+        return 2.0f * sum + (float)k * 0.6931472f;
+    }
+
+    // sin/cos via Taylor setelah reduksi ke [-pi, pi]
+    static float sinf(float x) {
+        float twopi = 6.2831855f;
+        while (x > 3.1415927f) { x = x - twopi; }
+        while (x < -3.1415927f) { x = x + twopi; }
+        float x2 = x * x;
+        float term = x;
+        float sum = x;
+        int n = 1;
+        int i = 0;
+        while (i < 12) {
+            term = 0.0f - term * x2 / (float)((2 * n) * (2 * n + 1));
+            sum = sum + term;
+            n = n + 1;
+            i = i + 1;
+        }
+        return sum;
+    }
+
+    static float cosf(float x) {
+        return FMath.sinf(x + 1.5707964f);
+    }
+
+    static float atanf(float x) {
+        // series untuk |x| <= 1, identitas untuk di luar
+        if (x > 1.0f) { return 1.5707964f - FMath.atanf(1.0f / x); }
+        if (x < -1.0f) { return -1.5707964f - FMath.atanf(1.0f / x); }
+        float x2 = x * x;
+        float term = x;
+        float sum = x;
+        int n = 1;
+        int i = 0;
+        while (i < 20) {
+            term = 0.0f - term * x2;
+            sum = sum + term / (float)(2 * n + 1);
+            n = n + 1;
+            i = i + 1;
+        }
+        return sum;
+    }
+
+    static float atan2f(float y, float x) {
+        if (x > 0.0f) { return FMath.atanf(y / x); }
+        if (x < 0.0f) {
+            if (y >= 0.0f) { return FMath.atanf(y / x) + 3.1415927f; }
+            return FMath.atanf(y / x) - 3.1415927f;
+        }
+        if (y > 0.0f) { return 1.5707964f; }
+        if (y < 0.0f) { return -1.5707964f; }
+        return 0.0f;
+    }
+}

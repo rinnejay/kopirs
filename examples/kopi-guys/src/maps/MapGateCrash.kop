@@ -1,0 +1,38 @@
+// src/maps/MapGateCrash.kop — arena balok geser & palang penyapu.
+import "../ArenaMap.kop";
+import "../Obstacle.kop";
+import "../MapKit.kop";
+
+class MapGateCrash {
+    static void layout(ArenaMap m) {
+        m.clear("GATE CRASH", "BALOK & PENYAPU", 2, 236.0f);
+        m.addDeck(0.0f, -0.6f, 17.0f, 11.5f, 0.6f, 23.0f);
+        m.addDeck(0.0f, -0.6f, 69.0f, 11.5f, 0.6f, 23.0f);
+        m.addDeck(0.0f, -0.6f, 124.0f, 11.5f, 0.6f, 26.0f);
+        m.addDeck(0.0f, -0.6f, 196.0f, 11.5f, 0.6f, 40.0f);
+    }
+
+    static int build(Obstacle[] obs, int start) {
+        int k = start;
+        float z = 12.0f;
+        while (z < 226.0f) {
+            k = MapKit.block(obs, k, -5.0f, z, 2.0f, 2.6f, 4.5f, 6);
+            k = MapKit.block(obs, k, 5.0f, z + 4.0f, 2.0f, -2.8f, 4.5f, 2);
+            z = z + 14.0f;
+        }
+
+        z = 30.0f;
+        while (z < 222.0f) {
+            k = MapKit.sweeper(obs, k, z, 6.5f, 1.6f, 5.0f, 3);
+            z = z + 42.0f;
+        }
+
+        z = 60.0f;
+        while (z < 224.0f) {
+            k = MapKit.bumper(obs, k, -8.0f, z, 1.1f, 3.2f, 0);
+            k = MapKit.bumper(obs, k, 8.0f, z, 1.1f, -3.2f, 1);
+            z = z + 50.0f;
+        }
+        return k;
+    }
+}

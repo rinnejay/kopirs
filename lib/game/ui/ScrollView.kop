@@ -1,0 +1,58 @@
+// ui/ScrollView.kop — area gulir + zoom (Fase 8).
+
+import Widget;
+
+class ScrollView {
+    static Widget make(float wd, float ht) {
+        Widget w = Widget.make(Widget.SCROLL());
+        w.width = wd;
+        w.height = ht;
+        w.contentW = wd;
+        w.contentH = ht;
+        w.zoom = 1.0f;
+        return w;
+    }
+
+    static void setContent(Widget w, float cw, float ch) {
+        w.contentW = cw;
+        w.contentH = ch;
+        ScrollView.clampScroll(w);
+    }
+
+    static void scrollBy(Widget w, float dx, float dy) {
+        w.scrollX = w.scrollX + dx;
+        w.scrollY = w.scrollY + dy;
+        ScrollView.clampScroll(w);
+    }
+
+    static void clampScroll(Widget w) {
+        float maxX = w.contentW * w.zoom - w.width;
+        float maxY = w.contentH * w.zoom - w.height;
+        if (maxX < 0.0f) maxX = 0.0f;
+        if (maxY < 0.0f) maxY = 0.0f;
+        if (w.scrollX < 0.0f) w.scrollX = 0.0f;
+        if (w.scrollY < 0.0f) w.scrollY = 0.0f;
+        if (w.scrollX > maxX) w.scrollX = maxX;
+        if (w.scrollY > maxY) w.scrollY = maxY;
+    }
+
+    static void pinch(Widget w, float factor) {
+        if (factor <= 0.0f) return;
+        w.zoom = w.zoom * factor;
+        if (w.zoom < 0.25f) w.zoom = 0.25f;
+        if (w.zoom > 4.0f) w.zoom = 4.0f;
+        ScrollView.clampScroll(w);
+    }
+
+    static float scrollRatio(Widget w) {
+        float maxY = w.contentH * w.zoom - w.height;
+        if (maxY <= 0.0f) return 0.0f;
+        return w.scrollY / maxY;
+    }
+
+    static boolean atBottom(Widget w) {
+        float maxY = w.contentH * w.zoom - w.height;
+        if (maxY <= 0.0f) return true;
+        return w.scrollY >= maxY - 0.01f;
+    }
+}

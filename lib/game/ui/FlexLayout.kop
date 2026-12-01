@@ -1,0 +1,305 @@
+// ui/FlexLayout.kop — flexbox 1D + wrap (Fase 8).
+//
+// Arah: 0=row, 1=column, 2=row-reverse, 3=column-reverse.
+// justify: 0=start 1=center 2=end 3=space-between 4=space-around
+//          5=space-evenly. align: 0=stretch 1=start 2=center 3=end.
+// flexGrow/flexShrink/flexBasis + gap + wrap didukung.
+
+import Widget;
+import Layout;
+
+class FlexLayout {
+    int direction;
+    int justifyContent;
+    int alignItems;
+    int alignContent;
+    float gap;
+    boolean wrap;
+
+    FlexLayout() {
+        this.direction = 0;
+        this.justifyContent = 0;
+        this.alignItems = 0;
+        this.alignContent = 0;
+        this.gap = 0.0f;
+        this.wrap = false;
+    }
+
+    static FlexLayout row() {
+        FlexLayout f = new FlexLayout();
+        f.direction = 0;
+        return f;
+    }
+
+    static FlexLayout column() {
+        FlexLayout f = new FlexLayout();
+        f.direction = 1;
+        return f;
+    }
+
+    // salin konfigurasi ke container lalu jalankan layout
+    void applyTo(Widget c) {
+        c.layoutKind = 0;
+        c.flexDirection = this.direction;
+        c.justifyContent = this.justifyContent;
+        c.alignItems = this.alignItems;
+        c.gap = this.gap;
+        c.wrap = this.wrap;
+        FlexLayout.arrange(c);
+    }
+
+    static boolean isRow(Widget c) {
+        return c.flexDirection == 0 || c.flexDirection == 2;
+    }
+
+    static float mainPref(Widget ch, boolean row) {
+        float v = 0.0f;
+        if (ch.flexMain >= 0.0f) {
+            v = ch.flexMain;
+        } else if (ch.flexBasis >= 0.0f) {
+            v = ch.flexBasis;
+        } else if (row) {
+            v = ch.width;
+        } else {
+            v = ch.height;
+        }
+        if (row) {
+            if (v < ch.minWidth) v = ch.minWidth;
+            if (v > ch.maxWidth) v = ch.maxWidth;
+        } else {
+            if (v < ch.minHeight) v = ch.minHeight;
+            if (v > ch.maxHeight) v = ch.maxHeight;
+        }
+        return v;
+    }
+
+    static float mainMargin(Widget ch, boolean row) {
+        if (row) return ch.marginL + ch.marginR;
+        return ch.marginT + ch.marginB;
+    }
+
+    static float crossMargin(Widget ch, boolean row) {
+        if (row) return ch.marginT + ch.marginB;
+        return ch.marginL + ch.marginR;
+    }
+
+    static float crossPref(Widget ch, boolean row) {
+        if (row) return ch.height;
+        return ch.width;
+    }
+
+    static void arrange(Widget c) {
+        if (c.childCount == 0) return;
+        boolean row = FlexLayout.isRow(c);
+        boolean rev = c.flexDirection == 2 || c.flexDirection == 3;
+        int total = c.childCount;
+        int[] vis = new int[total];
+        int m = 0;
+        int i = 0;
+        while (i < total) {
+            int vi = rev ? total - 1 - i : i;
+            Widget ch = c.childAt(vi);
+            if (ch.visible) {
+                vis[m] = vi;
+                m = m + 1;
+            }
+            i = i + 1;
+        }
+        if (m == 0) return;
+        i = 0;
+        while (i < m) {
+            Widget ch = c.childAt(vis[i]);
+            ch.flexMain = -1.0f;
+            i = i + 1;
+        }
+        float x0 = c.paddingL;
+        float y0 = c.paddingT;
+        float availMain = 0.0f;
+        float availCross = 0.0f;
+        if (row) {
+            availMain = c.lw - c.paddingL - c.paddingR;
+            availCross = c.lh - c.paddingT - c.paddingB;
+        } else {
+            availMain = c.lh - c.paddingT - c.paddingB;
+            availCross = c.lw - c.paddingL - c.paddingR;
+        }
+        if (c.wrap == false) {
+            FlexLayout.placeLine(c, vis, 0, m, availMain, availCross);
+            return;
+        }
+        // wrap: pecah per baris menurut ukuran utama
+        float cursor = row ? y0 : x0;
+        int s = 0;
+        while (s < m) {
+            float used = 0.0f;
+            int e = s;
+            while (e < m) {
+                Widget ch = c.childAt(vis[e]);
+                float add = FlexLayout.mainPref(ch, row) + FlexLayout.mainMargin(ch, row);
+                if (e > s) add = add + c.gap;
+                if (e > s && used + add > availMain) break;
+                used = used + add;
+                e = e + 1;
+            }
+            if (e == s) e = s + 1;
+            float lineCross = 0.0f;
+            int j = s;
+            while (j < e) {
+                Widget ch = c.childAt(vis[j]);
+                float v = FlexLayout.crossPref(ch, row) + FlexLayout.crossMargin(ch, row);
+                if (v > lineCross) lineCross = v;
+                j = j + 1;
+            }
+            if (row) {
+                FlexLayout.placeLineAt(c, vis, s, e, availMain, lineCross, cursor, x0);
+            } else {
+                FlexLayout.placeLineAt(c, vis, s, e, availMain, lineCross, cursor, x0);
+            }
+            cursor = cursor + lineCross + c.gap;
+            s = e;
+        }
+    }
+
+    static void placeLine(Widget c, int[] vis, int s, int e,
+                          float availMain, float availCross) {
+        FlexLayout.placeLineAt(c, vis, s, e, availMain, availCross,
+                               c.paddingT, c.paddingL);
+    }
+
+    // xCross/yCross = posisi awal sumbu silang (tergantung arah)
+    static void placeLineAt(Widget c, int[] vis, int s, int e,
+                            float availMain, float availCross,
+                            float yCross, float xCross) {
+        boolean row = FlexLayout.isRow(c);
+        int n = e - s;
+        float totalBase = 0.0f;
+        float totalGrow = 0.0f;
+        float totalShrink = 0.0f;
+        int j = s;
+        while (j < e) {
+            Widget ch = c.childAt(vis[j]);
+            float base = FlexLayout.mainPref(ch, row);
+            totalBase = totalBase + base + FlexLayout.mainMargin(ch, row);
+            totalGrow = totalGrow + ch.flexGrow;
+            if (base > 0.0f) totalShrink = totalShrink + ch.flexShrink * base;
+            j = j + 1;
+        }
+        float gaps = c.gap * (float)(n - 1);
+        float extra = availMain - totalBase - gaps;
+        float used = totalBase + gaps;
+        if (extra > 0.0f && totalGrow > 0.0f) {
+            j = s;
+            while (j < e) {
+                Widget ch = c.childAt(vis[j]);
+                float add = extra * ch.flexGrow / totalGrow;
+                FlexLayout.setMain(ch, row, FlexLayout.mainPref(ch, row) + add);
+                j = j + 1;
+            }
+            used = availMain;
+        } else if (extra < 0.0f && totalShrink > 0.0f) {
+            float need = 0.0f - extra;
+            j = s;
+            while (j < e) {
+                Widget ch = c.childAt(vis[j]);
+                float base = FlexLayout.mainPref(ch, row);
+                float w = ch.flexShrink * base;
+                float cut = need * w / totalShrink;
+                float nv = base - cut;
+                float minv = row ? ch.minWidth : ch.minHeight;
+                if (nv < minv) nv = minv;
+                FlexLayout.setMain(ch, row, nv);
+                j = j + 1;
+            }
+            used = 0.0f;
+            j = s;
+            while (j < e) {
+                Widget ch = c.childAt(vis[j]);
+                used = used + FlexLayout.mainPref(ch, row) +
+                       FlexLayout.mainMargin(ch, row);
+                j = j + 1;
+            }
+            used = used + gaps;
+        }
+
+        float leftover = availMain - used;
+        float startOff = 0.0f;
+        float between = 0.0f;
+        int just = c.justifyContent;
+        if (just == 1) {
+            startOff = leftover * 0.5f;
+        } else if (just == 2) {
+            startOff = leftover;
+        } else if (just == 3) {
+            if (n > 1) between = leftover / (float)(n - 1);
+        } else if (just == 4) {
+            if (n > 0) {
+                between = leftover / (float)n;
+                startOff = between * 0.5f;
+            }
+        } else if (just == 5) {
+            if (n > 0) {
+                between = leftover / (float)(n + 1);
+                startOff = between;
+            }
+        }
+
+        float cursor = (row ? xCross : yCross) + startOff;
+        j = s;
+        while (j < e) {
+            Widget ch = c.childAt(vis[j]);
+            float size = FlexLayout.mainPref(ch, row);
+            if (row) {
+                cursor = cursor + ch.marginL;
+                ch.lx = cursor;
+                ch.lw = size;
+            } else {
+                cursor = cursor + ch.marginT;
+                ch.ly = cursor;
+                ch.lh = size;
+            }
+            // sumbu silang
+            int align = ch.alignSelf;
+            if (align < 0) align = c.alignItems;
+            float cm = FlexLayout.crossMargin(ch, row);
+            float csize = FlexLayout.crossPref(ch, row);
+            float cpos = 0.0f;
+            if (align == 0) {
+                csize = availCross - cm;
+                float minc = row ? ch.minHeight : ch.minWidth;
+                float maxc = row ? ch.maxHeight : ch.maxWidth;
+                if (csize < minc) csize = minc;
+                if (csize > maxc) csize = maxc;
+                cpos = (row ? yCross : xCross) + (row ? ch.marginT : ch.marginL);
+            } else if (align == 2) {
+                cpos = (row ? yCross : xCross) + (availCross - csize) * 0.5f;
+            } else if (align == 3) {
+                cpos = (row ? yCross : xCross) + availCross - csize -
+                       (row ? ch.marginB : ch.marginR);
+            } else {
+                cpos = (row ? yCross : xCross) + (row ? ch.marginT : ch.marginL);
+            }
+            if (row) {
+                ch.ly = cpos;
+                ch.lh = csize;
+            } else {
+                ch.lx = cpos;
+                ch.lw = csize;
+            }
+            if (row) {
+                cursor = cursor + size + ch.marginR + c.gap + between;
+            } else {
+                cursor = cursor + size + ch.marginB + c.gap + between;
+            }
+            j = j + 1;
+        }
+    }
+
+    static void setMain(Widget ch, boolean row, float v) {
+        ch.flexMain = v;
+        if (row) {
+            ch.lw = v;
+        } else {
+            ch.lh = v;
+        }
+    }
+}

@@ -1,0 +1,254 @@
+// animation/AnimationClip.kop — klip keyframe SOA (Fase 9).
+//
+// Kopi tidak punya array-of-class, jadi semua track disimpan sebagai
+// array paralel. Keyframe tiap track menempati blok kontigu di
+// keyTime/keyValue; addKey menyisipkan agar blok tetap rapi.
+
+class AnimationClip {
+    // jenis track
+    static int POS_X() { return 0; }
+    static int POS_Y() { return 1; }
+    static int ROT() { return 2; }
+    static int SCALE_X() { return 3; }
+    static int SCALE_Y() { return 4; }
+    static int FLOAT() { return 5; }
+    static int COLOR_R() { return 6; }
+    static int COLOR_G() { return 7; }
+    static int COLOR_B() { return 8; }
+    static int COLOR_A() { return 9; }
+
+    String name;
+    float duration;
+    float frameRate;
+
+    int trackCount;
+    int trackCap;
+    int[] trackKind;
+    int[] trackStart;
+    int[] trackN;
+
+    int keyCount;
+    int keyCap;
+    float[] keyTime;
+    float[] keyValue;
+
+    int eventCount;
+    int eventCap;
+    float[] evtTime;
+    String[] evtName;
+
+    AnimationClip() {
+        this.name = "";
+        this.duration = 1.0f;
+        this.frameRate = 60.0f;
+        this.trackCount = 0;
+        this.trackCap = 8;
+        this.trackKind = new int[this.trackCap + 1];
+        this.trackStart = new int[this.trackCap + 1];
+        this.trackN = new int[this.trackCap + 1];
+        this.keyCount = 0;
+        this.keyCap = 32;
+        this.keyTime = new float[this.keyCap + 1];
+        this.keyValue = new float[this.keyCap + 1];
+        this.eventCount = 0;
+        this.eventCap = 8;
+        this.evtTime = new float[this.eventCap + 1];
+        this.evtName = new String[this.eventCap + 1];
+        int i = 0;
+        while (i <= this.eventCap) {
+            this.evtName[i] = "";
+            i = i + 1;
+        }
+    }
+
+    static AnimationClip make(String name, float duration) {
+        AnimationClip c = new AnimationClip();
+        c.name = name;
+        c.duration = duration;
+        return c;
+    }
+
+    void growTracks() {
+        int nc = this.trackCap * 2;
+        int[] nk = new int[nc + 1];
+        int[] ns = new int[nc + 1];
+        int[] nn = new int[nc + 1];
+        int i = 0;
+        while (i <= this.trackCap) {
+            nk[i] = this.trackKind[i];
+            ns[i] = this.trackStart[i];
+            nn[i] = this.trackN[i];
+            i = i + 1;
+        }
+        this.trackCap = nc;
+        this.trackKind = nk;
+        this.trackStart = ns;
+        this.trackN = nn;
+    }
+
+    void growKeys() {
+        int nc = this.keyCap * 2;
+        float[] nt = new float[nc + 1];
+        float[] nv = new float[nc + 1];
+        int i = 0;
+        while (i <= this.keyCap) {
+            nt[i] = this.keyTime[i];
+            nv[i] = this.keyValue[i];
+            i = i + 1;
+        }
+        this.keyCap = nc;
+        this.keyTime = nt;
+        this.keyValue = nv;
+    }
+
+    void growEvents() {
+        int nc = this.eventCap * 2;
+        float[] nt = new float[nc + 1];
+        String[] nn = new String[nc + 1];
+        int i = 0;
+        while (i <= this.eventCap) {
+            nt[i] = this.evtTime[i];
+            nn[i] = this.evtName[i];
+            i = i + 1;
+        }
+        i = this.eventCap + 1;
+        while (i <= nc) {
+            nn[i] = "";
+            i = i + 1;
+        }
+        this.eventCap = nc;
+        this.evtTime = nt;
+        this.evtName = nn;
+    }
+
+    int findTrack(int kind) {
+        int i = 0;
+        while (i < this.trackCount) {
+            if (this.trackKind[i] == kind) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    int addTrack(int kind) {
+        int t = this.findTrack(kind);
+        if (t >= 0) return t;
+        if (this.trackCount >= this.trackCap) this.growTracks();
+        int i = this.trackCount;
+        this.trackKind[i] = kind;
+        this.trackStart[i] = this.keyCount;
+        this.trackN[i] = 0;
+        this.trackCount = i + 1;
+        return i;
+    }
+
+    int trackCountOf() { return this.trackCount; }
+    int keyCountOf() { return this.keyCount; }
+    int kindOfTrack(int t) { return this.trackKind[t]; }
+    int keysOfTrack(int t) { return this.trackN[t]; }
+
+    void addKey(int track, float time, float value) {
+        if (track < 0 || track >= this.trackCount) return;
+        if (this.keyCount >= this.keyCap) this.growKeys();
+        int start = this.trackStart[track];
+        int n = this.trackN[track];
+        int at = start + n;
+        // geser key milik track setelahnya agar blok tetap kontigu
+        int i = this.keyCount;
+        while (i > at) {
+            this.keyTime[i] = this.keyTime[i - 1];
+            this.keyValue[i] = this.keyValue[i - 1];
+            i = i - 1;
+        }
+        this.keyTime[at] = time;
+        this.keyValue[at] = value;
+        this.keyCount = this.keyCount + 1;
+        this.trackN[track] = n + 1;
+        int t = track + 1;
+        while (t < this.trackCount) {
+            this.trackStart[t] = this.trackStart[t] + 1;
+            t = t + 1;
+        }
+    }
+
+    float sampleTrack(int track, float time) {
+        if (track < 0 || track >= this.trackCount) return 0.0f;
+        int n = this.trackN[track];
+        if (n == 0) return 0.0f;
+        int s = this.trackStart[track];
+        if (n == 1) return this.keyValue[s];
+        if (time <= this.keyTime[s]) return this.keyValue[s];
+        int last = s + n - 1;
+        if (time >= this.keyTime[last]) return this.keyValue[last];
+        int i = s;
+        while (i < last) {
+            float t0 = this.keyTime[i];
+            float t1 = this.keyTime[i + 1];
+            if (time >= t0 && time <= t1) {
+                float span = t1 - t0;
+                if (span <= 0.0f) return this.keyValue[i + 1];
+                float u = (time - t0) / span;
+                return this.keyValue[i] + (this.keyValue[i + 1] - this.keyValue[i]) * u;
+            }
+            i = i + 1;
+        }
+        return this.keyValue[last];
+    }
+
+    float sample(int kind, float time) {
+        int t = this.findTrack(kind);
+        if (t < 0) return 0.0f;
+        return this.sampleTrack(t, time);
+    }
+
+    // sampling siklik (loop)
+    float sampleLoop(int kind, float time) {
+        float d = this.duration;
+        if (d <= 0.0f) return this.sample(kind, 0.0f);
+        float t = time;
+        while (t < 0.0f) t = t + d;
+        while (t >= d) t = t - d;
+        return this.sample(kind, t);
+    }
+
+    void addEvent(String name, float time) {
+        if (this.eventCount >= this.eventCap) this.growEvents();
+        int i = this.eventCount;
+        this.evtName[i] = name;
+        this.evtTime[i] = time;
+        this.eventCount = i + 1;
+    }
+
+    int getEventCount() { return this.eventCount; }
+    String eventNameAt(int i) {
+        if (i < 0 || i >= this.eventCount) return "";
+        return this.evtName[i];
+    }
+    float eventTimeAt(int i) {
+        if (i < 0 || i >= this.eventCount) return 0.0f;
+        return this.evtTime[i];
+    }
+
+    // jumlah event pada rentang (t0, t1]
+    int eventsBetween(float t0, float t1) {
+        int n = 0;
+        int i = 0;
+        while (i < this.eventCount) {
+            float t = this.evtTime[i];
+            if (t > t0 && t <= t1) n = n + 1;
+            i = i + 1;
+        }
+        return n;
+    }
+
+    // indeks event pertama pada rentang; -1 bila tidak ada
+    int firstEventBetween(float t0, float t1) {
+        int i = 0;
+        while (i < this.eventCount) {
+            float t = this.evtTime[i];
+            if (t > t0 && t <= t1) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+}

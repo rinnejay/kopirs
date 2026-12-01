@@ -1,0 +1,554 @@
+// render/3d/Mesh.kop — mesh SOA sederhana untuk renderer 3D.
+//
+// Vertex disimpan flat (vx/vy/vz). Face berisi 3 (segitiga) atau 4
+// (quad) indeks vertex. Normal per face dihitung dengan metode Newell.
+// Primitif bawaan: cube, plane (grid), sphere (lat-long low-poly).
+
+import F;
+
+class Mesh {
+    int vCount;
+    int vCap;
+    float[] vx;
+    float[] vy;
+    float[] vz;
+    float[] vu;     // tekstur UV per vertex (0 jika belum ada)
+    float[] vv;
+    int hasUV;      // 1 = vu/vv valid (mis. dari OBJ)
+
+    int fCount;
+    int fCap;
+    int[] fIdx;     // indeks vertex per face (flat)
+    int[] fStart;   // offset awal tiap face di fIdx
+    int[] fLen;     // jumlah vertex per face (3/4)
+    float[] fnx;    // normal face (unit)
+    float[] fny;
+    float[] fnz;
+    float[] fcx;    // pusat bounding sphere (lokal) per face
+    float[] fcy;
+    float[] fcz;
+    float[] frad2;  // kuadrat radius bounding sphere per face
+    float bMinX; float bMinY; float bMinZ;   // bounds seluruh mesh (lokal)
+    float bMaxX; float bMaxY; float bMaxZ;
+    int boundsInit;
+    int hasStrip;    // 1 = cache tepi quad berurutan valid
+    float stripXl; float stripXr; float stripZ;
+    int stripViL; int stripViR;
+
+    // ── bucket-Z untuk cull berkelompok (mesh dunia panjang) ──
+    // Ratusan face per mesh membuat tahap A mahal kalau tiap face diuji
+    // sendiri. Face dikelompokkan per irisan Z (≈8 face/bucket); renderer
+    // cukup menguji AABB bucket sekali, lalu melewati face di bucket mati.
+    // Dibangun sekali (saat bake UV / draw pertama) dan di-cache.
+    int[] zIdx;      // indeks face urut bucket
+    int[] zBkt;      // bucket tiap face
+    int[] zStart;    // zStart[b]..zStart[b+1]-1 di zIdx
+    float[] zMinX; float[] zMaxX;
+    float[] zMinZ; float[] zMaxZ;
+    int zN;          // jumlah bucket; 0 = belum, -1 = tak perlu
+
+    // per-face color (opsional): fCol[fCount-1] diisi saat pushFaceC.
+    // hasCol = 1 menandakan fCol valid; 0 = pakai baseColor draw.
+    int[] fCol;
+    int hasCol;
+
+    Mesh() {
+        this.vCap = 64;
+        this.fCap = 64;
+        this.vx = new float[this.vCap];
+        this.vy = new float[this.vCap];
+        this.vz = new float[this.vCap];
+        this.vu = new float[this.vCap];
+        this.vv = new float[this.vCap];
+        this.hasUV = 0;
+        this.fIdx = new int[this.fCap * 4];
+        this.fStart = new int[this.fCap];
+        this.fLen = new int[this.fCap];
+        this.fnx = new float[this.fCap];
+        this.fny = new float[this.fCap];
+        this.fnz = new float[this.fCap];
+        this.fcx = new float[this.fCap];
+        this.fcy = new float[this.fCap];
+        this.fcz = new float[this.fCap];
+        this.frad2 = new float[this.fCap];
+        this.fCol = new int[this.fCap];
+        this.hasCol = 0;
+        this.bMinX = 0.0f; this.bMinY = 0.0f; this.bMinZ = 0.0f;
+        this.bMaxX = 0.0f; this.bMaxY = 0.0f; this.bMaxZ = 0.0f;
+        this.boundsInit = 0;
+        this.hasStrip = 0;
+        this.stripViL = 0; this.stripViR = 0;
+        this.stripZ = 0.0f; this.stripXl = 0.0f; this.stripXr = 0.0f;
+        this.zN = 0;
+        this.vCount = 0;
+        this.fCount = 0;
+    }
+
+    void growVerts() {
+        int nc = this.vCap * 2;
+        float[] nx = new float[nc];
+        float[] ny = new float[nc];
+        float[] nz = new float[nc];
+        float[] nu = new float[nc];
+        float[] nv = new float[nc];
+        int i = 0;
+        while (i < this.vCap) {
+            nx[i] = this.vx[i];
+            ny[i] = this.vy[i];
+            nz[i] = this.vz[i];
+            nu[i] = this.vu[i];
+            nv[i] = this.vv[i];
+            i = i + 1;
+        }
+        this.vx = nx; this.vy = ny; this.vz = nz;
+        this.vu = nu; this.vv = nv;
+        this.vCap = nc;
+    }
+
+    void growFaces() {
+        int nc = this.fCap * 2;
+        int[] ni = new int[nc * 4];
+        int[] ns = new int[nc];
+        int[] nl = new int[nc];
+        float[] xx = new float[nc];
+        float[] yy = new float[nc];
+        float[] zz = new float[nc];
+        float[] cx2 = new float[nc];
+        float[] cy2 = new float[nc];
+        float[] cz2 = new float[nc];
+        float[] r2s = new float[nc];
+        int[] fc2 = new int[nc];
+        int i = 0;
+        int end = this.fStart[this.fCount - 1] + this.fLen[this.fCount - 1];
+        while (i < end) {
+            ni[i] = this.fIdx[i];
+            i = i + 1;
+        }
+        i = 0;
+        while (i < this.fCap) {
+            ns[i] = this.fStart[i];
+            nl[i] = this.fLen[i];
+            xx[i] = this.fnx[i];
+            yy[i] = this.fny[i];
+            zz[i] = this.fnz[i];
+            cx2[i] = this.fcx[i];
+            cy2[i] = this.fcy[i];
+            cz2[i] = this.fcz[i];
+            r2s[i] = this.frad2[i];
+            fc2[i] = this.fCol[i];
+            i = i + 1;
+        }
+        this.fIdx = ni; this.fStart = ns; this.fLen = nl;
+        this.fnx = xx; this.fny = yy; this.fnz = zz;
+        this.fcx = cx2; this.fcy = cy2; this.fcz = cz2; this.frad2 = r2s;
+        this.fCol = fc2;
+        this.fCap = nc;
+    }
+
+    int addVert(float x, float y, float z) {
+        if (this.vCount >= this.vCap) this.growVerts();
+        int i = this.vCount;
+        this.zN = 0;              // geometri berubah → bucket lama tak valid
+        this.vx[i] = x;
+        this.vy[i] = y;
+        this.vz[i] = z;
+        // bounds seluruh mesh (untuk reject satu-mesh di Renderer3D)
+        if (this.boundsInit == 0) {
+            this.bMinX = x; this.bMaxX = x;
+            this.bMinY = y; this.bMaxY = y;
+            this.bMinZ = z; this.bMaxZ = z;
+            this.boundsInit = 1;
+        } else {
+            if (x < this.bMinX) this.bMinX = x;
+            if (x > this.bMaxX) this.bMaxX = x;
+            if (y < this.bMinY) this.bMinY = y;
+            if (y > this.bMaxY) this.bMaxY = y;
+            if (z < this.bMinZ) this.bMinZ = z;
+            if (z > this.bMaxZ) this.bMaxZ = z;
+        }
+        this.vCount = this.vCount + 1;
+        return i;
+    }
+
+    // vertex dengan koordinat tekstur (dipakai ObjLoader / mesh manual)
+    int addVertUV(float x, float y, float z, float u, float v) {
+        int i = this.addVert(x, y, z);
+        this.vu[i] = u;
+        this.vv[i] = v;
+        if (this.hasUV == 0) this.hasUV = 1;
+        return i;
+    }
+
+    // buat UV otomatis per face: proyeksikan vertex face ke bidang
+    // tegak-lurus normal dominan, normalisasi ke 0..1 dalam bbox face.
+    // Vertex face diduplikasi agar UV tak saling timpa (vertex dishare).
+    void autoUVFaces() {
+        if (this.hasUV == 1) { this.buildZBuckets(); return; }
+        this.hasUV = 1;
+        int f = 0;
+        while (f < this.fCount) {
+            int s = this.fStart[f];
+            int n = this.fLen[f];
+            float ax = this.fnx[f]; if (ax < 0.0f) ax = 0.0f - ax;
+            float ay = this.fny[f]; if (ay < 0.0f) ay = 0.0f - ay;
+            float az = this.fnz[f]; if (az < 0.0f) az = 0.0f - az;
+            // pilih dua sumbu tangent (buang sumbu normal dominan)
+            int uAxis = 0;
+            int vAxis = 1;
+            if (ay >= ax && ay >= az) { uAxis = 0; vAxis = 2; }
+            else if (az >= ax && az >= ay) { uAxis = 0; vAxis = 1; }
+            else { uAxis = 1; vAxis = 2; }
+            float mn0 = 0.0f; float mx0 = 0.0f;
+            float mn1 = 0.0f; float mx1 = 0.0f;
+            int j = 0;
+            while (j < n) {
+                int vi = this.fIdx[s + j];
+                float c0 = this.axis(vi, uAxis);
+                float c1 = this.axis(vi, vAxis);
+                if (j == 0 || c0 < mn0) mn0 = c0;
+                if (j == 0 || c0 > mx0) mx0 = c0;
+                if (j == 0 || c1 < mn1) mn1 = c1;
+                if (j == 0 || c1 > mx1) mx1 = c1;
+                j = j + 1;
+            }
+            float d0 = mx0 - mn0;
+            float d1 = mx1 - mn1;
+            if (d0 < 0.00001f) d0 = 1.0f;
+            if (d1 < 0.00001f) d1 = 1.0f;
+            // duplikasi vertex face + set UV baru
+            int[] nv = new int[4];
+            float[] uu = new float[4];
+            float[] w2 = new float[4];
+            j = 0;
+            while (j < n) {
+                int src = this.fIdx[s + j];
+                uu[j] = (this.axis(src, uAxis) - mn0) / d0;
+                w2[j] = (this.axis(src, vAxis) - mn1) / d1;
+                nv[j] = this.addVert(this.vx[src], this.vy[src], this.vz[src]);
+                j = j + 1;
+            }
+            j = 0;
+            while (j < n) {
+                this.fIdx[s + j] = nv[j];
+                this.vu[nv[j]] = uu[j];
+                this.vv[nv[j]] = w2[j];
+                j = j + 1;
+            }
+            f = f + 1;
+        }
+        this.buildZBuckets();
+    }
+
+    // Bangun indeks bucket-Z (sekali per mesh). Dipanggil dari
+    // autoUVFaces() sehingga mesh statis sudah siap sebelum thread
+    // render paralel jalan (aman: tidak ada tulis bersamaan).
+    void buildZBuckets() {
+        if (this.zN != 0) return;
+        int fc = this.fCount;
+        if (fc < 48) { this.zN = -1; return; }
+        float zmin = this.fcz[0];
+        float zmax = zmin;
+        int f = 1;
+        while (f < fc) {
+            float z = this.fcz[f];
+            if (z < zmin) zmin = z;
+            if (z > zmax) zmax = z;
+            f = f + 1;
+        }
+        float span = zmax - zmin;
+        if (span < 0.001f) { this.zN = -1; return; }
+        int nb = fc / 8;
+        if (nb > 64) nb = 64;
+        if (nb < 4) nb = 4;
+        float inv = (float)nb / span;
+        int[] cnt = new int[nb + 1];
+        int[] bkt = new int[fc];
+        f = 0;
+        while (f < fc) {
+            int b = (int)((this.fcz[f] - zmin) * inv);
+            if (b < 0) b = 0;
+            if (b >= nb) b = nb - 1;
+            bkt[f] = b;
+            cnt[b + 1] = cnt[b + 1] + 1;
+            f = f + 1;
+        }
+        int b2 = 1;
+        while (b2 <= nb) {
+            cnt[b2] = cnt[b2] + cnt[b2 - 1];
+            b2 = b2 + 1;
+        }
+        int[] start = new int[nb + 1];
+        int[] cur = new int[nb];
+        b2 = 0;
+        while (b2 <= nb) {
+            start[b2] = cnt[b2];
+            if (b2 < nb) cur[b2] = cnt[b2];
+            b2 = b2 + 1;
+        }
+        int[] idx = new int[fc];
+        f = 0;
+        while (f < fc) {
+            int b = bkt[f];
+            idx[cur[b]] = f;
+            cur[b] = cur[b] + 1;
+            f = f + 1;
+        }
+        // AABB per bucket (XZ) diperluas radius face terbesar → konservatif
+        float[] mnx = new float[nb]; float[] mxx = new float[nb];
+        float[] mnz = new float[nb]; float[] mxz = new float[nb];
+        b2 = 0;
+        while (b2 < nb) {
+            int s0 = start[b2];
+            int s1 = start[b2 + 1];
+            if (s1 <= s0) {
+                mnx[b2] = 0.0f; mxx[b2] = 0.0f;
+                mnz[b2] = 1.0e9f; mxz[b2] = 1.0e9f;
+            } else {
+                float ax0 = this.fcx[idx[s0]];
+                float az0 = this.fcz[idx[s0]];
+                float ax1 = ax0; float az1 = az0;
+                float r2max = this.frad2[idx[s0]];
+                int k = s0 + 1;
+                while (k < s1) {
+                    int fi = idx[k];
+                    float cx = this.fcx[fi];
+                    float cz = this.fcz[fi];
+                    if (cx < ax0) ax0 = cx;
+                    if (cx > ax1) ax1 = cx;
+                    if (cz < az0) az0 = cz;
+                    if (cz > az1) az1 = cz;
+                    float r2 = this.frad2[fi];
+                    if (r2 > r2max) r2max = r2;
+                    k = k + 1;
+                }
+                float rad = F.sqrt(r2max);
+                mnx[b2] = ax0 - rad; mxx[b2] = ax1 + rad;
+                mnz[b2] = az0 - rad; mxz[b2] = az1 + rad;
+            }
+            b2 = b2 + 1;
+        }
+        this.zBkt = bkt;
+        this.zIdx = idx;
+        this.zStart = start;
+        this.zMinX = mnx; this.zMaxX = mxx;
+        this.zMinZ = mnz; this.zMaxZ = mxz;
+        this.zN = nb;
+    }
+
+    float axis(int vi, int a) {
+        if (a == 0) return this.vx[vi];
+        if (a == 1) return this.vy[vi];
+        return this.vz[vi];
+    }
+
+    // tambah face dari indeks (fan otomatis kalau n > 4 → pecah tri)
+    void addFace(int[] ids, int n) {
+        if (n < 3) return;
+        if (n == 3) this.pushFace(ids[0], ids[1], ids[2], 0);
+        else if (n == 4) this.pushFace(ids[0], ids[1], ids[2], ids[3]);
+        else {
+            int i = 1;
+            while (i < n - 1) {
+                this.pushFace(ids[0], ids[i], ids[i + 1], 0);
+                i = i + 1;
+            }
+        }
+    }
+
+    // face 3/4 vertex; v0 dipakai ulang untuk tri (keempat = v2)
+    void pushFace(int a, int b, int c, int d) {
+        if (this.fCount >= this.fCap) this.growFaces();
+        int f = this.fCount;
+        int base = 0;
+        if (f > 0) base = this.fStart[f - 1] + this.fLen[f - 1];
+        this.fStart[f] = base;
+        int tri = d == 0 ? 1 : 0;
+        if (tri == 1) {
+            this.fIdx[base] = a; this.fIdx[base + 1] = b; this.fIdx[base + 2] = c;
+            this.fIdx[base + 3] = c;
+            this.fLen[f] = 3;
+        } else {
+            this.fIdx[base] = a; this.fIdx[base + 1] = b;
+            this.fIdx[base + 2] = c; this.fIdx[base + 3] = d;
+            this.fLen[f] = 4;
+        }
+        this.computeNormal(f);
+        this.computeBounds(f);
+        this.fCount = this.fCount + 1;
+    }
+
+    // face 3/4 vertex + per-face color: memanggil pushFace lalu
+    // menulis fCol[indeks face baru] = col; hasCol = 1.
+    void pushFaceC(int a, int b, int c, int d, int col) {
+        this.pushFace(a, b, c, d);
+        this.fCol[this.fCount - 1] = col;
+        this.hasCol = 1;
+    }
+
+    // pusat + kuadrat radius bounding sphere face (koordinat lokal) —
+    // dipakai Renderer3D untuk cull murah sebelum transform vertex
+    void computeBounds(int f) {
+        int s = this.fStart[f];
+        int n = this.fLen[f];
+        float cx = 0.0f; float cy = 0.0f; float cz = 0.0f;
+        int i = 0;
+        while (i < n) {
+            cx = cx + this.vx[this.fIdx[s + i]];
+            cy = cy + this.vy[this.fIdx[s + i]];
+            cz = cz + this.vz[this.fIdx[s + i]];
+            i = i + 1;
+        }
+        cx = cx / (float)n;
+        cy = cy / (float)n;
+        cz = cz / (float)n;
+        float r2 = 0.0f;
+        i = 0;
+        while (i < n) {
+            float dx = this.vx[this.fIdx[s + i]] - cx;
+            float dy = this.vy[this.fIdx[s + i]] - cy;
+            float dz = this.vz[this.fIdx[s + i]] - cz;
+            float d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 > r2) r2 = d2;
+            i = i + 1;
+        }
+        this.fcx[f] = cx;
+        this.fcy[f] = cy;
+        this.fcz[f] = cz;
+        this.frad2[f] = r2;
+    }
+
+    // normal poligon (Newell) — robust untuk quad tidak sebidang
+    void computeNormal(int f) {
+        int s = this.fStart[f];
+        int n = this.fLen[f];
+        float nx = 0.0f; float ny = 0.0f; float nz = 0.0f;
+        int i = 0;
+        while (i < n) {
+            int j = (i + 1) % n;
+            int a = this.fIdx[s + i];
+            int b = this.fIdx[s + j];
+            float ax = this.vx[a]; float ay = this.vy[a]; float az = this.vz[a];
+            float bx = this.vx[b]; float by = this.vy[b]; float bz = this.vz[b];
+            nx = nx + (ay - by) * (az + bz);
+            ny = ny + (az - bz) * (ax + bx);
+            nz = nz + (ax - bx) * (ay + by);
+            i = i + 1;
+        }
+        float l = F.sqrt(nx * nx + ny * ny + nz * nz);
+        if (l < 0.00001f) l = 1.0f;
+        this.fnx[f] = nx / l;
+        this.fny[f] = ny / l;
+        this.fnz[f] = nz / l;
+    }
+
+    // hitung ulang semua normal (setelah vertex diubah)
+    void refreshNormals() {
+        int f = 0;
+        while (f < this.fCount) {
+            this.computeNormal(f);
+            f = f + 1;
+        }
+    }
+
+    // ── primitif ─────────────────────────────────────────────
+
+    // kubus pusat (0,0,0), rusuk s
+    static Mesh cube(float s) {
+        Mesh m = new Mesh();
+        float h = s * 0.5f;
+        int[] q = new int[4];
+        // depan / belakang
+        q[0] = m.addVert(-h, -h,  h); q[1] = m.addVert( h, -h,  h);
+        q[2] = m.addVert( h,  h,  h); q[3] = m.addVert(-h,  h,  h);
+        m.addFace(q, 4);
+        q[0] = m.addVert( h, -h, -h); q[1] = m.addVert(-h, -h, -h);
+        q[2] = m.addVert(-h,  h, -h); q[3] = m.addVert( h,  h, -h);
+        m.addFace(q, 4);
+        // kiri / kanan
+        q[0] = m.addVert(-h, -h, -h); q[1] = m.addVert(-h, -h,  h);
+        q[2] = m.addVert(-h,  h,  h); q[3] = m.addVert(-h,  h, -h);
+        m.addFace(q, 4);
+        q[0] = m.addVert( h, -h,  h); q[1] = m.addVert( h, -h, -h);
+        q[2] = m.addVert( h,  h, -h); q[3] = m.addVert( h,  h,  h);
+        m.addFace(q, 4);
+        // atas / bawah
+        q[0] = m.addVert(-h,  h,  h); q[1] = m.addVert( h,  h,  h);
+        q[2] = m.addVert( h,  h, -h); q[3] = m.addVert(-h,  h, -h);
+        m.addFace(q, 4);
+        q[0] = m.addVert(-h, -h, -h); q[1] = m.addVert( h, -h, -h);
+        q[2] = m.addVert( h, -h,  h); q[3] = m.addVert(-h, -h,  h);
+        m.addFace(q, 4);
+        return m;
+    }
+
+    // grid bidang XZ di y=0, ukuran w x d, nx x nz sel
+    static Mesh plane(float w, float d, int nx, int nz) {
+        Mesh m = new Mesh();
+        int gx = nx + 1;
+        int gz = nz + 1;
+        int[] ids = new int[gx * gz];
+        int iz = 0;
+        while (iz < gz) {
+            int ix = 0;
+            while (ix < gx) {
+                float x = (float)ix / (float)nx * w - w * 0.5f;
+                float z = (float)iz / (float)nz * d - d * 0.5f;
+                ids[iz * gx + ix] = m.addVert(x, 0.0f, z);
+                ix = ix + 1;
+            }
+            iz = iz + 1;
+        }
+        int[] q = new int[4];
+        iz = 0;
+        while (iz < nz) {
+            int ix = 0;
+            while (ix < nx) {
+                q[0] = ids[iz * gx + ix];
+                q[1] = ids[iz * gx + ix + 1];
+                q[2] = ids[(iz + 1) * gx + ix + 1];
+                q[3] = ids[(iz + 1) * gx + ix];
+                m.addFace(q, 4);
+                ix = ix + 1;
+            }
+            iz = iz + 1;
+        }
+        return m;
+    }
+
+    // bola low-poly (lat-long), su x sv segmen
+    static Mesh sphere(float r, int su, int sv) {
+        Mesh m = new Mesh();
+        // tiap cincin: su+1 vertex (duplikat seam) — array flat
+        int rings = sv + 1;
+        int stride = su + 1;
+        int[] ring = new int[rings * stride];
+        int iv = 0;
+        while (iv < rings) {
+            float phi = (float)iv / (float)sv * 3.14159265f;
+            float sp = F.sin(phi);
+            float cp = F.cos(phi);
+            int iu = 0;
+            while (iu <= su) {
+                float th = (float)iu / (float)su * 6.2831853f;
+                ring[iv * stride + iu] = m.addVert(sp * F.cos(th) * r, cp * r, sp * F.sin(th) * r);
+                iu = iu + 1;
+            }
+            iv = iv + 1;
+        }
+        int[] q = new int[4];
+        int iv2 = 0;
+        while (iv2 < sv) {
+            int iu = 0;
+            while (iu < su) {
+                q[0] = ring[iv2 * stride + iu];
+                q[1] = ring[iv2 * stride + iu + 1];
+                q[2] = ring[(iv2 + 1) * stride + iu + 1];
+                q[3] = ring[(iv2 + 1) * stride + iu];
+                m.addFace(q, 4);
+                iu = iu + 1;
+            }
+            iv2 = iv2 + 1;
+        }
+        return m;
+    }
+}

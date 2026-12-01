@@ -1,0 +1,201 @@
+import F;
+import Vec2;
+// Rect.kop — 2D rectangle (float).
+
+class Rect {
+    float x;
+    float y;
+    float width;
+    float height;
+
+    Rect() {
+        this.x = 0.0f; this.y = 0.0f; this.width = 0.0f; this.height = 0.0f;
+    }
+
+    // ── factories ─────────────────────────────────────────────
+
+    static Rect zero() { return new Rect(); }
+
+    static Rect from(float x, float y, float w, float h) {
+        Rect r = new Rect();
+        r.x = x; r.y = y; r.width = w; r.height = h;
+        return r;
+    }
+
+    static Rect fromMinMax(float minX, float minY, float maxX, float maxY) {
+        Rect r = new Rect();
+        r.x = minX; r.y = minY;
+        r.width = maxX - minX; r.height = maxY - minY;
+        return r;
+    }
+
+    static Rect fromCenter(float cx, float cy, float w, float h) {
+        Rect r = new Rect();
+        r.x = cx - w * 0.5f; r.y = cy - h * 0.5f;
+        r.width = w; r.height = h;
+        return r;
+    }
+
+    // ── properties ───────────────────────────────────────────────
+
+    float left()   { return this.x; }
+    float right()  { return this.x + this.width; }
+    float top()    { return this.y; }
+    float bottom() { return this.y + this.height; }
+    float centerX() { return this.x + this.width * 0.5f; }
+    float centerY() { return this.y + this.height * 0.5f; }
+    float area()    { return this.width * this.height; }
+    float perimeter() { return 2.0f * (this.width + this.height); }
+
+    Vec2 min() { return Vec2.from(this.x, this.y); }
+    Vec2 max() { return Vec2.from(this.x + this.width, this.y + this.height); }
+    Vec2 center() { return Vec2.from(this.centerX(), this.centerY()); }
+    Vec2 size() { return Vec2.from(this.width, this.height); }
+
+    boolean isEmpty() { return this.width <= 0.0f || this.height <= 0.0f; }
+
+    // ── setters ──────────────────────────────────────────────────
+
+    void set(float x, float y, float w, float h) {
+        this.x = x; this.y = y; this.width = w; this.height = h;
+    }
+
+    void setMinMax(float minX, float minY, float maxX, float maxY) {
+        this.x = minX; this.y = minY;
+        this.width = maxX - minX; this.height = maxY - minY;
+    }
+
+    void setCenter(float cx, float cy, float w, float h) {
+        this.x = cx - w * 0.5f; this.y = cy - h * 0.5f;
+        this.width = w; this.height = h;
+    }
+
+    // ── containment ──────────────────────────────────────────────
+
+    boolean contains(float px, float py) {
+        return px >= this.x && px <= this.x + this.width &&
+               py >= this.y && py <= this.y + this.height;
+    }
+
+    boolean containsVec2(Vec2 p) { return this.contains(p.x, p.y); }
+
+    boolean containsRect(Rect r) {
+        return r.x >= this.x && r.y >= this.y &&
+               r.x + r.width <= this.x + this.width &&
+               r.y + r.height <= this.y + this.height;
+    }
+
+    // ── intersection ─────────────────────────────────────────────
+
+    boolean intersectsRect(Rect r) {
+        return this.x < r.x + r.width && this.x + this.width > r.x &&
+               this.y < r.y + r.height && this.y + this.height > r.y;
+    }
+
+    Rect intersection(Rect r) {
+        float left = F.max(this.x, r.x);
+        float right = F.min(this.x + this.width, r.x + r.width);
+        float top = F.max(this.y, r.y);
+        float bottom = F.min(this.y + this.height, r.y + r.height);
+        if (right <= left || bottom <= top) return Rect.zero();
+        return Rect.from(left, top, right - left, bottom - top);
+    }
+
+    // ── union / expand ───────────────────────────────────────────
+
+    Rect union(Rect r) {
+        float left = F.min(this.x, r.x);
+        float top = F.min(this.y, r.y);
+        float right = F.max(this.x + this.width, r.x + r.width);
+        float bottom = F.max(this.y + this.height, r.y + r.height);
+        return Rect.from(left, top, right - left, bottom - top);
+    }
+
+    Rect inflate(float dx, float dy) {
+        Rect r = new Rect();
+        r.x = this.x - dx; r.y = this.y - dy;
+        r.width = this.width + 2.0f * dx;
+        r.height = this.height + 2.0f * dy;
+        return r;
+    }
+
+    Rect expand(float amount) { return this.inflate(amount, amount); }
+
+    // ── transform ────────────────────────────────────────────────
+
+    Rect offset(float dx, float dy) {
+        Rect r = new Rect();
+        r.x = this.x + dx; r.y = this.y + dy;
+        r.width = this.width; r.height = this.height;
+        return r;
+    }
+
+    Rect scaleRect(float sx, float sy) {
+        Rect r = new Rect();
+        r.x = this.x * sx; r.y = this.y * sy;
+        r.width = this.width * sx; r.height = this.height * sy;
+        return r;
+    }
+
+    // ── conversion ───────────────────────────────────────────────
+
+    Rect toArray(float[] out) {
+        out[0] = this.x; out[1] = this.y; out[2] = this.width; out[3] = this.height;
+        return this;
+    }
+
+    boolean equals(Rect other) {
+        return F.abs(this.x - other.x) < 1e-7f &&
+               F.abs(this.y - other.y) < 1e-7f &&
+               F.abs(this.width - other.width) < 1e-7f &&
+               F.abs(this.height - other.height) < 1e-7f;
+    }
+
+}
+
+// RectOffset — padding 4 sisi
+class RectOffset {
+    float left;
+    float top;
+    float right;
+    float bottom;
+
+    RectOffset() {
+        this.left = 0.0f; this.top = 0.0f; this.right = 0.0f; this.bottom = 0.0f;
+    }
+
+    static RectOffset zero() { return new RectOffset(); }
+
+    static RectOffset from(float l, float t, float r, float b) {
+        RectOffset o = new RectOffset();
+        o.left = l; o.top = t; o.right = r; o.bottom = b;
+        return o;
+    }
+
+    static RectOffset uniform(float all) { return RectOffset.from(all, all, all, all); }
+    static RectOffset fromHorizontal(float h) { return RectOffset.from(h, 0.0f, h, 0.0f); }
+    static RectOffset fromVertical(float v) { return RectOffset.from(0.0f, v, 0.0f, v); }
+
+    RectOffset add(RectOffset other) {
+        return RectOffset.from(
+            this.left + other.left, this.top + other.top,
+            this.right + other.right, this.bottom + other.bottom);
+    }
+
+    float horizontal() { return this.left + this.right; }
+    float vertical() { return this.top + this.bottom; }
+
+    Rect apply(Rect r) {
+        return Rect.from(
+            r.x + this.left, r.y + this.top,
+            F.max(0.0f, r.width - this.horizontal()),
+            F.max(0.0f, r.height - this.vertical()));
+    }
+
+    Rect remove(Rect r) {
+        return Rect.from(
+            r.x - this.left, r.y - this.top,
+            r.width + this.horizontal(), r.height + this.vertical());
+    }
+
+}

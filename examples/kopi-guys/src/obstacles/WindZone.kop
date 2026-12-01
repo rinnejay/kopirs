@@ -1,0 +1,19 @@
+// src/obstacles/WindZone.kop — zona angin yang mendorong bean ke depan/belakang.
+import "../Obstacle.kop";
+import "../BeanRunner.kop";
+import F;
+
+class WindZone {
+    static void update(Obstacle ob, float dt) {
+        ob.angle = ob.angle + ob.speed * dt;
+    }
+
+    static void collide(BeanRunner b, Obstacle ob, float dt) {
+        float dx = b.x - ob.x;
+        float dz = b.z - ob.z;
+        if (F.abs(dx) < ob.hx + 0.4f && F.abs(dz) < ob.hz + 0.4f
+            && b.y < ob.y + 1.6f) {
+            b.vz = b.vz + ob.speed * 1.4f * dt;
+        }
+    }
+}

@@ -1,0 +1,58 @@
+/* Subtle.kop — perbandingan constant-time (anti timing side-channel).
+ *
+ * Verifikasi MAC/tag/signature TIDAK boleh keluar lebih awal saat byte
+ * pertama berbeda: waktu eksekusi membocorkan berapa byte awal yang
+ * sudah benar, cukup untuk memalsukan tag byte demi byte. Fungsi di sini
+ * selalu membaca seluruh panjang data.
+ *
+ *   Subtle.eq(a, b)       → 1 bila int[] identik (panjang + isi)
+ *   Subtle.eqStr(a, b)    → 1 bila String identik
+ *   Subtle.eqPrefix(a,b,n)→ 1 bila n byte pertama sama
+ *   Subtle.select(m, x, y)→ x bila m != 0, y bila m == 0 (tanpa cabang data)
+ */
+
+class Subtle {
+
+    static int eq(int[] a, int[] b) {
+        int n = a.length;
+        if (b.length > n) n = b.length;
+        int d = a.length ^ b.length;
+        for (int i = 0; i < n; i++) {
+            int x = 0;
+            int y = 0;
+            if (i < a.length) x = a[i] & 255;
+            if (i < b.length) y = b[i] & 255;
+            d = d | (x ^ y);
+        }
+        return d == 0 ? 1 : 0;
+    }
+
+    static int eqStr(String a, String b) {
+        int n = a.length;
+        if (b.length > n) n = b.length;
+        int d = a.length ^ b.length;
+        for (int i = 0; i < n; i++) {
+            int x = 0;
+            int y = 0;
+            if (i < a.length) x = a[i] & 255;
+            if (i < b.length) y = b[i] & 255;
+            d = d | (x ^ y);
+        }
+        return d == 0 ? 1 : 0;
+    }
+
+    static int eqPrefix(int[] a, int[] b, int n) {
+        if (n < 0) return 0;
+        if (a.length < n || b.length < n) return 0;
+        int d = 0;
+        for (int i = 0; i < n; i++) d = d | ((a[i] & 255) ^ (b[i] & 255));
+        return d == 0 ? 1 : 0;
+    }
+
+    /* mask diperlakukan sebagai boolean: != 0 → x */
+    static int select(int mask, int x, int y) {
+        int m = 0;
+        if (mask != 0) m = -1;                 /* semua bit 1 */
+        return (x & m) | (y & ~m);
+    }
+}

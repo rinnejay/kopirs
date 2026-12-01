@@ -1,0 +1,696 @@
+// render/backend/RenderBackend.kop — antarmuka render + resource table (Fase 5).
+//
+// Kopi tak punya interface/inheritance, jadi "interface" di sini adalah
+// class dasar konkret dengan dispatch id backend (0=NULL, 1=GLES,
+// 2=VULKAN) dan tabel resource integer (handle = indeks+1, 0 = invalid).
+// Backend nyata (NullBackend/GLESBackend/VulkanBackend) membungkus
+// instance class ini dan memanggil primitif JNI di host.
+//
+// Semua method mengembalikan int (0 = OK, <0 = error) supaya bisa
+// diuji tanpa GPU. Statistik (drawCount, vertexCount, resourceCount)
+// dipakai assertion test.
+
+import Caps;
+
+class RenderConfig {
+    int width;
+    int height;
+    int vsync;          // 0/1
+    int fullscreen;     // 0/1
+    int samples;        // MSAA 0/2/4
+    String title;
+
+    RenderConfig() {
+        this.width = 1280;
+        this.height = 720;
+        this.vsync = 1;
+        this.fullscreen = 0;
+        this.samples = 0;
+        this.title = "Kopi";
+    }
+}
+
+class RenderBackend {
+    static int NULL_BACKEND() { return 0; }
+    static int GLES() { return 1; }
+    static int VULKAN() { return 2; }
+    static int BAD_BACKEND() { return -99; }
+
+    // format tekstur
+    static int FMT_RGBA8() { return 0; }
+    static int FMT_RGBA4444() { return 1; }
+    static int FMT_R8() { return 2; }
+
+    // usage buffer
+    static int USAGE_VERTEX() { return 1; }
+    static int USAGE_INDEX() { return 2; }
+    static int USAGE_UNIFORM() { return 4; }
+
+    int id;
+    int width;
+    int height;
+    int initialized;
+    int frameNo;
+    int clearColor;
+    float clearDepth;
+    int clearStencil;
+    int drawCount;
+    int vertexCount;
+    int indexCount;
+    int[] frameLog;
+    int frameLogCount;
+
+    // viewport / scissor
+    int vpX;
+    int vpY;
+    int vpW;
+    int vpH;
+    int scX;
+    int scY;
+    int scW;
+    int scH;
+    int scissorOn;
+
+    // pipelines
+    int[] pipeAlive;
+    int[] pipeNative;
+    int pipeCount;
+    int pipeCap;
+    int boundPipeline;
+
+    // buffers
+    int[] bufAlive;
+    int[] bufSize;
+    int[] bufUsage;
+    int[] bufNative;
+    int bufCount;
+    int bufCap;
+
+    // textures
+    int[] texAlive;
+    int[] texW;
+    int[] texH;
+    int[] texFmt;
+    int[] texNative;
+    int texCount;
+    int texCap;
+
+    // descriptor set layout / pool / set
+    int[] dslAlive;
+    int dslCount;
+    int dslCap;
+    int[] poolAlive;
+    int[] poolSets;
+    int poolCount;
+    int poolCap;
+    int[] setAlive;
+    int[] setPool;
+    int[] setLayout;
+    int setCount;
+    int setCap;
+
+    int presentCount;
+    int waitIdleCount;
+    int shaderCompiles;
+    int frameBegun;
+    int nativeReady;
+
+    RenderBackend(int backendId) {
+        this.id = backendId;
+        this.width = 1280;
+        this.height = 720;
+        this.initialized = 0;
+        this.frameNo = 0;
+        this.clearColor = -16777216;      // 0xFF000000
+        this.clearDepth = 1.0f;
+        this.clearStencil = 0;
+        this.drawCount = 0;
+        this.vertexCount = 0;
+        this.indexCount = 0;
+        this.frameLog = new int[8];
+        this.frameLogCount = 0;
+        this.vpX = 0; this.vpY = 0;
+        this.vpW = 1280; this.vpH = 720;
+        this.scX = 0; this.scY = 0;
+        this.scW = 1280; this.scH = 720;
+        this.scissorOn = 0;
+        this.pipeCap = 16;
+        this.pipeAlive = new int[17];
+        this.pipeNative = new int[17];
+        this.pipeCount = 0;
+        this.boundPipeline = 0;
+        this.bufCap = 32;
+        this.bufAlive = new int[33];
+        this.bufSize = new int[33];
+        this.bufUsage = new int[33];
+        this.bufNative = new int[33];
+        this.bufCount = 0;
+        this.texCap = 32;
+        this.texAlive = new int[33];
+        this.texW = new int[33];
+        this.texH = new int[33];
+        this.texFmt = new int[33];
+        this.texNative = new int[33];
+        this.texCount = 0;
+        this.dslCap = 16;
+        this.dslAlive = new int[17];
+        this.dslCount = 0;
+        this.poolCap = 8;
+        this.poolAlive = new int[9];
+        this.poolSets = new int[9];
+        this.poolCount = 0;
+        this.setCap = 32;
+        this.setAlive = new int[33];
+        this.setPool = new int[33];
+        this.setLayout = new int[33];
+        this.setCount = 0;
+        this.presentCount = 0;
+        this.waitIdleCount = 0;
+        this.shaderCompiles = 0;
+        this.frameBegun = 0;
+        this.nativeReady = 0;
+    }
+
+    // buat backend; id -99 = backend tak dikenal
+    static RenderBackend make(int backendId, RenderConfig cfg) {
+        if (backendId != 0 && backendId != 1 && backendId != 2)
+            return new RenderBackend(-99);
+        RenderBackend rb = new RenderBackend(backendId);
+        rb.width = cfg.width;
+        rb.height = cfg.height;
+        rb.vpW = cfg.width;
+        rb.vpH = cfg.height;
+        rb.scW = cfg.width;
+        rb.scH = cfg.height;
+        return rb;
+    }
+
+    // ── lifecycle ────────────────────────────────────────────────
+
+    int init() {
+        if (this.initialized != 0) return 0;
+        if (this.width <= 0 || this.height <= 0) return -1;
+        this.initialized = 1;
+        /* Sambungkan langsung ke GPU native VM (tanpa Java). Bila
+         * inisialisasi gagal, engine tetap memakai tabel resource
+         * software sehingga hasil a64/VM identik. */
+        if (this.id == 1 && Caps.hasGl()) {
+            if (Net.glInit(0, this.width, this.height) == 1) this.nativeReady = 1;
+        } else if (this.id == 2 && Caps.hasVk()) {
+            if (Net.vkInit(0, this.width, this.height) == 1) this.nativeReady = 1;
+        }
+        return 0;
+    }
+
+    int shutdown() {
+        if (this.initialized == 0) return -1;
+        if (this.nativeReady != 0) {
+            if (this.id == 1) Net.glShutdown();
+            else if (this.id == 2) Net.vkShutdown();
+            this.nativeReady = 0;
+        }
+        this.initialized = 0;
+        this.pipeCount = 0;
+        this.bufCount = 0;
+        this.texCount = 0;
+        this.dslCount = 0;
+        this.poolCount = 0;
+        this.setCount = 0;
+        this.boundPipeline = 0;
+        return 0;
+    }
+
+    int isInit() { return this.initialized; }
+
+    int beginFrame() {
+        if (this.initialized == 0) return -1;
+        this.frameBegun = 1;
+        this.drawCount = 0;
+        this.vertexCount = 0;
+        this.indexCount = 0;
+        this.frameLogCount = 0;
+        return 0;
+    }
+
+    int endFrame() {
+        if (this.initialized == 0) return -1;
+        this.frameBegun = 0;
+        return 0;
+    }
+
+    int present() {
+        if (this.initialized == 0) return -1;
+        if (this.nativeReady != 0) {
+            if (this.id == 1) Net.glPresent();
+            else if (this.id == 2) Net.vkPresent();
+        }
+        this.presentCount = this.presentCount + 1;
+        return 0;
+    }
+
+    int waitIdle() {
+        if (this.initialized == 0) return -1;
+        this.waitIdleCount = this.waitIdleCount + 1;
+        return 0;
+    }
+
+    // ── state ────────────────────────────────────────────────────
+
+    int setViewport(int x, int y, int w, int h) {
+        if (w <= 0 || h <= 0) return -1;
+        this.vpX = x; this.vpY = y; this.vpW = w; this.vpH = h;
+        if (this.nativeReady != 0) {
+            if (this.id == 1) Net.glSetViewport(x, y, w, h);
+            else if (this.id == 2) Net.vkSetViewport(x, y, w, h);
+        }
+        return 0;
+    }
+
+    int setScissor(int x, int y, int w, int h) {
+        if (w <= 0 || h <= 0) return -1;
+        this.scX = x; this.scY = y; this.scW = w; this.scH = h;
+        this.scissorOn = 1;
+        return 0;
+    }
+
+    int disableScissor() { this.scissorOn = 0; return 0; }
+
+    // clear biasa (kompatibel Fase 5 awal)
+    int clear(int rgba) {
+        if (this.initialized == 0) return -1;
+        this.clearColor = rgba;
+        this.frameNo = this.frameNo + 1;
+        this.drawCount = 0;
+        this.vertexCount = 0;
+        this.indexCount = 0;
+        this.frameLogCount = 0;
+        if (this.nativeReady != 0) {
+            if (this.id == 1) Net.glClear(rgba);
+            else if (this.id == 2) Net.vkClear(rgba);
+        }
+        return 0;
+    }
+
+    // clear dengan depth + stencil
+    int clearEx(int rgba, float depth, int stencil) {
+        int r = this.clear(rgba);
+        if (r != 0) return r;
+        if (depth < 0.0f) depth = 0.0f;
+        if (depth > 1.0f) depth = 1.0f;
+        this.clearDepth = depth;
+        this.clearStencil = stencil;
+        return 0;
+    }
+
+    // ── draw primitive (kompatibel Fase 5 awal) ──────────────────
+
+    int drawRect(int x, int y, int w, int h, int rgba) {
+        if (this.initialized == 0) return -1;
+        this.drawCount = this.drawCount + 1;
+        this.vertexCount = this.vertexCount + 4;
+        this.logDraw(1, x, y, w, h, rgba);
+        return 0;
+    }
+
+    int drawCircle(int cx, int cy, int r, int rgba) {
+        if (this.initialized == 0) return -1;
+        this.drawCount = this.drawCount + 1;
+        this.vertexCount = this.vertexCount + 4;
+        this.logDraw(2, cx, cy, r, 0, rgba);
+        return 0;
+    }
+
+    int drawLine(int x1, int y1, int x2, int y2, int rgba) {
+        if (this.initialized == 0) return -1;
+        this.drawCount = this.drawCount + 1;
+        this.vertexCount = this.vertexCount + 2;
+        this.logDraw(3, x1, y1, x2, y2, rgba);
+        return 0;
+    }
+
+    int drawText(int x, int y, String text, int rgba) {
+        if (this.initialized == 0) return -1;
+        this.drawCount = this.drawCount + 1;
+        this.logDraw(4, x, y, 0, 0, rgba);
+        return 0;
+    }
+
+    // ── pipeline ─────────────────────────────────────────────────
+
+    int createPipeline(String vertShader, String fragShader, int layout) {
+        if (this.initialized == 0) return -1;
+        if (vertShader.length == 0 || fragShader.length == 0) return -2;
+        if (this.pipeCount >= this.pipeCap) this.growPipelines();
+        this.pipeCount = this.pipeCount + 1;
+        this.pipeAlive[this.pipeCount] = 1;
+        this.shaderCompiles = this.shaderCompiles + 2;
+        if (this.nativeReady != 0) {
+            if (this.id == 1) {
+                this.pipeNative[this.pipeCount] = Net.glCreateProgram(vertShader, fragShader);
+            } else if (this.id == 2) {
+                this.pipeNative[this.pipeCount] = Net.vkCreatePipeline(vertShader, fragShader, layout);
+            }
+        }
+        return this.pipeCount;
+    }
+
+    int destroyPipeline(int p) {
+        if (!this.pipeValid(p)) return -1;
+        this.pipeAlive[p] = 0;
+        if (this.boundPipeline == p) this.boundPipeline = 0;
+        return 0;
+    }
+
+    int bindPipeline(int p) {
+        if (!this.pipeValid(p)) return -1;
+        this.boundPipeline = p;
+        return 0;
+    }
+
+    int getBoundPipeline() { return this.boundPipeline; }
+    boolean pipeValid(int p) { return p > 0 && p <= this.pipeCap && this.pipeAlive[p] != 0; }
+
+    void growPipelines() {
+        int nc = this.pipeCap * 2;
+        int[] na = new int[nc + 1];
+        int[] nn = new int[nc + 1];
+        int i = 0;
+        while (i <= this.pipeCap) {
+            na[i] = this.pipeAlive[i];
+            nn[i] = this.pipeNative[i];
+            i = i + 1;
+        }
+        this.pipeAlive = na;
+        this.pipeNative = nn;
+        this.pipeCap = nc;
+    }
+
+    // ── buffer ───────────────────────────────────────────────────
+
+    int createBuffer(int usage, int size) {
+        if (this.initialized == 0) return -1;
+        if (size <= 0) return -2;
+        if (this.bufCount >= this.bufCap) this.growBuffers();
+        this.bufCount = this.bufCount + 1;
+        this.bufAlive[this.bufCount] = 1;
+        this.bufSize[this.bufCount] = size;
+        this.bufUsage[this.bufCount] = usage;
+        if (this.nativeReady != 0) {
+            int kind = usage == 2 ? 2 : 1;
+            int nf = (size + 3) / 4;
+            float[] zero = new float[nf];
+            if (this.id == 1) {
+                this.bufNative[this.bufCount] = Net.glCreateBuffer(kind, nf, zero);
+            } else if (this.id == 2) {
+                this.bufNative[this.bufCount] = Net.vkCreateBuffer(kind, nf, zero);
+            }
+        }
+        return this.bufCount;
+    }
+
+    int destroyBuffer(int b) {
+        if (!this.bufValid(b)) return -1;
+        this.bufAlive[b] = 0;
+        return 0;
+    }
+
+    int updateBuffer(int b, int offset, int[] data) {
+        if (!this.bufValid(b)) return -1;
+        if (data.length == 0) return 0;
+        if (offset < 0) return -2;
+        int bytes = data.length * 4;
+        if (offset + bytes > this.bufSize[b]) return -3;
+        if (this.nativeReady != 0 && this.bufNative[b] > 0) {
+            float[] f = new float[data.length];
+            int i = 0;
+            while (i < data.length) {
+                f[i] = (float)data[i];
+                i = i + 1;
+            }
+            if (this.id == 1) Net.glUpdateBuffer(this.bufNative[b], offset / 4, f);
+            else if (this.id == 2) Net.vkUpdateBuffer(this.bufNative[b], offset / 4, f);
+        }
+        return bytes;
+    }
+
+    int bufferSize(int b) { if (!this.bufValid(b)) return -1; return this.bufSize[b]; }
+    boolean bufValid(int b) { return b > 0 && b <= this.bufCap && this.bufAlive[b] != 0; }
+
+    void growBuffers() {
+        int nc = this.bufCap * 2;
+        int[] aa = new int[nc + 1];
+        int[] as = new int[nc + 1];
+        int[] au = new int[nc + 1];
+        int[] an = new int[nc + 1];
+        int i = 0;
+        while (i <= this.bufCap) {
+            aa[i] = this.bufAlive[i];
+            as[i] = this.bufSize[i];
+            au[i] = this.bufUsage[i];
+            an[i] = this.bufNative[i];
+            i = i + 1;
+        }
+        this.bufAlive = aa;
+        this.bufSize = as;
+        this.bufUsage = au;
+        this.bufNative = an;
+        this.bufCap = nc;
+    }
+
+    // ── tekstur ──────────────────────────────────────────────────
+
+    int createTexture(int w, int h, int fmt) {
+        if (this.initialized == 0) return -1;
+        if (w <= 0 || h <= 0) return -2;
+        if (this.texCount >= this.texCap) this.growTextures();
+        this.texCount = this.texCount + 1;
+        this.texAlive[this.texCount] = 1;
+        this.texW[this.texCount] = w;
+        this.texH[this.texCount] = h;
+        this.texFmt[this.texCount] = fmt;
+        if (this.nativeReady != 0) {
+            int[] empty = new int[0];
+            if (this.id == 1) {
+                this.texNative[this.texCount] = Net.glCreateTexture(w, h, fmt, empty);
+            } else if (this.id == 2) {
+                this.texNative[this.texCount] = Net.vkCreateTexture(w, h, fmt, empty);
+            }
+        }
+        return this.texCount;
+    }
+
+    int destroyTexture(int t) {
+        if (!this.texValid(t)) return -1;
+        this.texAlive[t] = 0;
+        return 0;
+    }
+
+    int updateTexture(int t, int[] data, int w, int h) {
+        if (!this.texValid(t)) return -1;
+        if (w <= 0 || h <= 0) return -2;
+        if (w > this.texW[t] || h > this.texH[t]) return -3;
+        if (data.length < w * h) return -4;
+        return w * h;
+    }
+
+    int textureWidth(int t) { if (!this.texValid(t)) return -1; return this.texW[t]; }
+    int textureHeight(int t) { if (!this.texValid(t)) return -1; return this.texH[t]; }
+    int textureFormat(int t) { if (!this.texValid(t)) return -1; return this.texFmt[t]; }
+    boolean texValid(int t) { return t > 0 && t <= this.texCap && this.texAlive[t] != 0; }
+
+    void growTextures() {
+        int nc = this.texCap * 2;
+        int[] aa = new int[nc + 1];
+        int[] aw = new int[nc + 1];
+        int[] ah = new int[nc + 1];
+        int[] af = new int[nc + 1];
+        int[] an = new int[nc + 1];
+        int i = 0;
+        while (i <= this.texCap) {
+            aa[i] = this.texAlive[i];
+            aw[i] = this.texW[i];
+            ah[i] = this.texH[i];
+            af[i] = this.texFmt[i];
+            an[i] = this.texNative[i];
+            i = i + 1;
+        }
+        this.texAlive = aa;
+        this.texW = aw;
+        this.texH = ah;
+        this.texFmt = af;
+        this.texNative = an;
+        this.texCap = nc;
+    }
+
+    // ── descriptor set ───────────────────────────────────────────
+
+    int createDescriptorSetLayout(int bindingCount) {
+        if (this.initialized == 0) return -1;
+        if (bindingCount <= 0) return -2;
+        if (this.dslCount >= this.dslCap) this.growLayouts();
+        this.dslCount = this.dslCount + 1;
+        this.dslAlive[this.dslCount] = 1;
+        return this.dslCount;
+    }
+
+    int createDescriptorPool(int maxSets) {
+        if (this.initialized == 0) return -1;
+        if (maxSets <= 0) return -2;
+        if (this.poolCount >= this.poolCap) this.growPools();
+        this.poolCount = this.poolCount + 1;
+        this.poolAlive[this.poolCount] = 1;
+        this.poolSets[this.poolCount] = maxSets;
+        return this.poolCount;
+    }
+
+    int allocateDescriptorSet(int pool, int layout) {
+        if (pool <= 0 || pool > this.poolCap || this.poolAlive[pool] == 0) return -1;
+        if (layout <= 0 || layout > this.dslCap || this.dslAlive[layout] == 0) return -2;
+        int used = 0;
+        int i = 1;
+        while (i <= this.setCount) {
+            if (this.setAlive[i] != 0 && this.setPool[i] == pool) used = used + 1;
+            i = i + 1;
+        }
+        if (used >= this.poolSets[pool]) return -3;
+        if (this.setCount >= this.setCap) this.growSets();
+        this.setCount = this.setCount + 1;
+        this.setAlive[this.setCount] = 1;
+        this.setPool[this.setCount] = pool;
+        this.setLayout[this.setCount] = layout;
+        return this.setCount;
+    }
+
+    int updateDescriptorSet(int set, int[] writes) {
+        if (set <= 0 || set > this.setCap || this.setAlive[set] == 0) return -1;
+        return writes.length;
+    }
+
+    int freeDescriptorSet(int set) {
+        if (set <= 0 || set > this.setCap || this.setAlive[set] == 0) return -1;
+        this.setAlive[set] = 0;
+        return 0;
+    }
+
+    void growLayouts() {
+        int nc = this.dslCap * 2;
+        int[] na = new int[nc + 1];
+        int i = 0;
+        while (i <= this.dslCap) { na[i] = this.dslAlive[i]; i = i + 1; }
+        this.dslAlive = na;
+        this.dslCap = nc;
+    }
+
+    void growPools() {
+        int nc = this.poolCap * 2;
+        int[] aa = new int[nc + 1];
+        int[] as = new int[nc + 1];
+        int i = 0;
+        while (i <= this.poolCap) { aa[i] = this.poolAlive[i]; as[i] = this.poolSets[i]; i = i + 1; }
+        this.poolAlive = aa;
+        this.poolSets = as;
+        this.poolCap = nc;
+    }
+
+    void growSets() {
+        int nc = this.setCap * 2;
+        int[] aa = new int[nc + 1];
+        int[] ap = new int[nc + 1];
+        int[] al = new int[nc + 1];
+        int i = 0;
+        while (i <= this.setCap) {
+            aa[i] = this.setAlive[i];
+            ap[i] = this.setPool[i];
+            al[i] = this.setLayout[i];
+            i = i + 1;
+        }
+        this.setAlive = aa;
+        this.setPool = ap;
+        this.setLayout = al;
+        this.setCap = nc;
+    }
+
+    // ── draw terindeks / instanced ───────────────────────────────
+
+    int drawIndexed(int pipeline, int vb, int ib, int count, int instances) {
+        if (this.initialized == 0) return -1;
+        if (!this.pipeValid(pipeline)) return -2;
+        if (!this.bufValid(vb) || !this.bufValid(ib)) return -3;
+        if (count <= 0 || instances <= 0) return -4;
+        int r = this.bindPipeline(pipeline);
+        if (r != 0) return r;
+        this.drawCount = this.drawCount + 1;
+        this.indexCount = this.indexCount + count;
+        this.vertexCount = this.vertexCount + count * instances;
+        this.logDraw(5, count, instances, 0, 0, 0);
+        if (this.nativeReady != 0 && this.pipeNative[pipeline] > 0 &&
+            this.bufNative[vb] > 0 && this.bufNative[ib] > 0) {
+            if (this.id == 1) {
+                Net.glDrawIndexed(this.pipeNative[pipeline], this.bufNative[vb],
+                                  this.bufNative[ib], count, instances);
+            } else if (this.id == 2) {
+                Net.vkDrawIndexed(this.pipeNative[pipeline], this.bufNative[vb],
+                                  this.bufNative[ib], count, instances, 0, 0, 0);
+            }
+        }
+        return 0;
+    }
+
+    int draw(int pipeline, int vcount, int instances, int firstVertex, int firstInstance) {
+        if (this.initialized == 0) return -1;
+        if (!this.pipeValid(pipeline)) return -2;
+        if (vcount <= 0 || instances <= 0) return -3;
+        int r = this.bindPipeline(pipeline);
+        if (r != 0) return r;
+        this.drawCount = this.drawCount + 1;
+        this.vertexCount = this.vertexCount + vcount * instances;
+        this.logDraw(6, vcount, instances, firstVertex, firstInstance, 0);
+        return 0;
+    }
+
+    // ── statistik / query ────────────────────────────────────────
+
+    int getDrawCount() { return this.drawCount; }
+    int getFrameNo() { return this.frameNo; }
+    int getClearColor() { return this.clearColor; }
+    int getVertexCount() { return this.vertexCount; }
+    int getIndexCount() { return this.indexCount; }
+    int getPresentCount() { return this.presentCount; }
+    int getWaitIdleCount() { return this.waitIdleCount; }
+    int getShaderCompiles() { return this.shaderCompiles; }
+    int pipelineCount() { return this.pipeCount; }
+    int bufferCount() { return this.bufCount; }
+    int textureCount() { return this.texCount; }
+
+    // resource yang masih hidup (leak test)
+    int liveResources() {
+        int n = 0;
+        int i = 1;
+        while (i <= this.pipeCap) { if (this.pipeAlive[i] != 0) n = n + 1; i = i + 1; }
+        i = 1;
+        while (i <= this.bufCap) { if (this.bufAlive[i] != 0) n = n + 1; i = i + 1; }
+        i = 1;
+        while (i <= this.texCap) { if (this.texAlive[i] != 0) n = n + 1; i = i + 1; }
+        i = 1;
+        while (i <= this.setCap) { if (this.setAlive[i] != 0) n = n + 1; i = i + 1; }
+        return n;
+    }
+
+    // log draw terakhir (kompatibel test): out[0..5]
+    int lastDraw(int[] out) {
+        if (this.frameLogCount == 0) return 0;
+        int i = 0;
+        while (i < 6) { out[i] = this.frameLog[i]; i = i + 1; }
+        return out[0];
+    }
+
+    void logDraw(int code, int p1, int p2, int p3, int p4, int color) {
+        this.frameLog[0] = code;
+        this.frameLog[1] = p1;
+        this.frameLog[2] = p2;
+        this.frameLog[3] = p3;
+        this.frameLog[4] = p4;
+        this.frameLog[5] = color;
+        this.frameLogCount = 6;
+    }
+}

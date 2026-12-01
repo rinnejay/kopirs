@@ -1,0 +1,512 @@
+// ui/Anim.kop — mesin animasi UI + katalog preset.
+//
+// Satu widget punya track animasi generik: fade, slide, scale, pop,
+// bounce, pulse, shake, glow, ripple, flip, wobble, breathe, flash,
+// shimmer, drop, rise, zoom, swing, elastic, spring.
+// Nama preset = keluarga + varian (in/out/arah/loop/fast/slow/soft/hard),
+// jadi katalog berisi 20 x 20 = 400 tipe yang semuanya benar-benar
+// dihitung oleh tick() dan dirender oleh UIRenderer.
+//
+// Easing: 33 kurva (quad/cubic/quart/quint/sine/expo/circ/back/elastic/
+// bounce + linear/smoothstep). Tidak ada alokasi per frame.
+
+import Widget;
+import F;
+import Str;
+
+class Anim {
+    // ── easing ──────────────────────────────────────────────────
+    static int LINEAR() { return 0; }
+    static int IN_QUAD() { return 1; }
+    static int OUT_QUAD() { return 2; }
+    static int IN_OUT_QUAD() { return 3; }
+    static int IN_CUBIC() { return 4; }
+    static int OUT_CUBIC() { return 5; }
+    static int IN_OUT_CUBIC() { return 6; }
+    static int IN_QUART() { return 7; }
+    static int OUT_QUART() { return 8; }
+    static int IN_OUT_QUART() { return 9; }
+    static int IN_QUINT() { return 10; }
+    static int OUT_QUINT() { return 11; }
+    static int IN_OUT_QUINT() { return 12; }
+    static int IN_SINE() { return 13; }
+    static int OUT_SINE() { return 14; }
+    static int IN_OUT_SINE() { return 15; }
+    static int IN_EXPO() { return 16; }
+    static int OUT_EXPO() { return 17; }
+    static int IN_OUT_EXPO() { return 18; }
+    static int IN_CIRC() { return 19; }
+    static int OUT_CIRC() { return 20; }
+    static int IN_OUT_CIRC() { return 21; }
+    static int IN_BACK() { return 22; }
+    static int OUT_BACK() { return 23; }
+    static int IN_OUT_BACK() { return 24; }
+    static int IN_ELASTIC() { return 25; }
+    static int OUT_ELASTIC() { return 26; }
+    static int IN_OUT_ELASTIC() { return 27; }
+    static int IN_BOUNCE() { return 28; }
+    static int OUT_BOUNCE() { return 29; }
+    static int IN_OUT_BOUNCE() { return 30; }
+    static int SMOOTH() { return 31; }
+    static int SMOOTHER() { return 32; }
+
+    static int easeCount() { return 33; }
+
+    static String easeName(int i) {
+        if (i == 0) return "linear";
+        if (i == 1) return "in-quad";
+        if (i == 2) return "out-quad";
+        if (i == 3) return "in-out-quad";
+        if (i == 4) return "in-cubic";
+        if (i == 5) return "out-cubic";
+        if (i == 6) return "in-out-cubic";
+        if (i == 7) return "in-quart";
+        if (i == 8) return "out-quart";
+        if (i == 9) return "in-out-quart";
+        if (i == 10) return "in-quint";
+        if (i == 11) return "out-quint";
+        if (i == 12) return "in-out-quint";
+        if (i == 13) return "in-sine";
+        if (i == 14) return "out-sine";
+        if (i == 15) return "in-out-sine";
+        if (i == 16) return "in-expo";
+        if (i == 17) return "out-expo";
+        if (i == 18) return "in-out-expo";
+        if (i == 19) return "in-circ";
+        if (i == 20) return "out-circ";
+        if (i == 21) return "in-out-circ";
+        if (i == 22) return "in-back";
+        if (i == 23) return "out-back";
+        if (i == 24) return "in-out-back";
+        if (i == 25) return "in-elastic";
+        if (i == 26) return "out-elastic";
+        if (i == 27) return "in-out-elastic";
+        if (i == 28) return "in-bounce";
+        if (i == 29) return "out-bounce";
+        if (i == 30) return "in-out-bounce";
+        if (i == 31) return "smooth";
+        return "smoother";
+    }
+
+    static float ease(int kind, float t) {
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+        float p = F.PI();
+        float t2 = t * t;
+        float t3 = t2 * t;
+        float t4 = t3 * t;
+        float t5 = t4 * t;
+        if (kind == 0) return t;
+        if (kind == 1) return t2;
+        if (kind == 2) { float u = 1.0f - t; return 1.0f - u * u; }
+        if (kind == 3) {
+            if (t < 0.5f) return 2.0f * t2;
+            float u = -2.0f * t + 2.0f;
+            return 1.0f - u * u * 0.5f;
+        }
+        if (kind == 4) return t3;
+        if (kind == 5) { float u = 1.0f - t; return 1.0f - u * u * u; }
+        if (kind == 6) {
+            if (t < 0.5f) return 4.0f * t3;
+            float u = -2.0f * t + 2.0f;
+            return 1.0f - u * u * u * 0.5f;
+        }
+        if (kind == 7) return t4;
+        if (kind == 8) { float u = 1.0f - t; return 1.0f - u * u * u * u; }
+        if (kind == 9) {
+            if (t < 0.5f) return 8.0f * t4;
+            float u = -2.0f * t + 2.0f;
+            return 1.0f - u * u * u * u * 0.5f;
+        }
+        if (kind == 10) return t5;
+        if (kind == 11) { float u = 1.0f - t; return 1.0f - u * u * u * u * u; }
+        if (kind == 12) {
+            if (t < 0.5f) return 16.0f * t5;
+            float u = -2.0f * t + 2.0f;
+            return 1.0f - u * u * u * u * u * 0.5f;
+        }
+        if (kind == 13) return 1.0f - F.cos(t * p * 0.5f);
+        if (kind == 14) return F.sin(t * p * 0.5f);
+        if (kind == 15) return 0.0f - (F.cos(p * t) - 1.0f) * 0.5f;
+        if (kind == 16) {
+            if (t == 0.0f) return 0.0f;
+            return F.powf(2.0f, 10.0f * t - 10.0f);
+        }
+        if (kind == 17) {
+            if (t == 1.0f) return 1.0f;
+            return 1.0f - F.powf(2.0f, -10.0f * t);
+        }
+        if (kind == 18) {
+            if (t == 0.0f) return 0.0f;
+            if (t == 1.0f) return 1.0f;
+            if (t < 0.5f) return 0.5f * F.powf(2.0f, 20.0f * t - 10.0f);
+            return 1.0f - 0.5f * F.powf(2.0f, -20.0f * t + 10.0f);
+        }
+        if (kind == 19) return 1.0f - F.sqrt(1.0f - t2);
+        if (kind == 20) {
+            float u = t - 1.0f;
+            return F.sqrt(1.0f - u * u);
+        }
+        if (kind == 21) {
+            if (t < 0.5f) return (1.0f - F.sqrt(1.0f - 4.0f * t2)) * 0.5f;
+            float u = -2.0f * t + 2.0f;
+            return (F.sqrt(1.0f - u * u) + 1.0f) * 0.5f;
+        }
+        float c1 = 1.70158f;
+        float c3 = c1 + 1.0f;
+        if (kind == 22) return c3 * t3 - c1 * t2;
+        if (kind == 23) {
+            float u = t - 1.0f;
+            return 1.0f + c3 * u * u * u + c1 * u * u;
+        }
+        if (kind == 24) {
+            float k = 1.525f;
+            if (t < 0.5f) {
+                float u = 2.0f * t;
+                return 0.5f * (u * u * ((k + 1.0f) * u - k));
+            }
+            float u = 2.0f * t - 2.0f;
+            return 0.5f * (u * u * ((k + 1.0f) * u + k) + 2.0f);
+        }
+        float c4 = F.PI2() / 3.0f;
+        if (kind == 25) {
+            if (t == 0.0f) return 0.0f;
+            if (t == 1.0f) return 1.0f;
+            return 0.0f - F.powf(2.0f, 10.0f * t - 10.0f) *
+                          F.sin((t * 10.0f - 10.75f) * c4);
+        }
+        if (kind == 26) {
+            if (t == 0.0f) return 0.0f;
+            if (t == 1.0f) return 1.0f;
+            return F.powf(2.0f, -10.0f * t) *
+                   F.sin((t * 10.0f - 0.75f) * c4) + 1.0f;
+        }
+        if (kind == 27) {
+            if (t == 0.0f) return 0.0f;
+            if (t == 1.0f) return 1.0f;
+            float c5 = F.PI2() / 4.5f;
+            if (t < 0.5f) {
+                return 0.0f - 0.5f * F.powf(2.0f, 20.0f * t - 10.0f) *
+                              F.sin((20.0f * t - 11.125f) * c5);
+            }
+            return 0.5f * F.powf(2.0f, -20.0f * t + 10.0f) *
+                   F.sin((20.0f * t - 11.125f) * c5) + 1.0f;
+        }
+        if (kind == 28) {
+            float n = 7.5625f;
+            float d = 2.75f;
+            if (t < 1.0f / d) return n * t * t;
+            if (t < 2.0f / d) {
+                float u = t - 1.5f / d;
+                return n * u * u + 0.75f;
+            }
+            if (t < 2.5f / d) {
+                float u = t - 2.25f / d;
+                return n * u * u + 0.9375f;
+            }
+            float u = t - 2.625f / d;
+            return n * u * u + 0.984375f;
+        }
+        if (kind == 29) return 1.0f - Anim.ease(28, 1.0f - t);
+        if (kind == 30) {
+            if (t < 0.5f) return Anim.ease(28, t * 2.0f) * 0.5f;
+            return Anim.ease(29, t * 2.0f - 1.0f) * 0.5f + 0.5f;
+        }
+        if (kind == 31) return t * t * (3.0f - 2.0f * t);
+        return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+    }
+
+    // ── katalog preset ──────────────────────────────────────────
+    static int familyCount() { return 20; }
+    static int variantCount() { return 20; }
+    static int typeCount() { return 400; }
+
+    static String familyName(int f) {
+        if (f == 0) return "fade";
+        if (f == 1) return "slide";
+        if (f == 2) return "scale";
+        if (f == 3) return "pop";
+        if (f == 4) return "bounce";
+        if (f == 5) return "pulse";
+        if (f == 6) return "shake";
+        if (f == 7) return "glow";
+        if (f == 8) return "ripple";
+        if (f == 9) return "flip";
+        if (f == 10) return "wobble";
+        if (f == 11) return "breathe";
+        if (f == 12) return "flash";
+        if (f == 13) return "shimmer";
+        if (f == 14) return "drop";
+        if (f == 15) return "rise";
+        if (f == 16) return "zoom";
+        if (f == 17) return "swing";
+        if (f == 18) return "elastic";
+        return "spring";
+    }
+
+    static String variantName(int v) {
+        if (v == 0) return "in";
+        if (v == 1) return "out";
+        if (v == 2) return "up";
+        if (v == 3) return "down";
+        if (v == 4) return "left";
+        if (v == 5) return "right";
+        if (v == 6) return "in-up";
+        if (v == 7) return "in-down";
+        if (v == 8) return "in-left";
+        if (v == 9) return "in-right";
+        if (v == 10) return "out-up";
+        if (v == 11) return "out-down";
+        if (v == 12) return "out-left";
+        if (v == 13) return "out-right";
+        if (v == 14) return "loop";
+        if (v == 15) return "once";
+        if (v == 16) return "fast";
+        if (v == 17) return "slow";
+        if (v == 18) return "soft";
+        return "hard";
+    }
+
+    static String typeName(int i) {
+        if (i < 0) i = 0;
+        if (i >= 400) i = 399;
+        int f = i / 20;
+        int v = i % 20;
+        return Anim.familyName(f) + "-" + Anim.variantName(v);
+    }
+
+    static int familyOf(String name) {
+        int f = 0;
+        while (f < 20) {
+            if (Str.startsWith(name, Anim.familyName(f))) return f;
+            f = f + 1;
+        }
+        return 0;
+    }
+
+    static String typeFor(String family, String variant) {
+        return family + "-" + variant;
+    }
+
+    // ── kontrol animasi ─────────────────────────────────────────
+
+    static void reset(Widget w) {
+        w.animX = 0.0f;
+        w.animY = 0.0f;
+        w.animScale = 1.0f;
+        w.animScaleX = 1.0f;
+        w.animAlpha = 1.0f;
+        w.animGlow = 0.0f;
+        w.animShimmer = 0.0f;
+    }
+
+    static void stop(Widget w) {
+        w.animPlaying = 0;
+        w.animT = 0.0f;
+        Anim.reset(w);
+    }
+
+    // mainkan preset berdasarkan nama (mis. "pop-in", "slide-left-fast")
+    static void play(Widget w, String name) {
+        int f = Anim.familyOf(name);
+        String[] tk = Str.split(name, "-");
+        int d = 0;
+        int loop = 0;
+        float dur = 0.32f;
+        int e = Anim.OUT_CUBIC();
+        int i = 0;
+        while (i < tk.length) {
+            String s = tk[i];
+            if (s == "out") d = d | 1;
+            else if (s == "up") { d = d | 4 | 8; }
+            else if (s == "down") { d = d | 4; }
+            else if (s == "left") { d = d | 2 | 8; }
+            else if (s == "right") { d = d | 2; }
+            else if (s == "loop") loop = 1;
+            else if (s == "fast") dur = dur * 0.55f;
+            else if (s == "slow") dur = dur * 2.2f;
+            else if (s == "soft") d = d | 16;
+            else if (s == "hard") d = d | 32;
+            i = i + 1;
+        }
+        if (f == 3 || f == 18 || f == 19) e = Anim.OUT_BACK();
+        else if (f == 4) e = Anim.OUT_BOUNCE();
+        else if (f == 5 || f == 11 || f == 12 || f == 13) e = Anim.SMOOTH();
+        else if (f == 6 || f == 10 || f == 17) e = Anim.IN_OUT_SINE();
+        else if (f == 1) e = Anim.OUT_QUART();
+        else if (f == 2 || f == 16) e = Anim.OUT_BACK();
+        else if (f == 14 || f == 15) e = Anim.OUT_BOUNCE();
+        Anim.apply(w, f, d, dur, e, loop);
+    }
+
+    static void playKind(Widget w, int family, float dur, int easing, int dir) {
+        int loop = 0;
+        if (dir < 0) { dir = 0 - dir; loop = 1; }
+        Anim.apply(w, family, dir, dur, easing, loop);
+    }
+
+    static void apply(Widget w, int f, int d, float dur, int e, int loop) {
+        if (f < 0) f = 0;
+        if (f >= 20) f = 19;
+        if (dur <= 0.0f) dur = 0.32f;
+        w.animKind = f + 1;
+        w.animDir = d;
+        w.animDur = dur;
+        w.animEase = e;
+        w.animLoop = loop;
+        w.animT = 0.0f;
+        w.animTime = 0.0f;
+        w.animPlaying = 1;
+        w.animDelayLeft = (float)w.animDelay * 0.001f;
+        Anim.reset(w);
+        if (f == 8) {
+            w.rippleT = 1.0f;
+            w.rippleArmed = 1;
+        }
+    }
+
+    static float amp(int d) {
+        if ((d & 16) != 0) return 0.6f;
+        if ((d & 32) != 0) return 1.45f;
+        return 1.0f;
+    }
+
+    static void compute(Widget w) {
+        int kind = w.animKind - 1;
+        int d = w.animDir;
+        int out = d & 1;
+        float t = w.animT;
+        float e = Anim.ease(w.animEase, t);
+        float a = Anim.amp(d);
+        float m = out != 0 ? e : 1.0f - e;
+        float al = out != 0 ? 1.0f - e : e;
+        Anim.reset(w);
+        if (kind == 0) {
+            w.animAlpha = al;
+        } else if (kind == 1) {
+            float dx = 0.0f;
+            float dy = 0.0f;
+            if ((d & 2) != 0) dx = (d & 8) != 0 ? -1.0f : 1.0f;
+            if ((d & 4) != 0) dy = (d & 8) != 0 ? -1.0f : 1.0f;
+            if (dx == 0.0f && dy == 0.0f) dy = -1.0f;
+            w.animX = dx * 28.0f * a * m;
+            w.animY = dy * 28.0f * a * m;
+            w.animAlpha = al;
+        } else if (kind == 2) {
+            w.animScale = out != 0 ? 1.0f - 0.18f * e : 0.82f + 0.18f * e;
+            w.animAlpha = out != 0 ? 1.0f : e;
+        } else if (kind == 3) {
+            w.animScale = out != 0 ? 0.82f + 0.18f * e : 0.7f + 0.3f * e;
+            w.animAlpha = out != 0 ? 1.0f : e;
+        } else if (kind == 4) {
+            w.animY = -18.0f * a * (1.0f - e);
+            w.animScale = 0.96f + 0.04f * e;
+            w.animAlpha = e;
+        } else if (kind == 5) {
+            w.animScale = 1.0f + 0.07f * a * F.sin(w.animTime * 6.0f);
+        } else if (kind == 6) {
+            w.animX = F.sin(w.animTime * 45.0f) * 6.0f * a * (1.0f - e);
+        } else if (kind == 7) {
+            w.animGlow = 9.0f * a * F.sin(e * F.PI());
+        } else if (kind == 8) {
+            w.rippleT = 1.0f - e;
+            w.rippleArmed = 1;
+        } else if (kind == 9) {
+            w.animScaleX = 1.0f - 0.45f * F.sin(e * F.PI());
+            w.animAlpha = al;
+        } else if (kind == 10) {
+            w.animX = F.sin(e * F.PI() * 5.0f) * 5.0f * a;
+            w.animScale = 1.0f + 0.02f * F.sin(e * F.PI() * 2.0f);
+        } else if (kind == 11) {
+            w.animScale = 1.0f + 0.035f * a * F.sin(w.animTime * 2.2f);
+            w.animAlpha = 0.86f + 0.14f * F.cos(w.animTime * 2.2f);
+        } else if (kind == 12) {
+            w.animAlpha = 0.45f + 0.55f * F.abs(F.cos(w.animTime * 10.0f));
+        } else if (kind == 13) {
+            w.animShimmer = F.abs(F.sin(w.animTime * 5.0f));
+        } else if (kind == 14) {
+            w.animY = -34.0f * a * (1.0f - e);
+            w.animAlpha = e;
+        } else if (kind == 15) {
+            w.animY = 34.0f * a * (1.0f - e);
+            w.animAlpha = e;
+        } else if (kind == 16) {
+            w.animScale = 0.55f + 0.45f * e;
+            w.animAlpha = e;
+        } else if (kind == 17) {
+            w.animX = F.sin(e * F.PI() * 2.0f) * 14.0f * a;
+        } else if (kind == 18) {
+            w.animScale = 0.5f + 0.5f * Anim.ease(Anim.OUT_ELASTIC(), t);
+        } else if (kind == 19) {
+            w.animY = -22.0f * a * (1.0f - e);
+        }
+    }
+
+    // ── tick per frame ──────────────────────────────────────────
+    static float approach(float cur, float target, float k) {
+        if (k > 1.0f) k = 1.0f;
+        return cur + (target - cur) * k;
+    }
+
+    static void state(Widget w, float dt) {
+        float k = dt * 14.0f;
+        if (k > 1.0f) k = 1.0f;
+        w.hoverT = Anim.approach(w.hoverT, w.hovered && w.enabled ? 1.0f : 0.0f, k);
+        w.pressT = Anim.approach(w.pressT, w.pressed ? 1.0f : 0.0f,
+                                 dt * 24.0f > 1.0f ? 1.0f : dt * 24.0f);
+        w.focusT = Anim.approach(w.focusT,
+                                 w.focused && w.canFocus() ? 1.0f : 0.0f,
+                                 dt * 12.0f > 1.0f ? 1.0f : dt * 12.0f);
+        w.knobT = Anim.approach(w.knobT, w.checked != 0 ? 1.0f : 0.0f,
+                                dt * 16.0f > 1.0f ? 1.0f : dt * 16.0f);
+        if (w.rippleT > 0.0f) {
+            w.rippleT = w.rippleT - dt * 1.7f;
+            if (w.rippleT < 0.0f) w.rippleT = 0.0f;
+        }
+    }
+
+    static void tick(Widget w, float dt) {
+        Anim.state(w, dt);
+        if (w.animPlaying == 0) return;
+        w.animTime = w.animTime + dt;
+        if (w.animDelayLeft > 0.0f) {
+            w.animDelayLeft = w.animDelayLeft - dt;
+            if (w.animDelayLeft > 0.0f) return;
+        }
+        float d = w.animDur;
+        if (d <= 0.0f) d = 0.32f;
+        w.animT = w.animT + dt / d;
+        if (w.animT > 1.0f) {
+            if (w.animLoop != 0) {
+                w.animT = w.animT - F.floor(w.animT);
+            } else {
+                w.animT = 1.0f;
+                w.animPlaying = 0;
+            }
+        }
+        Anim.compute(w);
+    }
+
+    static void tickTree(Widget w, float dt) {
+        Anim.tick(w, dt);
+        Widget c = w.firstChild;
+        while (c != w) {
+            Anim.tickTree(c, dt);
+            c = c.nextSibling;
+        }
+    }
+
+    // ── util state interaktif ───────────────────────────────────
+
+    // mulai ripple di koordinat lokal widget
+    static void ripple(Widget w, float lx, float ly) {
+        w.rippleT = 1.0f;
+        w.rippleX = lx;
+        w.rippleY = ly;
+        w.rippleArmed = 1;
+    }
+
+    static float hover(Widget w) { return w.hoverT; }
+    static float press(Widget w) { return w.pressT; }
+    static boolean busy(Widget w) { return w.animPlaying != 0; }
+}

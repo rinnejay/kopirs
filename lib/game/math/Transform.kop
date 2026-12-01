@@ -1,0 +1,182 @@
+import Vec3;
+import Quat;
+import Mat4;
+// Transform.kop — Position + Rotation + Scale (local saja; parent opsional).
+
+class Transform {
+    Vec3 position;
+    Quat rotation;
+    Vec3 scale;
+
+    Transform() {
+        this.position = Vec3.zero();
+        this.rotation = Quat.identity();
+        this.scale = Vec3.one();
+    }
+
+    // ── factories ─────────────────────────────────────────────
+
+    static Transform identity() { return new Transform(); }
+
+    static Transform fromPosition(Vec3 pos) {
+        Transform t = new Transform();
+        t.position = pos;
+        return t;
+    }
+
+    static Transform fromTRS(Vec3 pos, Quat rot, Vec3 scale) {
+        Transform t = new Transform();
+        t.position = pos;
+        t.rotation = rot;
+        t.scale = scale;
+        return t;
+    }
+
+    static Transform fromMat4(Mat4 m) {
+        Transform t = new Transform();
+        t.position = m.getTranslation();
+        t.scale = m.getScale();
+        t.rotation = m.toQuat();
+        return t;
+    }
+
+    // ── matrix ────────────────────────────────────────────────
+
+    Mat4 localMatrix() {
+        return Mat4.compose(this.position, this.rotation, this.scale);
+    }
+
+    Mat4 worldMatrix(Transform parent) {
+        Mat4 pm = parent.localMatrix();
+        Mat4 lm = this.localMatrix();
+        return pm.mul(lm);
+    }
+
+    void setFromMat4(Mat4 m) {
+        this.position = m.getTranslation();
+        this.scale = m.getScale();
+        this.rotation = m.toQuat();
+    }
+
+    // ── translation ───────────────────────────────────────────
+
+    void translate(Vec3 v) { this.position = this.position.add(v); }
+    void translateLocal(Vec3 v) {
+        Vec3 dv = this.rotation.mulVec3(v);
+        this.position = this.position.add(dv);
+    }
+
+    // ── rotation ──────────────────────────────────────────────
+
+    void rotate(Quat q) { this.rotation = q.mul(this.rotation); }
+    void rotateLocal(Quat q) { this.rotation = this.rotation.mul(q); }
+
+    void rotateAround(Vec3 point, Vec3 axis, float angle) {
+        Quat q = Quat.fromAxisAngle(axis, angle);
+        Vec3 delta = this.position.sub(point);
+        delta = q.mulVec3(delta);
+        this.position = point.add(delta);
+        this.rotation = q.mul(this.rotation);
+    }
+
+    void lookAt(Vec3 target, Vec3 up) {
+        Vec3 d = target.sub(this.position);
+        this.rotation = Quat.lookRotation(d, up);
+    }
+
+    // ── scale ─────────────────────────────────────────────────
+
+    void scaleBy(Vec3 s) {
+        float sx = this.scale.x * s.x;
+        float sy = this.scale.y * s.y;
+        float sz = this.scale.z * s.z;
+        this.scale = Vec3.from(sx, sy, sz);
+    }
+    void setScale(float s) { this.scale = Vec3.from(s, s, s); }
+
+    // ── transforms ────────────────────────────────────────────
+
+    Vec3 transformPoint(Vec3 p) {
+        float sx = p.x * this.scale.x;
+        float sy = p.y * this.scale.y;
+        float sz = p.z * this.scale.z;
+        Vec3 scaled = Vec3.from(sx, sy, sz);
+        Vec3 rotated = this.rotation.mulVec3(scaled);
+        return rotated.add(this.position);
+    }
+
+    Vec3 transformVector(Vec3 v) {
+        float sx = v.x * this.scale.x;
+        float sy = v.y * this.scale.y;
+        float sz = v.z * this.scale.z;
+        Vec3 scaled = Vec3.from(sx, sy, sz);
+        return this.rotation.mulVec3(scaled);
+    }
+
+    Vec3 inverseTransformPoint(Vec3 p) {
+        Vec3 translated = p.sub(this.position);
+        Quat inv = this.rotation.inverse();
+        Vec3 rotated = inv.mulVec3(translated);
+        float x = rotated.x / this.scale.x;
+        float y = rotated.y / this.scale.y;
+        float z = rotated.z / this.scale.z;
+        return Vec3.from(x, y, z);
+    }
+
+    // ── direction getters ─────────────────────────────────────
+
+    Vec3 getForward() { return this.rotation.mulVec3(Vec3.forward()); }
+    Vec3 getUp() { return this.rotation.mulVec3(Vec3.up()); }
+    Vec3 getRight() { return this.rotation.mulVec3(Vec3.right()); }
+
+    // ── hierarchy ─────────────────────────────────────────────
+
+    /* world posisi: kumpul dari root ke leaf; parent selalu non-null
+     * (root pakai Transform.identity() sebagai parent) */
+    Vec3 worldPosition(Transform parent) {
+        Vec3 pp = parent.worldPositionSelf();
+        Quat pr = parent.worldRotationSelf();
+        Vec3 ps = parent.worldScaleSelf();
+        float sx = this.position.x * ps.x;
+        float sy = this.position.y * ps.y;
+        float sz = this.position.z * ps.z;
+        Vec3 sp = Vec3.from(sx, sy, sz);
+        Vec3 rp = pr.mulVec3(sp);
+        return pp.add(rp);
+    }
+
+    Quat worldRotation(Transform parent) {
+        Quat pr = parent.worldRotationSelf();
+        return pr.mul(this.rotation);
+    }
+
+    Vec3 worldScale(Transform parent) {
+        Vec3 ps = parent.worldScaleSelf();
+        float sx = ps.x * this.scale.x;
+        float sy = ps.y * this.scale.y;
+        float sz = ps.z * this.scale.z;
+        return Vec3.from(sx, sy, sz);
+    }
+
+    /* varian tanpa parent (identitas) — untuk dipanggil di root */
+    Vec3 worldPositionSelf() { return this.position; }
+    Quat worldRotationSelf() { return this.rotation; }
+    Vec3 worldScaleSelf() { return this.scale; }
+
+    // ── utility ───────────────────────────────────────────────
+
+    Transform copy() {
+        Transform t = new Transform();
+        t.position = Vec3.from(this.position.x, this.position.y, this.position.z);
+        t.rotation = Quat.from(this.rotation.x, this.rotation.y, this.rotation.z, this.rotation.w);
+        t.scale = Vec3.from(this.scale.x, this.scale.y, this.scale.z);
+        return t;
+    }
+
+    boolean equals(Transform other) {
+        return this.position.equals(other.position) &&
+               this.rotation.equals(other.rotation) &&
+               this.scale.equals(other.scale);
+    }
+
+}

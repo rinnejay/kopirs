@@ -1,0 +1,81 @@
+// animation/AnimationTransition.kop — transisi state (Fase 9).
+//
+// Tanpa callback, kondisi transisi dinyatakan sebagai parameter float,
+// trigger, atau bool. `from` kosong ("") berarti dari state mana pun.
+
+class AnimationTransition {
+    static int GREATER() { return 0; }
+    static int LESS() { return 1; }
+    static int EQUAL() { return 2; }
+    static int NOT_EQUAL() { return 3; }
+    static int TRIGGER() { return 4; }
+    static int BOOL_TRUE() { return 5; }
+    static int BOOL_FALSE() { return 6; }
+    static int ALWAYS() { return 7; }
+
+    String from;
+    String to;
+    String param;
+    int mode;
+    float threshold;
+    float duration;
+    int hasExitTime;
+    float exitTime;
+    int priority;
+    AnimationTransition next;
+
+    AnimationTransition() {
+        this.from = "";
+        this.to = "";
+        this.param = "";
+        this.mode = 7;
+        this.threshold = 0.0f;
+        this.duration = 0.0f;
+        this.hasExitTime = 0;
+        this.exitTime = 0.0f;
+        this.priority = 0;
+        this.next = this;
+    }
+
+    static AnimationTransition make(String from, String to, int mode,
+                                   String param, float threshold) {
+        AnimationTransition t = new AnimationTransition();
+        t.from = from;
+        t.to = to;
+        t.mode = mode;
+        t.param = param;
+        t.threshold = threshold;
+        return t;
+    }
+
+    static AnimationTransition trigger(String from, String to, String param) {
+        AnimationTransition t = new AnimationTransition();
+        t.from = from;
+        t.to = to;
+        t.mode = 4;
+        t.param = param;
+        return t;
+    }
+
+    void setExitTime(float t) {
+        this.hasExitTime = 1;
+        this.exitTime = t;
+    }
+
+    void setBlend(float d) { this.duration = d; }
+
+    // nilai parameter (0/1 untuk trigger/bool)
+    boolean matches(String curState, String pname, float pval, float curNorm) {
+        if (this.from.length > 0 && this.from != curState) return false;
+        if (this.hasExitTime != 0 && curNorm < this.exitTime) return false;
+        int m = this.mode;
+        if (m == 0) return pval > this.threshold;
+        if (m == 1) return pval < this.threshold;
+        if (m == 2) return pval == this.threshold;
+        if (m == 3) return pval != this.threshold;
+        if (m == 4) return pval > 0.5f;
+        if (m == 5) return pval > 0.5f;
+        if (m == 6) return pval <= 0.5f;
+        return true;
+    }
+}

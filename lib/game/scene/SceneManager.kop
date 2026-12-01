@@ -1,0 +1,106 @@
+// scene/SceneManager.kop — registry + transisi scene (Fase 11).
+
+import Scene;
+
+class SceneManager {
+    Scene head;
+    Scene active;
+    int sceneCount;
+
+    SceneManager() {
+        this.head = new Scene();
+        this.head.name = "__head";
+        this.active = this.head;
+        this.sceneCount = 0;
+    }
+
+    Scene find(String n) {
+        Scene s = this.head.next;
+        while (s != this.head) {
+            if (s.name == n) return s;
+            s = s.next;
+        }
+        return this.head;
+    }
+
+    Scene add(Scene s) {
+        if (this.find(s.name) != this.head) return this.head;
+        Scene last = this.head;
+        while (last.next != this.head) last = last.next;
+        last.next = s;
+        s.next = this.head;
+        this.sceneCount = this.sceneCount + 1;
+        return s;
+    }
+
+    Scene create(String n) {
+        Scene s = Scene.make(n);
+        Scene r = this.add(s);
+        if (r == this.head) return this.head;
+        return s;
+    }
+
+    boolean has(String n) { return this.find(n) != this.head; }
+    int count() { return this.sceneCount; }
+
+    Scene activeScene() { return this.active; }
+    String activeName() {
+        Scene a = this.active;
+        return a.name;
+    }
+    boolean hasActive() { return this.active != this.head; }
+
+    Scene load(String n) {
+        Scene s = this.find(n);
+        if (s == this.head) return this.head;
+        Scene a = this.active;
+        if (a != this.head && a != s) a.onUnload();
+        this.active = s;
+        s.onLoad();
+        return s;
+    }
+
+    void unloadActive() {
+        Scene a = this.active;
+        if (a == this.head) return;
+        a.onUnload();
+        this.active = this.head;
+    }
+
+    int remove(String n) {
+        Scene prev = this.head;
+        Scene cur = this.head.next;
+        while (cur != this.head) {
+            if (cur.name == n) {
+                if (this.active == cur) {
+                    cur.onUnload();
+                    this.active = this.head;
+                }
+                prev.next = cur.next;
+                cur.next = cur;
+                this.sceneCount = this.sceneCount - 1;
+                return 0;
+            }
+            prev = cur;
+            cur = cur.next;
+        }
+        return -1;
+    }
+
+    void update(float dt) {
+        Scene a = this.active;
+        if (a == this.head) return;
+        a.stepPhysics(dt);
+    }
+
+    String nameAt(int i) {
+        int k = 0;
+        Scene s = this.head.next;
+        while (s != this.head) {
+            if (k == i) return s.name;
+            k = k + 1;
+            s = s.next;
+        }
+        return "";
+    }
+}

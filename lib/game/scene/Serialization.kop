@@ -1,0 +1,142 @@
+// scene/Serialization.kop — simpan/muat scene ke JSON (Fase 11).
+//
+// Skema:
+//   {"scene":"main","entities":[{...}, ...]}
+// Tiap entity hanya memuat komponen yang dimiliki, plus tag/nama.
+// Muat ulang membuat entity baru (id lama tidak dipertahankan).
+
+import Scene;
+import World;
+import Json;
+import Str;
+
+class Serialization {
+    static int[] numI(int v) { return Json.num(Str.fromInt(v)); }
+    static int[] numF(float v) { return Json.num(Str.fromFloat(v)); }
+
+    static int[] saveEntity(World w, int e) {
+        World ww = w;
+        int[] o = Json.obj1("id", Serialization.numI(e));
+        if (ww.hasTag(e)) {
+            o = Json.put(o, "tag", Json.str(ww.tagNameOf(e)));
+            o = Json.put(o, "group", Serialization.numI(ww.tagGroupOf(e)));
+        }
+        if (ww.hasPos(e)) {
+            o = Json.put(o, "px", Serialization.numF(ww.posX(e)));
+            o = Json.put(o, "py", Serialization.numF(ww.posY(e)));
+        }
+        if (ww.hasVel(e)) {
+            o = Json.put(o, "vx", Serialization.numF(ww.velX(e)));
+            o = Json.put(o, "vy", Serialization.numF(ww.velY(e)));
+        }
+        if (ww.hasSprite(e)) {
+            o = Json.put(o, "layer", Serialization.numI(ww.spriteLayer(e)));
+            o = Json.put(o, "color", Serialization.numI(ww.spriteColor(e)));
+            o = Json.put(o, "sw", Serialization.numF(ww.spriteW(e)));
+            o = Json.put(o, "sh", Serialization.numF(ww.spriteH(e)));
+        }
+        if (ww.hasBody(e)) {
+            o = Json.put(o, "radius", Serialization.numF(ww.bodyRadius(e)));
+            o = Json.put(o, "mass", Serialization.numF(ww.bodyMass(e)));
+            o = Json.put(o, "rest", Serialization.numF(ww.bodyRest(e)));
+            o = Json.put(o, "bodyStatic", Serialization.numI(ww.bodyStatic(e)));
+        }
+        if (ww.hasHealth(e)) {
+            o = Json.put(o, "hp", Serialization.numI(ww.hp(e)));
+            o = Json.put(o, "hpMax", Serialization.numI(ww.hpMax(e)));
+        }
+        return o;
+    }
+
+    static String saveScene(Scene s) {
+        Scene sc = s;
+        World w = sc.world;
+        int[] ents = Json.arr0();
+        int i = 0;
+        while (i < sc.entityCount) {
+            int e = sc.entities[i];
+            int[] eo = Serialization.saveEntity(w, e);
+            ents = Json.add(ents, eo);
+            i = i + 1;
+        }
+        int[] doc = Json.obj3("scene", Json.str(sc.name),
+                              "count", Serialization.numI(sc.entityCount),
+                              "entities", ents);
+        return Json.write(doc);
+    }
+
+    static int loadEntity(World w, int[] eo) {
+        World ww = w;
+        if (Json.typeOf(eo) != Json.OBJV()) return 0;
+        int e = ww.createEntity();
+        if (Json.has(eo, "tag")) {
+            ww.addTag(e, Json.getString(eo, "tag", ""),
+                      Json.getInt(eo, "group", 0));
+        }
+        if (Json.has(eo, "px") || Json.has(eo, "py")) {
+            ww.addPos(e);
+            ww.setPosX(e, (float)Json.getDouble(eo, "px", 0.0));
+            ww.setPosY(e, (float)Json.getDouble(eo, "py", 0.0));
+        }
+        if (Json.has(eo, "vx") || Json.has(eo, "vy")) {
+            ww.addVel(e);
+            ww.setVelX(e, (float)Json.getDouble(eo, "vx", 0.0));
+            ww.setVelY(e, (float)Json.getDouble(eo, "vy", 0.0));
+        }
+        if (Json.has(eo, "layer")) {
+            ww.addSprite(e);
+            ww.setSpriteLayer(e, Json.getInt(eo, "layer", 0));
+            ww.setSpriteColor(e, Json.getInt(eo, "color", -1));
+            ww.setSpriteW(e, (float)Json.getDouble(eo, "sw", 16.0));
+            ww.setSpriteH(e, (float)Json.getDouble(eo, "sh", 16.0));
+        }
+        if (Json.has(eo, "radius")) {
+            ww.addBody(e);
+            ww.setBodyRadius(e, (float)Json.getDouble(eo, "radius", 8.0));
+            ww.setBodyMass(e, (float)Json.getDouble(eo, "mass", 1.0));
+            ww.setBodyRest(e, (float)Json.getDouble(eo, "rest", 0.5));
+            ww.setBodyStatic(e, Json.getInt(eo, "bodyStatic", 0));
+        }
+        if (Json.has(eo, "hp")) {
+            ww.addHealth(e);
+            ww.setHp(e, Json.getInt(eo, "hp", 10));
+            ww.setHpMax(e, Json.getInt(eo, "hpMax", 10));
+        }
+        return e;
+    }
+
+    static int loadScene(Scene s, String text) {
+        Scene sc = s;
+        if (text.length == 0) return -1;
+        int[] doc = Json.parse(text);
+        if (Json.typeOf(doc) != Json.OBJV()) return -1;
+        String nm = Json.getString(doc, "scene", "");
+        if (nm.length > 0) sc.name = nm;
+        int[] ents = Json.getArray(doc, "entities", Json.arr0());
+        int n = Json.count(ents);
+        int i = 0;
+        int loaded = 0;
+        World w = sc.world;
+        while (i < n) {
+            int[] eo = Json.at(ents, i);
+            int e = Serialization.loadEntity(w, eo);
+            if (e > 0) {
+                sc.addEntity(e);
+                loaded = loaded + 1;
+            }
+            i = i + 1;
+        }
+        return loaded;
+    }
+
+    static String saveEntities(World w, int[] ids, int n) {
+        int[] ents = Json.arr0();
+        int i = 0;
+        while (i < n) {
+            int[] eo = Serialization.saveEntity(w, ids[i]);
+            ents = Json.add(ents, eo);
+            i = i + 1;
+        }
+        return Json.write(ents);
+    }
+}

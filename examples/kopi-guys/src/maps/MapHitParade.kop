@@ -1,0 +1,45 @@
+// src/maps/MapHitParade.kop — arena palu ayun.
+import "../ArenaMap.kop";
+import "../Obstacle.kop";
+import "../MapKit.kop";
+
+class MapHitParade {
+    static void layout(ArenaMap m) {
+        m.clear("HIT PARADE", "PALU AYUN", 3, 230.0f);
+        m.addDeck(0.0f, -0.6f, 32.0f, 11.5f, 0.6f, 38.0f);
+        m.addDeck(0.0f, -0.6f, 112.0f, 11.5f, 0.6f, 38.0f);
+        m.addDeck(0.0f, -0.6f, 190.0f, 11.5f, 0.6f, 40.0f);
+    }
+
+    static int build(Obstacle[] obs, int start) {
+        int k = start;
+        int i = 0;
+        float z = 14.0f;
+        while (z < 220.0f) {
+            float px = (i % 2 == 0) ? -3.5f : 3.5f;
+            k = MapKit.pendulum(obs, k, px, z, 4.2f, 1.7f, 3);
+            z = z + 16.0f;
+            i = i + 1;
+        }
+
+        z = 26.0f;
+        i = 0;
+        while (z < 222.0f) {
+            float sp = (i % 2 == 0) ? 2.4f : -2.4f;
+            k = MapKit.spinner(obs, k, 0.0f, z, 8.8f, sp, 6);
+            z = z + 42.0f;
+            i = i + 1;
+        }
+
+        z = 40.0f;
+        while (z < 218.0f) {
+            k = MapKit.bumper(obs, k, -6.5f, z, 1.15f, 3.0f, 0);
+            k = MapKit.bumper(obs, k, 6.5f, z, 1.15f, -3.0f, 4);
+            z = z + 52.0f;
+        }
+
+        k = MapKit.door(obs, k, -5.0f, 90.0f, 4.5f, 2.0f, 2);
+        k = MapKit.door(obs, k, 5.0f, 150.0f, 4.5f, -2.2f, 5);
+        return k;
+    }
+}

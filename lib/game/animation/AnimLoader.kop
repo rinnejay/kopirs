@@ -1,0 +1,120 @@
+// animation/AnimLoader.kop — loader animasi 2D dari format teks.
+//
+// Format (baris, '#' = komentar, spasi bebas):
+//
+//   clip NAMA <durasi-detik>
+//   track <kind>            # 0=POS_X 1=POS_Y 2=ROT 3=SCALE_X
+//                           # 4=SCALE_Y 5=FLOAT 6..9=COLOR RGBA
+//   k <waktu> <nilai>       # keyframe
+//   event <nama> <waktu>    # opsional, event callback
+//
+// Contoh:
+//   clip lompat 0.8
+//   track 1
+//   k 0.0 1100
+//   k 0.35 900
+//   k 0.8 1100
+//
+// Hasil: kumpulan AnimationClip siap dipakai Animator
+// (sample/sampleLoop). Penyimpanan: linked list sirkular dengan
+// sentinel (idiom Kopi — object array & null tidak ada).
+
+import Str;
+import AnimationClip;
+
+class AnimLoader {
+    AnimationClip head;   // sentinel; head.next == head saat kosong
+    int count;
+    int hit;              // 1 bila find() terakhir berhasil
+    int lastError;        // 0 sukses; -1 baris rusak
+
+    AnimLoader(int maxClips) {
+        this.head = new AnimationClip();
+        this.head.next = this.head;
+        this.count = 0;
+        this.hit = 0;
+        this.lastError = 0;
+    }
+
+    // clip ke-i, atau sentinel bila di luar jumlah
+    AnimationClip get(int i) {
+        AnimationClip c = this.head.next;
+        int k = 0;
+        while (c != this.head) {
+            if (k == i) return c;
+            k = k + 1;
+            AnimationClip n2 = c.next;
+            c = n2;
+        }
+        return this.head;
+    }
+
+    // cari clip berdasar nama; cek hit() setelahnya
+    AnimationClip find(String name) {
+        this.hit = 0;
+        AnimationClip c = this.head.next;
+        while (c != this.head) {
+            if (Str.equals(c.name, name)) {
+                this.hit = 1;
+                return c;
+            }
+            AnimationClip n2 = c.next;
+            c = n2;
+        }
+        return this.head;
+    }
+
+    String tok(String[] parts, int n, int i) {
+        while (i < n) {
+            String t = Str.trim(parts[i]);
+            if (t.length > 0) return t;
+            i = i + 1;
+        }
+        return "";
+    }
+
+    int parse(String src) {
+        this.lastError = 0;
+        AnimationClip cur = this.head;
+        int curTrack = -1;
+        String[] lines = Str.splitChar(src, 10);
+        int li = 0;
+        while (li < lines.length) {
+            String line = Str.trim(lines[li]);
+            li = li + 1;
+            if (line.length < 2) continue;
+            if (Str.charAt(line, 0) == 35) continue;   // '#'
+            String[] parts = Str.splitChar(line, 32);
+            int np = parts.length;
+            String head2 = this.tok(parts, np, 0);
+
+            if (Str.equals(head2, "clip")) {
+                String name = this.tok(parts, np, 1);
+                String ds = this.tok(parts, np, 2);
+                float dur = 1.0f;
+                if (ds.length > 0) dur = Str.toFloat(ds);
+                cur = AnimationClip.make(name, dur);
+                cur.next = this.head.next;
+                this.head.next = cur;
+                this.count = this.count + 1;
+                curTrack = -1;
+            } else if (Str.equals(head2, "track")) {
+                if (cur == this.head) { this.lastError = -1; continue; }
+                String ks = this.tok(parts, np, 1);
+                curTrack = cur.addTrack(Str.toInt(ks));
+            } else if (Str.equals(head2, "k")) {
+                if (cur == this.head || curTrack < 0) { this.lastError = -1; continue; }
+                String ts = this.tok(parts, np, 1);
+                String vs = this.tok(parts, np, 2);
+                cur.addKey(curTrack, Str.toFloat(ts), Str.toFloat(vs));
+            } else if (Str.equals(head2, "event")) {
+                if (cur == this.head) { this.lastError = -1; continue; }
+                String en = this.tok(parts, np, 1);
+                String ts = this.tok(parts, np, 2);
+                cur.addEvent(en, Str.toFloat(ts));
+            }
+            // baris lain diabaikan
+        }
+        return this.count;
+    }
+}

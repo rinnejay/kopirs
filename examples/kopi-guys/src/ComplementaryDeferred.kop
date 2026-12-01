@@ -1,0 +1,559 @@
+// src/ComplementaryDeferred.kop — pass multi-target ala Complementary Reimagined.
+//
+// Pack aslinya memakai pipeline deferred: shadow map → GBuffer → lighting →
+// bloom → composite. Backend GLES2 Kopi sekarang punya FBO + depth
+// renderbuffer + multi texture unit (Net.glCreateFBO/glBindFBO/glFBOTex/
+// glBindTexUnit/glUniformSampler), jadi pass-pass berikut bisa dibuat:
+//
+//   1. shadow map   : depth dari matahari di-pack ke RGB (PCF 3x3 saat dipakai)
+//   2. scene pass   : langit + mesh forward (lighting + shadow) → texture RGBA8
+//   3. bright pass  : ambil area terang scene → buffer setengah resolusi
+//   4. blur H / V   : Gaussian separable (bloom)
+//   5. composite    : scene + bloom + light shaft radial + vignette + grain
+//
+// Urutan ini meniru peran gbuffers_shadow, gbuffers_terrain, composite1,
+// dan composite5/final dari pack. GBuffer MRT penuh (normal/albedo
+// terpisah) tidak mungkin di ES2 tanpa EXT_draw_buffers, jadi lighting
+// tetap forward sambil bayangan/bloom/shaft memakai pass terpisah.
+import Net;
+import Mat4;
+
+class ComplementaryDeferred {
+    int W;
+    int H;
+    // 1 = scene & bloom HDR (RGBA16F) + tonemap di composite;
+    // 0 = fallback LDR (tonemap tetap di lighting/shader forward).
+    int hdr;
+
+    int sceneFBO;
+    int sceneTex;
+    int bloomFBOA;
+    int bloomTexA;
+    int bloomFBOB;
+    int bloomTexB;
+    int shadowFBO;
+    int shadowTex;
+    int shadowSize;
+
+    int shadowProg;
+    int brightProg;
+    int blurProg;
+    int compProg;
+
+    // LDR intermediate + FXAA (0 = lewati FXAA, composite langsung ke layar).
+    int ldrFBO;
+    int ldrTex;
+    int fxaaProg;
+
+    int quadVB;
+    int quadIB;
+
+    ComplementaryDeferred() {
+        this.W = 1280;
+        this.H = 720;
+        this.hdr = 0;
+        this.sceneFBO = 0;
+        this.sceneTex = 0;
+        this.bloomFBOA = 0;
+        this.bloomTexA = 0;
+        this.bloomFBOB = 0;
+        this.bloomTexB = 0;
+        this.shadowFBO = 0;
+        this.shadowTex = 0;
+        this.shadowSize = 1024;
+        this.shadowProg = 0;
+        this.brightProg = 0;
+        this.blurProg = 0;
+        this.compProg = 0;
+        this.ldrFBO = 0;
+        this.ldrTex = 0;
+        this.fxaaProg = 0;
+        this.quadVB = 0;
+        this.quadIB = 0;
+    }
+
+    // ── shader ──────────────────────────────────────────────────
+
+    static String shadowVertexShader() {
+        return "precision mediump float;\n"
+             + "attribute vec3 aPos;\n"
+             + "attribute vec3 aNormal;\n"
+             + "attribute vec2 aUV;\n"
+             + "attribute vec4 aColor;\n"
+             + "uniform mat4 uModel;\n"
+             + "uniform mat4 uLightVP;\n"
+             + "void main() {\n"
+             + "    gl_Position = uLightVP * uModel * vec4(aPos, 1.0);\n"
+             + "}\n";
+    }
+
+    // Depth di-pack ke RGB supaya presisi ~24 bit (RGBA8 saja cuma 8 bit).
+    static String shadowFragmentShader() {
+        return "precision highp float;\n"
+             + "void main() {\n"
+             + "    float d = clamp(gl_FragCoord.z, 0.0, 1.0);\n"
+             + "    vec3 enc = fract(vec3(1.0, 255.0, 65025.0) * d);\n"
+             + "    enc -= enc.yzz * vec3(1.0 / 255.0, 1.0 / 255.0, 0.0);\n"
+             + "    gl_FragColor = vec4(enc, 1.0);\n"
+             + "}\n";
+    }
+
+    static String quadVertexShader() {
+        return "precision mediump float;\n"
+             + "attribute vec2 aPos;\n"
+             + "attribute vec2 aUV;\n"
+             + "attribute vec4 aColor;\n"
+             + "varying vec2 vUV;\n"
+             + "void main() {\n"
+             + "    vUV = aUV;\n"
+             + "    gl_Position = vec4(aPos, 0.0, 1.0);\n"
+             + "}\n";
+    }
+
+    static String brightFragmentShader() {
+        return "precision mediump float;\n"
+             + "varying vec2 vUV;\n"
+             + "uniform sampler2D uScene;\n"
+             + "uniform vec2 uTexel;\n"
+             + "uniform float uThresh;\n"
+             + "void main() {\n"
+             + "    vec2 o = uTexel * 0.5;\n"
+             + "    vec3 c = texture2D(uScene, vUV + vec2(-o.x, -o.y)).rgb;\n"
+             + "    c += texture2D(uScene, vUV + vec2( o.x, -o.y)).rgb;\n"
+             + "    c += texture2D(uScene, vUV + vec2(-o.x,  o.y)).rgb;\n"
+             + "    c += texture2D(uScene, vUV + vec2( o.x,  o.y)).rgb;\n"
+             + "    c *= 0.25;\n"
+             + "    c = max(c, vec3(0.0));\n"
+             + "    float b = max(c.r, max(c.g, c.b));\n"
+             + "    float k = smoothstep(uThresh, uThresh + 0.5, b);\n"
+             + "    gl_FragColor = vec4(c * k, 1.0);\n"
+             + "}\n";
+    }
+
+    static String blurFragmentShader() {
+        return "precision mediump float;\n"
+             + "varying vec2 vUV;\n"
+             + "uniform sampler2D uScene;\n"
+             + "uniform vec2 uDir;\n"
+             + "void main() {\n"
+             + "    vec3 s = texture2D(uScene, vUV).rgb * 0.227027;\n"
+             + "    s += texture2D(uScene, vUV + uDir * 1.384615).rgb * 0.316216;\n"
+             + "    s += texture2D(uScene, vUV - uDir * 1.384615).rgb * 0.316216;\n"
+             + "    s += texture2D(uScene, vUV + uDir * 3.230769).rgb * 0.070270;\n"
+             + "    s += texture2D(uScene, vUV - uDir * 3.230769).rgb * 0.070270;\n"
+             + "    gl_FragColor = vec4(s, 1.0);\n"
+             + "}\n";
+    }
+
+    static String compositeFragmentShader() {
+        return "precision highp float;\n"
+             + "varying vec2 vUV;\n"
+             + "uniform sampler2D uScene;\n"
+             + "uniform sampler2D uBloom;\n"
+             + "uniform sampler2D uVol;\n"
+             + "uniform float uVolOn;\n"
+             + "uniform vec4 uSun;    // xy = uv matahari, z = visibilitas\n"
+             + "uniform vec4 uParams; // x = bloom, y = waktu, z = vignette, w = grain\n"
+             + "uniform float uTonemap;      // 1 = scene linear HDR → tonemap di sini\n"
+             + "uniform float uShaftThresh;\n"
+             + "uniform float uShaftStrength;\n"
+             + "uniform float uRain;  // 0..1 intensitas hujan\n"
+             + "uniform float uSnow;  // 0..1 intensitas salju\n"
+             + "float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
+             // Partikel cuaca screen-space (hujan/salju). Cukup overlay 2D:
+             // tidak butuh FBO/geometri, dan selalu berada di depan kamera.
+             + "float rhash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }\n"
+             + "float RainLayer(vec2 uv, float t, float sx, float sy, float speed, float density) {\n"
+             + "    vec2 p = vec2(uv.x * sx, uv.y * sy + t * speed);\n"
+             + "    p.x += p.y * 0.18;\n"
+             + "    vec2 id = floor(p);\n"
+             + "    vec2 f = fract(p) - 0.5;\n"
+             + "    float on = step(1.0 - density, rhash(id));\n"
+             + "    float d = smoothstep(0.10, 0.0, abs(f.x)) * smoothstep(0.50, 0.15, abs(f.y));\n"
+             + "    return on * d;\n"
+             + "}\n"
+             + "float SnowLayer(vec2 uv, float t, float sx, float sy, float speed, float density) {\n"
+             + "    vec2 p = vec2(uv.x * sx, uv.y * sy - t * speed);\n"
+             + "    vec2 id = floor(p);\n"
+             + "    vec2 f = fract(p) - 0.5;\n"
+             + "    float h = rhash(id);\n"
+             + "    float on = step(1.0 - density, h);\n"
+             + "    vec2 wob = vec2(sin(t * 1.3 + h * 6.28), cos(t * 0.9 + h * 4.0)) * 0.18;\n"
+             + "    return on * smoothstep(0.16, 0.03, length(f - wob));\n"
+             + "}\n"
+             + "vec3 powv(vec3 a, vec3 b) { return vec3(pow(a.r, b.r), pow(a.g, b.g), pow(a.b, b.b)); }\n"
+             + "vec3 mixv3(vec3 a, vec3 b, vec3 t) { return vec3(mix(a.r, b.r, t.r), mix(a.g, b.g, t.g), mix(a.b, b.b, t.b)); }\n"
+             + "vec3 LinearToRGB(vec3 color) {\n"
+             + "    float k = 0.055;\n"
+             + "    vec3 a = powv(color, vec3(1.0 / 2.4)) * (1.0 + k) - vec3(k);\n"
+             + "    vec3 b = color * 12.92;\n"
+             + "    return vec3(color.r < 0.0031308 ? b.r : a.r, color.g < 0.0031308 ? b.g : a.g, color.b < 0.0031308 ? b.b : a.b);\n"
+             + "}\n"
+             + "float ToneMapCh(float x, float a, float b, float c) { float xa = pow(x, a); return xa / (xa * b + c); }\n"
+             + "void DoCompTonemap(inout vec3 color) {\n"
+             + "    float TM_EXPOSURE = 1.0;\n"
+             + "    float TM_CONTRAST = 1.05;\n"
+             + "    float TM_WHITE_PATH = 1.0;\n"
+             + "    float TM_DARK_DESATURATION = 0.25;\n"
+             + "    color = TM_EXPOSURE * color;\n"
+             + "    float initialLuminance = luma(color);\n"
+             + "    float a = TM_CONTRAST;\n"
+             + "    float hdrMaxA = pow(8.0, a);\n"
+             + "    float midInA = pow(0.25, a);\n"
+             + "    float HM1 = hdrMaxA * 0.25;\n"
+             + "    float HM2 = hdrMaxA - midInA;\n"
+             + "    float b = (-midInA + HM1) / (HM2 * 0.25);\n"
+             + "    float c = (hdrMaxA * midInA - HM1 * midInA) / (HM2 * 0.25);\n"
+             + "    vec3 colorOut = vec3(ToneMapCh(color.r, a, b, c), ToneMapCh(color.g, a, b, c), ToneMapCh(color.b, a, b, c));\n"
+             + "    colorOut = LinearToRGB(colorOut);\n"
+             + "    float darkLift = smoothstep(0.1, 0.0, initialLuminance);\n"
+             + "    vec3 smoothColor = powv(color, vec3(1.0 / 2.2));\n"
+             + "    float liftFactor = darkLift * 0.75 * max(0.55 - abs(1.05 - TM_CONTRAST), 0.0) / 0.55;\n"
+             + "    colorOut = mixv3(colorOut, smoothColor, vec3(liftFactor));\n"
+             + "    float modifiedLuminance = pow(initialLuminance / 16.0, 2.0 - TM_WHITE_PATH) * 16.0;\n"
+             + "    float whitePath = smoothstep(0.0, 16.0, modifiedLuminance);\n"
+             + "    colorOut = mixv3(colorOut, vec3(1.0), vec3(whitePath));\n"
+             + "    float desaturatePath = smoothstep(0.1, 0.0, initialLuminance);\n"
+             + "    colorOut = mixv3(colorOut, vec3(luma(colorOut)), vec3(desaturatePath * TM_DARK_DESATURATION));\n"
+             + "    color = clamp(colorOut, vec3(0.0), vec3(1.0));\n"
+             + "}\n"
+             + "void DoBSLColorSaturation(inout vec3 color) {\n"
+             + "    float T_SATURATION = 1.0;\n"
+             + "    float T_VIBRANCE = 1.0;\n"
+             + "    float saturationFactor = T_SATURATION + 0.07;\n"
+             + "    float grayVibrance = (color.r + color.g + color.b) / 3.0;\n"
+             + "    float graySaturation = grayVibrance;\n"
+             + "    if (saturationFactor < 1.00) graySaturation = dot(color, vec3(0.299, 0.587, 0.114));\n"
+             + "    float mn = min(color.r, min(color.g, color.b));\n"
+             + "    float mx = max(color.r, max(color.g, color.b));\n"
+             + "    float sat = (1.0 - (mx - mn)) * (1.0 - mx) * grayVibrance * 5.0;\n"
+             + "    vec3 lightness = vec3((mn + mx) * 0.5);\n"
+             + "    color = mixv3(color, mixv3(color, lightness, vec3(1.0 - T_VIBRANCE)), vec3(sat));\n"
+             + "    color = mixv3(color, lightness, vec3((1.0 - lightness.r) * (2.0 - T_VIBRANCE) / 2.0 * abs(T_VIBRANCE - 1.0)));\n"
+             + "    color = color * saturationFactor - graySaturation * (saturationFactor - 1.0);\n"
+             + "}\n"
+             + "void main() {\n"
+             + "    vec3 col = texture2D(uScene, vUV).rgb;\n"
+             + "    vec3 bloom = texture2D(uBloom, vUV).rgb;\n"
+             + "    col += bloom * uParams.x;\n"
+             // Light shaft: hasil ray-march (uVolOn) atau radial blur fallback.
+             + "    if (uVolOn > 0.5) {\n"
+             + "        vec3 vl = texture2D(uVol, vUV).rgb;\n"
+             + "        // HDR: tambahkan linear sebelum tonemap. LDR: scene sudah\n"
+             + "        // tonemap, jadi pakai gain yang meniru rolloff tonemap agar\n"
+             + "        // area terang tidak meledak putih.\n"
+             + "        if (uTonemap > 0.5) {\n"
+             + "            col += vl;\n"
+             + "        } else {\n"
+             + "            float gain = mix(0.55, 0.15, smoothstep(0.35, 0.9, luma(col)));\n"
+             + "            col += vl * gain;\n"
+             + "        }\n"
+             + "    } else if (uSun.z > 0.005) {\n"
+             + "        vec2 d = uSun.xy - vUV;\n"
+             + "        vec2 stp = d / 16.0;\n"
+             + "        vec2 cur = vUV;\n"
+             + "        float shaft = 0.0;\n"
+             + "        for (int i = 0; i < 16; i++) {\n"
+             + "            cur += stp;\n"
+             + "            vec2 tc = clamp(cur, vec2(0.0), vec2(1.0));\n"
+             + "            vec4 smp = texture2D(uScene, tc);\n"
+             + "            float skyMask = 1.0 - smp.a;   // hanya langit, bukan mesh terang\n"
+             + "            shaft += skyMask * max(0.0, luma(smp.rgb) - uShaftThresh);\n"
+             + "        }\n"
+             + "        shaft *= uShaftStrength * uSun.z;\n"
+             + "        col += vec3(1.0, 0.78, 0.50) * shaft;\n"
+             + "    }\n"
+             // Tonemap + BSL hanya untuk scene linear HDR (dipindah dari lighting)
+             + "    if (uTonemap > 0.5) {\n"
+             + "        DoCompTonemap(col);\n"
+             + "        DoBSLColorSaturation(col);\n"
+             + "    }\n"
+             // Hujan/salju di ruang tampilan (setelah tonemap, sebelum vignette).
+             + "    float dayL = smoothstep(0.05, 0.35, luma(col));\n"
+             + "    if (uRain > 0.001) {\n"
+             + "        float t = uParams.y;\n"
+             + "        float rain = RainLayer(vUV, t, 110.0, 12.0, 14.0, 0.30);\n"
+             + "        rain += 0.7 * RainLayer(vUV + vec2(0.37, 0.11), t * 1.13, 62.0, 8.0, 10.0, 0.34);\n"
+             + "        rain = clamp(rain, 0.0, 1.0) * uRain;\n"
+             + "        float a = clamp(rain * 0.42, 0.0, 0.20) * (0.40 + 0.60 * dayL);\n"
+             + "        col = mix(col, vec3(0.72, 0.79, 0.92), a);\n"
+             + "    }\n"
+             + "    if (uSnow > 0.001) {\n"
+             + "        float t = uParams.y;\n"
+             + "        float snow = SnowLayer(vUV, t, 130.0, 80.0, 3.2, 0.10);\n"
+             + "        snow += 0.8 * SnowLayer(vUV + vec2(0.23, 0.41), t * 1.21, 90.0, 55.0, 2.4, 0.11);\n"
+             + "        snow += 0.6 * SnowLayer(vUV + vec2(0.71, 0.13), t * 0.87, 190.0, 120.0, 4.0, 0.12);\n"
+             + "        snow = clamp(snow, 0.0, 1.0) * uSnow;\n"
+             + "        float a = clamp(snow * 0.55, 0.0, 0.45) * (0.50 + 0.50 * dayL);\n"
+             + "        col = mix(col, vec3(0.95, 0.97, 1.0), a);\n"
+             + "    }\n"
+             // Vignette + grain (sekali per frame)
+             + "    vec2 q = vUV - 0.5;\n"
+             + "    float vig = clamp(1.0 - uParams.z * pow(dot(q, q) * 1.9, 1.25), 0.0, 1.0);\n"
+             + "    col *= vig;\n"
+             + "    float grain = (fract(sin(dot(vUV * vec2(1280.0, 720.0), vec2(12.9898, 78.233)) + uParams.y) * 43758.5453) - 0.5) * uParams.w;\n"
+             + "    col += vec3(grain);\n"
+             + "    gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(1.0)), 1.0);\n"
+             + "}\n";
+    }
+
+    // FXAA 3.11 (console/quality) di ruang tampilan (sRGB).
+    static String fxaaFragmentShader() {
+        return "precision mediump float;\n"
+             + "varying vec2 vUV;\n"
+             + "uniform sampler2D uTex;\n"
+             + "uniform vec2 uTexel;\n"
+             + "float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
+             + "void main() {\n"
+             + "    vec3 rgbM = texture2D(uTex, vUV).rgb;\n"
+             + "    vec3 rgbNW = texture2D(uTex, vUV + vec2(-1.0, -1.0) * uTexel).rgb;\n"
+             + "    vec3 rgbNE = texture2D(uTex, vUV + vec2( 1.0, -1.0) * uTexel).rgb;\n"
+             + "    vec3 rgbSW = texture2D(uTex, vUV + vec2(-1.0,  1.0) * uTexel).rgb;\n"
+             + "    vec3 rgbSE = texture2D(uTex, vUV + vec2( 1.0,  1.0) * uTexel).rgb;\n"
+             + "    float lM  = luma(rgbM);\n"
+             + "    float lNW = luma(rgbNW);\n"
+             + "    float lNE = luma(rgbNE);\n"
+             + "    float lSW = luma(rgbSW);\n"
+             + "    float lSE = luma(rgbSE);\n"
+             + "    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));\n"
+             + "    float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));\n"
+             + "    if (lMax - lMin < max(0.0312, lMax * 0.125)) {\n"
+             + "        gl_FragColor = vec4(rgbM, 1.0);\n"
+             + "        return;\n"
+             + "    }\n"
+             + "    vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));\n"
+             + "    float dirReduce = max((lNW + lNE + lSW + lSE) * 0.25 * 0.03125, 1.0 / 128.0);\n"
+             + "    float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);\n"
+             + "    dir = clamp(dir * rcpDirMin, vec2(-8.0), vec2(8.0)) * uTexel;\n"
+             + "    vec3 rgbA = 0.5 * (texture2D(uTex, vUV + dir * (1.0 / 3.0 - 0.5)).rgb\n"
+             + "                     + texture2D(uTex, vUV + dir * (2.0 / 3.0 - 0.5)).rgb);\n"
+             + "    vec3 rgbB = rgbA * 0.5 + 0.25 * (texture2D(uTex, vUV - dir * 0.5).rgb\n"
+             + "                                   + texture2D(uTex, vUV + dir * 0.5).rgb);\n"
+             + "    float lB = luma(rgbB);\n"
+             + "    gl_FragColor = (lB < lMin || lB > lMax) ? vec4(rgbA, 1.0) : vec4(rgbB, 1.0);\n"
+             + "}\n";
+    }
+
+    // ── inisialisasi resource ───────────────────────────────────
+
+    boolean init(int w, int h) {
+        if (w < 16 || h < 16) return false;
+        this.W = w;
+        this.H = h;
+
+        // Scene HDR (RGBA16F) bila memungkinkan; kalau tidak, LDR RGBA8.
+        this.hdr = 1;
+        this.sceneFBO = Net.glCreateFBOHDR(this.W, this.H);
+        if (this.sceneFBO <= 0) {
+            this.hdr = 0;
+            this.sceneFBO = Net.glCreateFBO(this.W, this.H);
+        }
+        if (this.sceneFBO <= 0) return false;
+        this.sceneTex = Net.glFBOTex(this.sceneFBO);
+
+        int bw = this.W / 2;
+        int bh = this.H / 2;
+        if (bw < 8) bw = 8;
+        if (bh < 8) bh = 8;
+        if (this.hdr != 0) {
+            this.bloomFBOA = Net.glCreateFBOHDR(bw, bh);
+            this.bloomFBOB = Net.glCreateFBOHDR(bw, bh);
+        } else {
+            this.bloomFBOA = Net.glCreateFBO(bw, bh);
+            this.bloomFBOB = Net.glCreateFBO(bw, bh);
+        }
+        if (this.bloomFBOA <= 0 || this.bloomFBOB <= 0) return false;
+        this.bloomTexA = Net.glFBOTex(this.bloomFBOA);
+        this.bloomTexB = Net.glFBOTex(this.bloomFBOB);
+
+        this.shadowFBO = Net.glCreateFBO(this.shadowSize, this.shadowSize);
+        if (this.shadowFBO <= 0) return false;
+        this.shadowTex = Net.glFBOTex(this.shadowFBO);
+
+        // filter linear untuk tekstur warna; shadow tetap linear (PCF memblur)
+        Net.glTexParams(this.sceneTex, 1, 1);
+        Net.glTexParams(this.bloomTexA, 1, 1);
+        Net.glTexParams(this.bloomTexB, 1, 1);
+        // depth di-pack ke RGB: WAJIB nearest, linear akan mencampur byte depth.
+        Net.glTexParams(this.shadowTex, 0, 0);
+
+        this.shadowProg = Net.glCreateProgram(
+            ComplementaryDeferred.shadowVertexShader(),
+            ComplementaryDeferred.shadowFragmentShader());
+        this.brightProg = Net.glCreateProgram(
+            ComplementaryDeferred.quadVertexShader(),
+            ComplementaryDeferred.brightFragmentShader());
+        this.blurProg = Net.glCreateProgram(
+            ComplementaryDeferred.quadVertexShader(),
+            ComplementaryDeferred.blurFragmentShader());
+        this.compProg = Net.glCreateProgram(
+            ComplementaryDeferred.quadVertexShader(),
+            ComplementaryDeferred.compositeFragmentShader());
+        if (this.shadowProg <= 0 || this.brightProg <= 0 ||
+            this.blurProg <= 0 || this.compProg <= 0) return false;
+
+        // FXAA opsional: kalau FBO/program gagal, composite tetap ke layar.
+        this.fxaaProg = Net.glCreateProgram(
+            ComplementaryDeferred.quadVertexShader(),
+            ComplementaryDeferred.fxaaFragmentShader());
+        this.ldrFBO = Net.glCreateFBO(this.W, this.H);
+        if (this.ldrFBO > 0) {
+            this.ldrTex = Net.glFBOTex(this.ldrFBO);
+            Net.glTexParams(this.ldrTex, 1, 1);
+        }
+        if (this.fxaaProg <= 0 || this.ldrFBO <= 0 || this.ldrTex <= 0) {
+            this.fxaaProg = 0;
+            this.ldrFBO = 0;
+            this.ldrTex = 0;
+        }
+
+        Net.glUniformSampler(this.brightProg, "uScene", 0);
+        Net.glUniformSampler(this.blurProg, "uScene", 0);
+        Net.glUniformSampler(this.compProg, "uScene", 0);
+        Net.glUniformSampler(this.compProg, "uBloom", 1);
+        Net.glUniformSampler(this.compProg, "uVol", 5);
+        if (this.fxaaProg > 0) Net.glUniformSampler(this.fxaaProg, "uTex", 0);
+
+        // quad fullscreen: layout 2D (stride 32 byte = 8 float per vertex)
+        float[] q = new float[32];
+        float[] px = new float[4];
+        float[] py = new float[4];
+        float[] ux = new float[4];
+        float[] uy = new float[4];
+        px[0] = -1.0f; py[0] = -1.0f; ux[0] = 0.0f; uy[0] = 0.0f;
+        px[1] =  1.0f; py[1] = -1.0f; ux[1] = 1.0f; uy[1] = 0.0f;
+        px[2] =  1.0f; py[2] =  1.0f; ux[2] = 1.0f; uy[2] = 1.0f;
+        px[3] = -1.0f; py[3] =  1.0f; ux[3] = 0.0f; uy[3] = 1.0f;
+        int i = 0;
+        while (i < 4) {
+            int o = i * 8;
+            q[o] = px[i]; q[o + 1] = py[i];
+            q[o + 2] = ux[i]; q[o + 3] = uy[i];
+            q[o + 4] = 1.0f; q[o + 5] = 1.0f;
+            q[o + 6] = 1.0f; q[o + 7] = 1.0f;
+            i = i + 1;
+        }
+        int[] idx = new int[6];
+        idx[0] = 0; idx[1] = 1; idx[2] = 2;
+        idx[3] = 0; idx[4] = 2; idx[5] = 3;
+        this.quadVB = Net.glCreateBuffer(0, 32, q);
+        this.quadIB = Net.glCreateIndexBuffer(6, idx);
+        if (this.quadVB <= 0 || this.quadIB <= 0) return false;
+        return true;
+    }
+
+    // ── pass ────────────────────────────────────────────────────
+
+    void shadowBegin() {
+        Net.glBindFBO(this.shadowFBO);
+        // Lepas semua tekstur pass sebelumnya — terutama shadowTex itu
+        // sendiri (unit 4) supaya tidak feedback saat menulis depth.
+        Net.glBindTexUnit(0, 0);
+        Net.glBindTexUnit(1, 0);
+        Net.glBindTexUnit(2, 0);
+        Net.glBindTexUnit(3, 0);
+        Net.glBindTexUnit(4, 0);
+        Net.glDepthTest(1);
+        Net.glDepthMask(1);
+        Net.glBlend(0);
+        Net.glClear((int)(0xFFFFFFFF));
+    }
+
+    void sceneBegin() {
+        Net.glBindFBO(this.sceneFBO);
+        // lepas sceneTex dan bloom (target lain) dari semua unit
+        Net.glBindTexUnit(0, 0);
+        Net.glBindTexUnit(1, 0);
+        Net.glDepthTest(1);
+        Net.glDepthMask(1);
+        Net.glBlend(0);
+        Net.glClear((int)(0x00000000));
+    }
+
+    void sceneEnd() {
+        Net.glDepthMask(1);
+    }
+
+    void drawQuadProg(int prog) {
+        Net.glDrawIndexed(prog, this.quadVB, this.quadIB, 6, 1);
+    }
+
+    // bright pass → bloomA, blur H → bloomB, blur V → bloomA
+    void bloom() {
+        Net.glDepthTest(0);
+        Net.glDepthMask(0);
+        Net.glBlend(0);
+        Net.glBindTexUnit(1, 0);   // lepas bloomTexA (target render) dari unit 1
+
+        Net.glBindFBO(this.bloomFBOA);
+        Net.glBindTexUnit(0, this.sceneTex);
+        Net.glUniform2f(this.brightProg, "uTexel", 1.0f / (float)this.W, 1.0f / (float)this.H);
+        float thresh = 0.80f;
+        if (this.hdr != 0) thresh = 1.0f;
+        Net.glUniform1f(this.brightProg, "uThresh", thresh);
+        Net.glUniformSampler(this.brightProg, "uScene", 0);
+        this.drawQuadProg(this.brightProg);
+
+        Net.glBindFBO(this.bloomFBOB);
+        Net.glBindTexUnit(0, this.bloomTexA);
+        Net.glUniform2f(this.blurProg, "uDir", 2.0f / (float)this.W, 0.0f);
+        this.drawQuadProg(this.blurProg);
+
+        Net.glBindFBO(this.bloomFBOA);
+        Net.glBindTexUnit(0, this.bloomTexB);
+        Net.glUniform2f(this.blurProg, "uDir", 0.0f, 2.0f / (float)this.H);
+        this.drawQuadProg(this.blurProg);
+    }
+
+    // composite → FBO LDR (lalu FXAA ke layar); bila FXAA gagal, langsung layar.
+    void composite(float sunU, float sunV, float sunVis, float timeSec, int volTex,
+                   float rainAmt, float snowAmt) {
+        if (this.ldrFBO > 0) {
+            Net.glBindFBO(this.ldrFBO);
+        } else {
+            Net.glBindFBO(0);
+        }
+        Net.glDepthTest(0);
+        Net.glDepthMask(0);
+        Net.glBlend(0);
+        Net.glBindTexUnit(0, this.sceneTex);
+        Net.glBindTexUnit(1, this.bloomTexA);
+        Net.glBindTexUnit(5, volTex);
+        Net.glUniformSampler(this.compProg, "uScene", 0);
+        Net.glUniformSampler(this.compProg, "uBloom", 1);
+        Net.glUniformSampler(this.compProg, "uVol", 5);
+        float volOn = 0.0f;
+        if (volTex > 0) volOn = 1.0f;
+        Net.glUniform1f(this.compProg, "uVolOn", volOn);
+        Net.glUniform4f(this.compProg, "uSun", sunU, sunV, sunVis, 0.0f);
+        Net.glUniform4f(this.compProg, "uParams", 0.26f, timeSec, 0.30f, 0.022f);
+        float tmap = 0.0f;
+        float shaftT = 0.78f;
+        float shaftS = 0.035f;
+        if (this.hdr != 0) {
+            tmap = 1.0f;      // scene linear → tonemap di composite
+            shaftT = 0.85f;
+            shaftS = 0.030f;
+        }
+        Net.glUniform1f(this.compProg, "uTonemap", tmap);
+        Net.glUniform1f(this.compProg, "uShaftThresh", shaftT);
+        Net.glUniform1f(this.compProg, "uShaftStrength", shaftS);
+        Net.glUniform1f(this.compProg, "uRain", rainAmt);
+        Net.glUniform1f(this.compProg, "uSnow", snowAmt);
+        this.drawQuadProg(this.compProg);
+    }
+
+    // FXAA dari ldrTex ke framebuffer default (HUD tetap tajam).
+    void fxaa() {
+        if (this.ldrFBO <= 0 || this.fxaaProg <= 0) return;
+        Net.glBindFBO(0);
+        Net.glDepthTest(0);
+        Net.glDepthMask(0);
+        Net.glBlend(0);
+        Net.glBindTexUnit(0, this.ldrTex);
+        Net.glUniformSampler(this.fxaaProg, "uTex", 0);
+        Net.glUniform2f(this.fxaaProg, "uTexel", 1.0f / (float)this.W, 1.0f / (float)this.H);
+        this.drawQuadProg(this.fxaaProg);
+        Net.glBindTexUnit(0, 0);
+    }
+}

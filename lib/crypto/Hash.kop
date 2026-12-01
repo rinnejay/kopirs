@@ -1,0 +1,530 @@
+/* Hash.kop — SHA-256 + HMAC-SHA256 murni di bahasa Kopi (v1.5b).
+ *
+ * Bergantung operator bitwise native v1.5a (& | ^ ~ << >> >>>).
+ * Penjumlahan modulo-2^32 dibangun lewat uadd (belah 16-bit rendah/tinggi)
+ * sebab + Kopi adalah penjumlahan bertanda 32-bit yang meluap.
+ *
+ * v1: satu-shot; bitlen < 2^31 (pesan < 256 MB). Konstanta dari FIPS 180-4.
+ */
+
+import Subtle;
+
+class Hash {
+
+
+    private static int[] KK() {
+        int[] k = new int[64];
+        /* akar kubik 64 prima pertama, pecahan 32-bit (FIPS 180-4 §4.2.2) */
+        k[0] = 1116352408;
+        k[1] = 1899447441;
+        k[2] = -1245643825;
+        k[3] = -373957723;
+        k[4] = 961987163;
+        k[5] = 1508970993;
+        k[6] = -1841331548;
+        k[7] = -1424204075;
+        k[8] = -670586216;
+        k[9] = 310598401;
+        k[10] = 607225278;
+        k[11] = 1426881987;
+        k[12] = 1925078388;
+        k[13] = -2132889090;
+        k[14] = -1680079193;
+        k[15] = -1046744716;
+        k[16] = -459576895;
+        k[17] = -272742522;
+        k[18] = 264347078;
+        k[19] = 604807628;
+        k[20] = 770255983;
+        k[21] = 1249150122;
+        k[22] = 1555081692;
+        k[23] = 1996064986;
+        k[24] = -1740746414;
+        k[25] = -1473132947;
+        k[26] = -1341970488;
+        k[27] = -1084653625;
+        k[28] = -958395405;
+        k[29] = -710438585;
+        k[30] = 113926993;
+        k[31] = 338241895;
+        k[32] = 666307205;
+        k[33] = 773529912;
+        k[34] = 1294757372;
+        k[35] = 1396182291;
+        k[36] = 1695183700;
+        k[37] = 1986661051;
+        k[38] = -2117940946;
+        k[39] = -1838011259;
+        k[40] = -1564481375;
+        k[41] = -1474664885;
+        k[42] = -1035236496;
+        k[43] = -949202525;
+        k[44] = -778901479;
+        k[45] = -694614492;
+        k[46] = -200395387;
+        k[47] = 275423344;
+        k[48] = 430227734;
+        k[49] = 506948616;
+        k[50] = 659060556;
+        k[51] = 883997877;
+        k[52] = 958139571;
+        k[53] = 1322822218;
+        k[54] = 1537002063;
+        k[55] = 1747873779;
+        k[56] = 1955562222;
+        k[57] = 2024104815;
+        k[58] = -2067236844;
+        k[59] = -1933114872;
+        k[60] = -1866530822;
+        k[61] = -1538233109;
+        k[62] = -1090935817;
+        k[63] = -965641998;
+        return k;
+    }
+    private static int[] HH0() {
+        int[] k = new int[8];
+        /* akar kuadrat 8 prima pertama, pecahan 32-bit (§5.3.3) */
+        k[0] = 1779033703;
+        k[1] = -1150833019;
+        k[2] = 1013904242;
+        k[3] = -1521486534;
+        k[4] = 1359893119;
+        k[5] = -1694144372;
+        k[6] = 528734635;
+        k[7] = 1541459225;
+        return k;
+    }
+
+    /* penjumlahan modulo 2^32 */
+    static int uadd(int x, int y) {
+        int lo = (x & 65535) + (y & 65535);
+        int hi = ((x >>> 16) + (y >>> 16)) + (lo >>> 16);
+        return ((hi & 65535) << 16) | (lo & 65535);
+    }
+
+    /* rotasi kanan 32-bit; count 0 aman */
+    static int rotr(int x, int n) {
+        if (n == 0) return x;
+        return (x >>> n) | (x << (32 - n));
+    }
+
+    private static int m0(int x) { return rotr(x, 7) ^ rotr(x, 18) ^ (x >>> 3); }
+    private static int m1(int x) { return rotr(x, 17) ^ rotr(x, 19) ^ (x >>> 10); }
+    private static int s0(int x) { return rotr(x, 2) ^ rotr(x, 13) ^ rotr(x, 22); }
+    private static int s1(int x) { return rotr(x, 6) ^ rotr(x, 11) ^ rotr(x, 25); }
+    private static int ch(int x, int y, int z) { return (x & y) ^ (~x & z); }
+    private static int maj(int x, int y, int z) { return (x & y) ^ (x & z) ^ (y & z); }
+
+    /* satu-shot: pesan byte-as-int (0..255) → digest 32 byte-as-int */
+    static int[] sha256(int[] msg) {
+        int L = msg.length;
+        int total = L + 9;
+        int nblk = (total + 63) / 64;
+        int nsz = nblk * 64;
+        int[] m = new int[nsz];
+        int i = 0;
+        while (i < L) { m[i] = msg[i]; i++; }
+        m[L] = 128;                          /* 0x80 */
+        int bitlen = L * 8;
+        m[nsz - 4] = (bitlen >>> 24) & 255;  /* len 64-bit BE; v1: < 2^31 bit */
+        m[nsz - 3] = (bitlen >>> 16) & 255;
+        m[nsz - 2] = (bitlen >>> 8) & 255;
+        m[nsz - 1] = bitlen & 255;
+
+        int[] H = HH0();
+        int[] K = KK();
+        int[] st = new int[8];
+        for (i = 0; i < 8; i++) st[i] = H[i];
+
+        int[] w = new int[64];
+        int[] tmp = new int[8];              /* a..h untuk penambahan akhir */
+        for (int blk = 0; blk < nblk; blk++) {
+            int base = blk * 64;
+            for (i = 0; i < 16; i++) {
+                int t = base + i * 4;
+                w[i] = (m[t] << 24) | (m[t + 1] << 16) | (m[t + 2] << 8) | m[t + 3];
+            }
+            for (i = 16; i < 64; i++) {
+                w[i] = uadd(uadd(m1(w[i - 2]), w[i - 7]),
+                            uadd(m0(w[i - 15]), w[i - 16]));
+            }
+            int a = st[0], b = st[1], c = st[2], d = st[3];
+            int e = st[4], f = st[5], g = st[6], h = st[7];
+            for (i = 0; i < 64; i++) {
+                int T1 = uadd(h, uadd(s1(e), uadd(ch(e, f, g), uadd(K[i], w[i]))));
+                int T2 = uadd(s0(a), maj(a, b, c));
+                h = g; g = f; f = e;
+                e = uadd(d, T1);
+                d = c; c = b; b = a;
+                a = uadd(T1, T2);
+            }
+            tmp[0] = a; tmp[1] = b; tmp[2] = c; tmp[3] = d;
+            tmp[4] = e; tmp[5] = f; tmp[6] = g; tmp[7] = h;
+            for (i = 0; i < 8; i++) st[i] = uadd(st[i], tmp[i]);
+        }
+
+        int[] out = new int[32];
+        for (i = 0; i < 8; i++) {
+            for (int j = 0; j < 4; j++) out[i * 4 + j] = (st[i] >>> (24 - j * 8)) & 255;
+        }
+        return out;
+    }
+
+    /* HMAC-SHA256 (RFC 2104); key > 64 byte di-hash dulu */
+    static int[] hmac(int[] key, int[] msg) {
+        int[] k = key;
+        if (key.length > 64) k = sha256(key);
+        int[] ki = new int[64];
+        int[] ko = new int[64];
+        for (int i = 0; i < 64; i++) {
+            int v = 0;
+            if (i < k.length) v = k[i];
+            ki[i] = v ^ 54;                  /* 0x36 */
+            ko[i] = v ^ 92;                  /* 0x5C */
+        }
+        int[] imsg = new int[64 + msg.length];
+        for (int i = 0; i < 64; i++) imsg[i] = ki[i];
+        for (int i = 0; i < msg.length; i++) imsg[64 + i] = msg[i];
+        int[] ih = sha256(imsg);
+        int[] omsg = new int[96];
+        for (int i = 0; i < 64; i++) omsg[i] = ko[i];
+        for (int i = 0; i < 32; i++) omsg[64 + i] = ih[i];
+        return sha256(omsg);
+    }
+
+    /* ── SHA-512 (FIPS 180-4) ─────────────────────────────────── */
+
+    private static long rotr64(long x, int n) {
+        if (n == 0) return x;
+        return (x >>> n) | (x << (64 - n));
+    }
+
+    private static long bigSigma0(long x) { return rotr64(x, 28) ^ rotr64(x, 34) ^ rotr64(x, 39); }
+    private static long bigSigma1(long x) { return rotr64(x, 14) ^ rotr64(x, 18) ^ rotr64(x, 41); }
+    private static long smallSigma0(long x) { return rotr64(x, 1) ^ rotr64(x, 8) ^ (x >>> 7); }
+    private static long smallSigma1(long x) { return rotr64(x, 19) ^ rotr64(x, 61) ^ (x >>> 6); }
+    private static long ch64(long x, long y, long z) { return (x & y) ^ (~x & z); }
+    private static long maj64(long x, long y, long z) { return (x & y) ^ (x & z) ^ (y & z); }
+
+    private static int[] shaCore(long[] init, long[] k, int[] msg, int outLen) {
+        int L = msg.length;
+        int total = L + 9;
+        int nblk = (total + 127) / 128;
+        int nsz = nblk * 128;
+        int[] m = new int[nsz];
+        int i = 0;
+        while (i < L) { m[i] = msg[i]; i++; }
+        m[L] = 128;
+        long bitlen = L * 8L;
+        for (int j = 0; j < 8; j++) {
+            int shift = 56 - j * 8;
+            long part = (bitlen >>> shift) & 255L;
+            m[nsz - 8 + j] = (int)part;
+        }
+        long[] h = new long[8];
+        for (i = 0; i < 8; i++) h[i] = init[i];
+        long[] w = new long[80];
+        for (int blk = 0; blk < nblk; blk++) {
+            int base = blk * 128;
+            for (i = 0; i < 16; i++) {
+                int t = base + i * 8;
+                long wv = 0;
+                for (int j = 0; j < 8; j++) wv = (wv << 8) | (long)(m[t + j] & 255);
+                w[i] = wv;
+            }
+            for (i = 16; i < 80; i++) {
+                long s0 = smallSigma0(w[i - 15]);
+                long s1 = smallSigma1(w[i - 2]);
+                w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+            }
+            long a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+            for (i = 0; i < 80; i++) {
+                long t1 = hh + bigSigma1(e) + ch64(e, f, g) + k[i] + w[i];
+                long t2 = bigSigma0(a) + maj64(a, b, c);
+                hh = g; g = f; f = e;
+                e = d + t1;
+                d = c; c = b; b = a;
+                a = t1 + t2;
+            }
+            h[0] = h[0] + a;
+            h[1] = h[1] + b;
+            h[2] = h[2] + c;
+            h[3] = h[3] + d;
+            h[4] = h[4] + e;
+            h[5] = h[5] + f;
+            h[6] = h[6] + g;
+            h[7] = h[7] + hh;
+        }
+        int[] out = new int[outLen];
+        for (i = 0; i < 8; i++) {
+            long v = h[i];
+            for (int j = 0; j < 8; j++) {
+                int idx = i * 8 + j;
+                if (idx < outLen) {
+                    int shift = 56 - j * 8;
+                    out[idx] = (int)((v >>> shift) & 255L);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static long[] K80() {
+        long[] k = new long[80];
+        k[0] = 4794697086780616226L;
+        k[1] = 8158064640168781261L;
+        k[2] = -5349999486874862801L;
+        k[3] = -1606136188198331460L;
+        k[4] = 4131703408338449720L;
+        k[5] = 6480981068601479193L;
+        k[6] = -7908458776815382629L;
+        k[7] = -6116909921290321640L;
+        k[8] = -2880145864133508542L;
+        k[9] = 1334009975649890238L;
+        k[10] = 2608012711638119052L;
+        k[11] = 6128411473006802146L;
+        k[12] = 8268148722764581231L;
+        k[13] = -9160688886553864527L;
+        k[14] = -7215885187991268811L;
+        k[15] = -4495734319001033068L;
+        k[16] = -1973867731355612462L;
+        k[17] = -1171420211273849373L;
+        k[18] = 1135362057144423861L;
+        k[19] = 2597628984639134821L;
+        k[20] = 3308224258029322869L;
+        k[21] = 5365058923640841347L;
+        k[22] = 6679025012923562964L;
+        k[23] = 8573033837759648693L;
+        k[24] = -7476448914759557205L;
+        k[25] = -6327057829258317296L;
+        k[26] = -5763719355590565569L;
+        k[27] = -4658551843659510044L;
+        k[28] = -4116276920077217854L;
+        k[29] = -3051310485924567259L;
+        k[30] = 489312712824947311L;
+        k[31] = 1452737877330783856L;
+        k[32] = 2861767655752347644L;
+        k[33] = 3322285676063803686L;
+        k[34] = 5560940570517711597L;
+        k[35] = 5996557281743188959L;
+        k[36] = 7280758554555802590L;
+        k[37] = 8532644243296465576L;
+        k[38] = -9096487096722542874L;
+        k[39] = -7894198246740708037L;
+        k[40] = -6719396339535248540L;
+        k[41] = -6333637450476146687L;
+        k[42] = -4446306890439682159L;
+        k[43] = -4076793802049405392L;
+        k[44] = -3345356375505022440L;
+        k[45] = -2983346525034927856L;
+        k[46] = -860691631967231958L;
+        k[47] = 1182934255886127544L;
+        k[48] = 1847814050463011016L;
+        k[49] = 2177327727835720531L;
+        k[50] = 2830643537854262169L;
+        k[51] = 3796741975233480872L;
+        k[52] = 4115178125766777443L;
+        k[53] = 5681478168544905931L;
+        k[54] = 6601373596472566643L;
+        k[55] = 7507060721942968483L;
+        k[56] = 8399075790359081724L;
+        k[57] = 8693463985226723168L;
+        k[58] = -8878714635349349518L;
+        k[59] = -8302665154208450068L;
+        k[60] = -8016688836872298968L;
+        k[61] = -6606660893046293015L;
+        k[62] = -4685533653050689259L;
+        k[63] = -4147400797238176981L;
+        k[64] = -3880063495543823972L;
+        k[65] = -3348786107499101689L;
+        k[66] = -1523767162380948706L;
+        k[67] = -757361751448694408L;
+        k[68] = 500013540394364858L;
+        k[69] = 748580250866718886L;
+        k[70] = 1242879168328830382L;
+        k[71] = 1977374033974150939L;
+        k[72] = 2944078676154940804L;
+        k[73] = 3659926193048069267L;
+        k[74] = 4368137639120453308L;
+        k[75] = 4836135668995329356L;
+        k[76] = 5532061633213252278L;
+        k[77] = 6448918945643986474L;
+        k[78] = 6902733635092675308L;
+        k[79] = 7801388544844847127L;
+        return k;
+    }
+
+    static int[] sha512(int[] msg) {
+        long[] init = new long[8];
+        init[0] = 7640891576956012808L;
+        init[1] = -4942790177534073029L;
+        init[2] = 4354685564936845355L;
+        init[3] = -6534734903238641935L;
+        init[4] = 5840696475078001361L;
+        init[5] = -7276294671716946913L;
+        init[6] = 2270897969802886507L;
+        init[7] = 6620516959819538809L;
+        return shaCore(init, K80(), msg, 64);
+    }
+
+    static int[] sha384(int[] msg) {
+        long[] init = new long[8];
+        init[0] = -3766243637369397544L;
+        init[1] = 7105036623409894663L;
+        init[2] = -7973340178411365097L;
+        init[3] = 1526699215303891257L;
+        init[4] = 7436329637833083697L;
+        init[5] = -8163818279084223215L;
+        init[6] = -2662702644619276377L;
+        init[7] = 5167115440072839076L;
+        return shaCore(init, K80(), msg, 48);
+    }
+
+    static int[] hmacSha512(int[] key, int[] msg) {
+        int[] k = key;
+        int block = 128;
+        if (k.length > block) k = sha512(k);
+        int[] ki = new int[block];
+        int[] ko = new int[block];
+        for (int i = 0; i < block; i++) {
+            int v = 0;
+            if (i < k.length) v = k[i];
+            ki[i] = v ^ 54;
+            ko[i] = v ^ 92;
+        }
+        int[] imsg = new int[block + msg.length];
+        for (int i = 0; i < block; i++) imsg[i] = ki[i];
+        for (int i = 0; i < msg.length; i++) imsg[block + i] = msg[i];
+        int[] ih = sha512(imsg);
+        int[] omsg = new int[block + 64];
+        for (int i = 0; i < block; i++) omsg[i] = ko[i];
+        for (int i = 0; i < 64; i++) omsg[block + i] = ih[i];
+        return sha512(omsg);
+    }
+
+    /* HMAC-SHA384 (RFC 2104); kunci > 128 byte di-hash dulu */
+    static int[] hmacSha384(int[] key, int[] msg) {
+        int[] k = key;
+        int block = 128;
+        if (k.length > block) k = sha384(k);
+        int[] ki = new int[block];
+        int[] ko = new int[block];
+        for (int i = 0; i < block; i++) {
+            int v = 0;
+            if (i < k.length) v = k[i];
+            ki[i] = v ^ 54;
+            ko[i] = v ^ 92;
+        }
+        int[] imsg = new int[block + msg.length];
+        for (int i = 0; i < block; i++) imsg[i] = ki[i];
+        for (int i = 0; i < msg.length; i++) imsg[block + i] = msg[i];
+        int[] ih = sha384(imsg);
+        int[] omsg = new int[block + 48];
+        for (int i = 0; i < block; i++) omsg[i] = ko[i];
+        for (int i = 0; i < 48; i++) omsg[block + i] = ih[i];
+        return sha384(omsg);
+    }
+
+    static int[] toHex(int[] dig) {
+        int[] out = new int[dig.length * 2];
+        int o = 0;
+        for (int i = 0; i < dig.length; i++) {
+            int v = dig[i] & 255;
+            if (v < 16) {
+                out[o] = 48; o++;
+                if (v < 10) out[o] = 48 + v; else out[o] = 87 + v;
+                o++;
+            } else {
+                int hi = v / 16;
+                int lo = v % 16;
+                if (hi < 10) out[o] = 48 + hi; else out[o] = 87 + hi; o++;
+                if (lo < 10) out[o] = 48 + lo; else out[o] = 87 + lo; o++;
+            }
+        }
+        return out;
+    }
+
+    /* v1.52: constant-time — lihat lib/crypto/Subtle.kop */
+    static int eq(int[] a, int[] b) {
+        return Subtle.eq(a, b);
+    }
+
+    /* verifikasi HMAC: 1 bila tag cocok (constant-time) */
+    static int verifyHmac(int[] key, int[] msg, int[] tag) {
+        return Subtle.eq(hmac(key, msg), tag);
+    }
+
+    static int verifyHmacSha512(int[] key, int[] msg, int[] tag) {
+        return Subtle.eq(hmacSha512(key, msg), tag);
+    }
+
+    /* ── SHA-1 (FIPS 180-4 / RFC 3174) — untuk WebSocket, dsb. ──── */
+
+    static int rotl(int x, int n) {
+        if (n == 0) return x;
+        return (x << n) | (x >>> (32 - n));
+    }
+
+    /* satu-shot SHA-1: pesan byte-as-int → digest 20 byte-as-int */
+    static int[] sha1(int[] msg) {
+        int L = msg.length;
+        int total = L + 9;
+        int nblk = (total + 63) / 64;
+        int nsz = nblk * 64;
+        int[] m = new int[nsz];
+        int i = 0;
+        while (i < L) { m[i] = msg[i]; i++; }
+        m[L] = 128;
+        int bitlen = L * 8;
+        m[nsz - 4] = (bitlen >>> 24) & 255;
+        m[nsz - 3] = (bitlen >>> 16) & 255;
+        m[nsz - 2] = (bitlen >>> 8) & 255;
+        m[nsz - 1] = bitlen & 255;
+
+        int h0 = 1732584193;          /* 0x67452301 */
+        int h1 = -271733879;          /* 0xEFCDAB89 */
+        int h2 = -1732584194;         /* 0x98BADCFE */
+        int h3 = 271733878;           /* 0x10325476 */
+        int h4 = -1009589776;         /* 0xC3D2E1F0 */
+
+        int[] w = new int[80];
+        for (int blk = 0; blk < nblk; blk++) {
+            int base = blk * 64;
+            for (i = 0; i < 16; i++) {
+                int t = base + i * 4;
+                w[i] = (m[t] << 24) | (m[t + 1] << 16) | (m[t + 2] << 8) | m[t + 3];
+            }
+            for (i = 16; i < 80; i++) {
+                w[i] = rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+            }
+            int a = h0, b = h1, c = h2, d = h3, e = h4;
+            for (i = 0; i < 80; i++) {
+                int f = 0;
+                int k = 0;
+                if (i < 20) { f = (b & c) | (~b & d); k = 1518500249; }        /* 0x5A827999 */
+                else if (i < 40) { f = b ^ c ^ d; k = 1859775393; }            /* 0x6ED9EBA1 */
+                else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = -1894007588; } /* 0x8F1BBCDC */
+                else { f = b ^ c ^ d; k = -899497514; }                        /* 0xCA62C1D6 */
+                int tmp = uadd(uadd(rotl(a, 5), f), uadd(uadd(e, k), w[i]));
+                e = d; d = c; c = rotl(b, 30); b = a; a = tmp;
+            }
+            h0 = uadd(h0, a);
+            h1 = uadd(h1, b);
+            h2 = uadd(h2, c);
+            h3 = uadd(h3, d);
+            h4 = uadd(h4, e);
+        }
+
+        int[] out = new int[20];
+        int[] hs = new int[5];
+        hs[0] = h0; hs[1] = h1; hs[2] = h2; hs[3] = h3; hs[4] = h4;
+        for (int j = 0; j < 5; j++) {
+            out[j * 4] = (hs[j] >>> 24) & 255;
+            out[j * 4 + 1] = (hs[j] >>> 16) & 255;
+            out[j * 4 + 2] = (hs[j] >>> 8) & 255;
+            out[j * 4 + 3] = hs[j] & 255;
+        }
+        return out;
+    }
+
+}

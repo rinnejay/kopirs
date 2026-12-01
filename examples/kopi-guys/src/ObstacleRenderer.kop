@@ -1,0 +1,283 @@
+// src/ObstacleRenderer.kop — gambar dek arena dan semua jenis rintangan.
+//
+// Semua bentuk memakai mesh satuan (box/cylinder/sphere) lalu diskalakan
+// sesuai data Obstacle. Warna dipilih dari Palette supaya satu mesh per
+// warna cukup di-upload sekali, bukan per instance.
+import F;
+import Mesh;
+import Mat4;
+import Camera3D;
+import ComplementaryRenderer3D;
+import ArenaBuilder;
+import ArenaMap;
+import Obstacle;
+import Palette;
+
+class ObstacleRenderer {
+    int[] pBox;
+    int[] cBox;
+    int[] pCyl;
+    int[] cCyl;
+    int[] pSph;
+    int[] cSph;
+    int passShadow;
+
+    ObstacleRenderer() {
+        this.pBox = new int[10];
+        this.cBox = new int[10];
+        this.pCyl = new int[10];
+        this.cCyl = new int[10];
+        this.pSph = new int[10];
+        this.cSph = new int[10];
+    }
+
+    void init(ComplementaryRenderer3D s) {
+        Mesh box = ArenaBuilder.createBox(1.0f, 1.0f, 1.0f);
+        Mesh cyl = ArenaBuilder.createCylinder(1.0f, 1.0f, 20);
+        Mesh sph = ArenaBuilder.createSphere(1.0f, 20, 12);
+        int[] cnt = new int[1];
+        int i = 0;
+        while (i < 10) {
+            int col = Palette.color(i);
+            this.pBox[i] = s.uploadMesh12(box, col, cnt); this.cBox[i] = cnt[0];
+            this.pCyl[i] = s.uploadMesh12(cyl, col, cnt); this.cCyl[i] = cnt[0];
+            this.pSph[i] = s.uploadMesh12(sph, col, cnt); this.cSph[i] = cnt[0];
+            i = i + 1;
+        }
+    }
+
+    int pick(int col) {
+        int v = col % 10;
+        if (v < 0) v = v + 10;
+        return v;
+    }
+
+    void drawMesh(ComplementaryRenderer3D s, int shadowProg, Mat4 lightVP,
+                  Camera3D c, int packed, int count, Mat4 model) {
+        if (this.passShadow != 0) s.drawShadow(shadowProg, lightVP, packed, count, model);
+        else s.drawPacked(packed, count, model, c, 0);
+    }
+
+    void box(ComplementaryRenderer3D s, int shadowProg, boolean shadowPass,
+             Mat4 lightVP, Camera3D c, int col, Mat4 model) {
+        int v = this.pick(col);
+        this.drawMesh(s, shadowProg, lightVP, c, this.pBox[v], this.cBox[v], model);
+    }
+
+    void cyl(ComplementaryRenderer3D s, int shadowProg, boolean shadowPass,
+             Mat4 lightVP, Camera3D c, int col, Mat4 model) {
+        int v = this.pick(col);
+        this.drawMesh(s, shadowProg, lightVP, c, this.pCyl[v], this.cCyl[v], model);
+    }
+
+    void sph(ComplementaryRenderer3D s, int shadowProg, boolean shadowPass,
+             Mat4 lightVP, Camera3D c, int col, Mat4 model) {
+        int v = this.pick(col);
+        this.drawMesh(s, shadowProg, lightVP, c, this.pSph[v], this.cSph[v], model);
+    }
+
+    // Dek + trim bawah, digambar dari data ArenaMap (bukan konstanta Main).
+    void drawArena(ComplementaryRenderer3D s, int shadowProg, ArenaMap m,
+                   Camera3D c, boolean shadowPass, Mat4 lightVP) {
+        this.passShadow = 0;
+        if (shadowPass) this.passShadow = 1;
+        int i = 0;
+        while (i < m.deckCount) {
+            Mat4 dm = Mat4.translation(m.dx[i], m.dy[i], m.dz[i]);
+            Mat4 ds = Mat4.scale(m.dhx[i], m.dhy[i], m.dhz[i]);
+            dm = dm.mul(ds);
+            this.box(s, shadowProg, shadowPass, lightVP, c, m.theme, dm);
+
+            Mat4 tm = Mat4.translation(m.dx[i], m.dy[i] - m.dhy[i] - 0.22f, m.dz[i]);
+            Mat4 ts = Mat4.scale(m.dhx[i] + 0.35f, 0.22f, m.dhz[i] + 0.12f);
+            tm = tm.mul(ts);
+            this.box(s, shadowProg, shadowPass, lightVP, c, 8, tm);
+            i = i + 1;
+        }
+    }
+
+    void drawObstacle(ComplementaryRenderer3D s, int shadowProg, Obstacle ob,
+                      Camera3D c, boolean shadowPass, Mat4 lightVP) {
+        int col = ob.color;
+        int k = ob.kind;
+        this.passShadow = 0;
+        if (shadowPass) this.passShadow = 1;
+        Mat4 t = Mat4.identity();
+        Mat4 m = Mat4.identity();
+
+        if (k == 1) {
+            // spinner: tiang + bar berputar
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 poleS1 = Mat4.scale(0.72f, 1.5f, 0.72f);
+            Mat4 poleM1 = t.mul(poleS1);
+            this.cyl(s, shadowProg, shadowPass, lightVP, c, 8, poleM1);
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 rot1 = Mat4.rotationY(ob.angle);
+            Mat4 arm1 = t.mul(rot1);
+            Mat4 barS1 = Mat4.scale(ob.hx, ob.hy, ob.hz);
+            m = arm1.mul(barS1);
+            this.box(s, shadowProg, shadowPass, lightVP, c, col, m);
+        } else if (k == 2) {
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 bs2 = Mat4.scale(ob.hx, ob.hy, ob.hz);
+            m = t.mul(bs2);
+            this.box(s, shadowProg, shadowPass, lightVP, c, col, m);
+            if (this.passShadow == 0) {
+                t = Mat4.translation(ob.x, ob.y + ob.hy * 0.55f, ob.z);
+                Mat4 st2 = Mat4.scale(ob.hx * 0.96f, ob.hy * 0.16f, ob.hz * 1.02f);
+                m = t.mul(st2);
+                this.box(s, shadowProg, shadowPass, lightVP, c, 8, m);
+            }
+        } else if (k == 3) {
+            float pulse = 1.0f + F.sin(ob.angle * 3.0f) * 0.08f;
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 bs3 = Mat4.scale(ob.hx * pulse, ob.hy, ob.hz * pulse);
+            m = t.mul(bs3);
+            this.cyl(s, shadowProg, shadowPass, lightVP, c, col, m);
+            if (this.passShadow == 0) {
+                t = Mat4.translation(ob.x, ob.y + ob.hy * 0.98f, ob.z);
+                Mat4 ts3 = Mat4.scale(ob.hx * 0.62f, ob.hy * 0.10f, ob.hz * 0.62f);
+                m = t.mul(ts3);
+                this.cyl(s, shadowProg, shadowPass, lightVP, c, 8, m);
+            }
+        } else if (k == 4) {
+            // pendulum: lengan miring + kepala bola
+            float a = ob.angle;
+            float len = ob.range;
+            float hx = ob.x + F.sin(a) * len;
+            float hy = ob.y - F.cos(a) * len;
+            float mx = ob.x + F.sin(a) * len * 0.5f;
+            float my = ob.y - F.cos(a) * len * 0.5f;
+            t = Mat4.translation(mx, my, ob.z);
+            Mat4 rot4 = Mat4.rotationZ(3.14159265f + a);
+            Mat4 arm4 = t.mul(rot4);
+            Mat4 armS4 = Mat4.scale(0.16f, len * 0.5f, 0.16f);
+            m = arm4.mul(armS4);
+            this.cyl(s, shadowProg, shadowPass, lightVP, c, 8, m);
+            t = Mat4.translation(hx, hy, ob.z);
+            Mat4 hs4 = Mat4.scale(ob.hx, ob.hx, ob.hx);
+            m = t.mul(hs4);
+            this.sph(s, shadowProg, shadowPass, lightVP, c, col, m);
+        } else if (k == 5) {
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 bs5 = Mat4.scale(ob.hx, ob.hx, ob.hx);
+            m = t.mul(bs5);
+            this.sph(s, shadowProg, shadowPass, lightVP, c, col, m);
+        } else if (k == 6) {
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 bs6 = Mat4.scale(ob.hx, ob.hy, ob.hz);
+            m = t.mul(bs6);
+            this.cyl(s, shadowProg, shadowPass, lightVP, c, col, m);
+            if (this.passShadow == 0) {
+                t = Mat4.translation(ob.x, ob.y + ob.hy + 0.10f, ob.z);
+                Mat4 rot6a = Mat4.rotationY(ob.angle);
+                Mat4 bar6a = t.mul(rot6a);
+                Mat4 barS6a = Mat4.scale(ob.hx * 0.92f, 0.06f, 0.22f);
+                m = bar6a.mul(barS6a);
+                this.box(s, shadowProg, shadowPass, lightVP, c, 8, m);
+                t = Mat4.translation(ob.x, ob.y + ob.hy + 0.10f, ob.z);
+                Mat4 rot6b = Mat4.rotationY(ob.angle + 1.57079633f);
+                Mat4 bar6b = t.mul(rot6b);
+                Mat4 barS6b = Mat4.scale(ob.hx * 0.92f, 0.06f, 0.22f);
+                m = bar6b.mul(barS6b);
+                this.box(s, shadowProg, shadowPass, lightVP, c, 8, m);
+            }
+        } else if (k == 7) {
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 bs7 = Mat4.scale(ob.hx, ob.hy, ob.hz);
+            m = t.mul(bs7);
+            this.box(s, shadowProg, shadowPass, lightVP, c, col, m);
+            if (this.passShadow == 0) {
+                t = Mat4.translation(ob.x, ob.y + ob.hy, ob.z);
+                Mat4 ts7 = Mat4.scale(ob.hx, 0.10f, ob.hz);
+                m = t.mul(ts7);
+                this.box(s, shadowProg, shadowPass, lightVP, c, 8, m);
+            }
+        } else if (k == 8) {
+            // dua tiang + sinar laser (hanya saat aktif)
+            if (this.passShadow == 0) {
+                float px = ob.x - ob.hx;
+                t = Mat4.translation(px, ob.y, ob.z);
+                Mat4 ps8 = Mat4.scale(0.22f, ob.hy, 0.22f);
+                m = t.mul(ps8);
+                this.box(s, shadowProg, shadowPass, lightVP, c, 8, m);
+                px = ob.x + ob.hx;
+                t = Mat4.translation(px, ob.y, ob.z);
+                Mat4 ps8b = Mat4.scale(0.22f, ob.hy, 0.22f);
+                m = t.mul(ps8b);
+                this.box(s, shadowProg, shadowPass, lightVP, c, 8, m);
+                if (ob.active != 0) {
+                    t = Mat4.translation(ob.x, ob.y, ob.z);
+                    Mat4 bs8 = Mat4.scale(ob.hx, 0.12f, 0.20f);
+                    m = t.mul(bs8);
+                    this.box(s, shadowProg, shadowPass, lightVP, c, col, m);
+                }
+            }
+        } else if (k == 9) {
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 bs9 = Mat4.scale(ob.hx, ob.hy, ob.hz);
+            m = t.mul(bs9);
+            this.box(s, shadowProg, shadowPass, lightVP, c, col, m);
+            if (this.passShadow == 0) {
+                float step = (ob.hz * 2.0f) / 5.0f;
+                int j = 0;
+                while (j < 5) {
+                    float zz = ob.z - ob.hz + step * ((float)j + 0.5f);
+                    t = Mat4.translation(ob.x, ob.y + 0.10f, zz);
+                    Mat4 ss9 = Mat4.scale(ob.hx * 0.86f, 0.04f, 0.14f);
+                    m = t.mul(ss9);
+                    this.box(s, shadowProg, shadowPass, lightVP, c, 8, m);
+                    j = j + 1;
+                }
+            }
+        } else if (k == 10) {
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 bs10 = Mat4.scale(ob.hx, ob.hy, ob.hz);
+            m = t.mul(bs10);
+            this.box(s, shadowProg, shadowPass, lightVP, c, col, m);
+            if (this.passShadow == 0) {
+                int j = 0;
+                while (j < 3) {
+                    float xx = ob.x - ob.hx * 0.55f + (float)j * ob.hx * 0.55f;
+                    t = Mat4.translation(xx, ob.y + ob.hy + 0.35f, ob.z);
+                    Mat4 ws10 = Mat4.scale(0.10f, 0.65f, ob.hz * 0.9f);
+                    m = t.mul(ws10);
+                    this.box(s, shadowProg, shadowPass, lightVP, c, 8, m);
+                    j = j + 1;
+                }
+            }
+        } else if (k == 11) {
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 rot11a = Mat4.rotationY(ob.angle);
+            Mat4 arm11a = t.mul(rot11a);
+            Mat4 bs11a = Mat4.scale(ob.hx, ob.hy, ob.hz);
+            m = arm11a.mul(bs11a);
+            this.box(s, shadowProg, shadowPass, lightVP, c, col, m);
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 rot11b = Mat4.rotationY(ob.angle + 1.57079633f);
+            Mat4 arm11b = t.mul(rot11b);
+            Mat4 bs11b = Mat4.scale(ob.hx, ob.hy, ob.hz);
+            m = arm11b.mul(bs11b);
+            this.box(s, shadowProg, shadowPass, lightVP, c, col, m);
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 poleS11 = Mat4.scale(0.72f, 1.5f, 0.72f);
+            Mat4 poleM11 = t.mul(poleS11);
+            this.cyl(s, shadowProg, shadowPass, lightVP, c, 8, poleM11);
+        } else if (k == 12) {
+            t = Mat4.translation(ob.x, ob.y, ob.z);
+            Mat4 rot12a = Mat4.rotationY(ob.angle);
+            Mat4 arm12a = t.mul(rot12a);
+            Mat4 bs12a = Mat4.scale(ob.hx, ob.hy, ob.hz);
+            m = arm12a.mul(bs12a);
+            this.box(s, shadowProg, shadowPass, lightVP, c, col, m);
+            if (this.passShadow == 0) {
+                t = Mat4.translation(ob.x, ob.y + ob.hy * 0.7f, ob.z);
+                Mat4 rot12b = Mat4.rotationY(ob.angle);
+                Mat4 arm12b = t.mul(rot12b);
+                Mat4 bs12b = Mat4.scale(ob.hx * 0.92f, ob.hy * 0.16f, ob.hz * 1.06f);
+                m = arm12b.mul(bs12b);
+                this.box(s, shadowProg, shadowPass, lightVP, c, 8, m);
+            }
+        }
+    }
+}

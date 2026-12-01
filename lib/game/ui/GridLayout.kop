@@ -1,0 +1,63 @@
+// ui/GridLayout.kop — layout kisi (Fase 8).
+
+import Widget;
+import Layout;
+
+class GridLayout {
+    int columns;
+    float gap;
+    float rowHeight;
+
+    GridLayout() {
+        this.columns = 2;
+        this.gap = 4.0f;
+        this.rowHeight = -1.0f;
+    }
+
+    void applyTo(Widget c) {
+        c.layoutKind = 1;
+        c.gridColumns = this.columns;
+        c.gap = this.gap;
+        GridLayout.arrange(c);
+    }
+
+    static void arrange(Widget c) {
+        if (c.childCount == 0) return;
+        int cols = c.gridColumns;
+        if (cols < 1) cols = 1;
+        float x0 = c.paddingL;
+        float y0 = c.paddingT;
+        float availW = c.lw - c.paddingL - c.paddingR;
+        float availH = c.lh - c.paddingT - c.paddingB;
+        int total = 0;
+        Widget ch = c.firstChild;
+        while (ch != c) {
+            if (ch.visible) total = total + 1;
+            ch = ch.nextSibling;
+        }
+        if (total == 0) return;
+        int rows = (total + cols - 1) / cols;
+        float cellW = (availW - c.gap * (float)(cols - 1)) / (float)cols;
+        float cellH = (availH - c.gap * (float)(rows - 1)) / (float)rows;
+        int i = 0;
+        ch = c.firstChild;
+        while (ch != c) {
+            if (ch.visible) {
+                int r = i / cols;
+                int col = i % cols;
+                ch.lx = x0 + (float)col * (cellW + c.gap) + ch.marginL;
+                ch.ly = y0 + (float)r * (cellH + c.gap) + ch.marginT;
+                ch.lw = cellW - ch.marginL - ch.marginR;
+                float h = ch.height;
+                if (h <= 0.0f) h = cellH;
+                if (h > cellH - ch.marginT - ch.marginB)
+                    h = cellH - ch.marginT - ch.marginB;
+                ch.lh = h;
+                if (ch.lw < ch.minWidth) ch.lw = ch.minWidth;
+                if (ch.lh < ch.minHeight) ch.lh = ch.minHeight;
+                i = i + 1;
+            }
+            ch = ch.nextSibling;
+        }
+    }
+}

@@ -1,0 +1,25 @@
+// src/obstacles/LaserGate.kop — gerbang laser yang hidup-mati bergantian.
+import "../Obstacle.kop";
+import "../BeanRunner.kop";
+import F;
+
+class LaserGate {
+    static void update(Obstacle ob, float dt) {
+        ob.angle = ob.angle + ob.speed * dt;
+        if (F.sin(ob.angle) > 0.0f) ob.active = 1;
+        else ob.active = 0;
+    }
+
+    static void collide(BeanRunner b, Obstacle ob, float dt) {
+        if (ob.active == 0) return;
+        float dx = b.x - ob.x;
+        float dy = b.y - ob.y;
+        float dz = b.z - ob.z;
+        if (F.abs(dx) < ob.hx + 0.4f && F.abs(dy) < ob.hy + 0.9f
+            && F.abs(dz) < ob.hz + 0.5f) {
+            float dir = (dx >= 0.0f) ? 1.0f : -1.0f;
+            b.ragdollHit(dir * 8.0f, 9.5f, -7.0f,
+                         (0.0f - dir) * 5.0f, 0.0f, dir * 5.0f, 1.05f);
+        }
+    }
+}

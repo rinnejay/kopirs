@@ -1,0 +1,197 @@
+// render/2d/Particle2D.kop — sistem partikel pool (Fase 6).
+//
+// Pool SOA berukuran tetap (tanpa alokasi per partikel). Emisi memakai
+// LCG deterministik supaya hasil sama di VM/a64 (penting untuk test).
+// Partikel mati saat life <= 0; slot dipakai ulang (swap-remove).
+
+import SpriteBatch;
+
+class Particle2D {
+    int capacity;
+    int count;
+    float[] px;
+    float[] py;
+    float[] vx;
+    float[] vy;
+    float[] life;
+    float[] maxLife;
+    float[] size;
+    int[] color;
+
+    // konfigurasi emitter
+    float gravityX;
+    float gravityY;
+    float startSize;
+    float endSize;
+    int startColor;
+    int endColor;
+    int seed;
+
+    int emitted;
+    int killed;
+
+    Particle2D(int cap) {
+        this.capacity = cap;
+        this.count = 0;
+        this.px = new float[cap];
+        this.py = new float[cap];
+        this.vx = new float[cap];
+        this.vy = new float[cap];
+        this.life = new float[cap];
+        this.maxLife = new float[cap];
+        this.size = new float[cap];
+        this.color = new int[cap];
+        this.gravityX = 0.0f;
+        this.gravityY = 0.0f;
+        this.startSize = 4.0f;
+        this.endSize = 0.0f;
+        this.startColor = -1;
+        this.endColor = 0;
+        this.seed = 12345;
+        this.emitted = 0;
+        this.killed = 0;
+    }
+
+    void setGravity(float gx, float gy) { this.gravityX = gx; this.gravityY = gy; }
+    void setSizeCurve(float s0, float s1) { this.startSize = s0; this.endSize = s1; }
+    void setColorCurve(int c0, int c1) { this.startColor = c0; this.endColor = c1; }
+    void setSeed(int s) { this.seed = s; }
+
+    int nextRand() {
+        this.seed = this.seed * 1103515245 + 12345;
+        int v = this.seed;
+        if (v < 0) v = 0 - v;
+        return v;
+    }
+
+    // emisi radial: count partikel, kecepatan dasar speed, sudut 0..2pi
+    int emit(float x, float y, int n, float speed, float lifeSec) {
+        int made = 0;
+        int i = 0;
+        while (i < n) {
+            if (this.count >= this.capacity) break;
+            int k = this.count;
+            int r = this.nextRand();
+            float ang = (float)(r % 628) * 0.01f;
+            float sp = speed * (0.5f + (float)(r % 100) * 0.01f);
+            this.px[k] = x;
+            this.py[k] = y;
+            this.vx[k] = sp * this.cosf(ang);
+            this.vy[k] = sp * this.sinf(ang);
+            this.life[k] = lifeSec;
+            this.maxLife[k] = lifeSec;
+            this.size[k] = this.startSize;
+            this.color[k] = this.startColor;
+            this.count = this.count + 1;
+            this.emitted = this.emitted + 1;
+            made = made + 1;
+            i = i + 1;
+        }
+        return made;
+    }
+
+    // emisi terarah: sudut + sebaran
+    int emitDirectional(float x, float y, int n, float speed, float lifeSec,
+                        float angle, float spread) {
+        int made = 0;
+        int i = 0;
+        while (i < n) {
+            if (this.count >= this.capacity) break;
+            int k = this.count;
+            int r = this.nextRand();
+            float off = ((float)(r % 100) * 0.01f - 0.5f) * spread;
+            float sp = speed * (0.5f + (float)(r % 100) * 0.01f);
+            float ang = angle + off;
+            this.px[k] = x;
+            this.py[k] = y;
+            this.vx[k] = sp * this.cosf(ang);
+            this.vy[k] = sp * this.sinf(ang);
+            this.life[k] = lifeSec;
+            this.maxLife[k] = lifeSec;
+            this.size[k] = this.startSize;
+            this.color[k] = this.startColor;
+            this.count = this.count + 1;
+            this.emitted = this.emitted + 1;
+            made = made + 1;
+            i = i + 1;
+        }
+        return made;
+    }
+
+    void update(float dt) {
+        int i = 0;
+        while (i < this.count) {
+            this.vx[i] = this.vx[i] + this.gravityX * dt;
+            this.vy[i] = this.vy[i] + this.gravityY * dt;
+            this.px[i] = this.px[i] + this.vx[i] * dt;
+            this.py[i] = this.py[i] + this.vy[i] * dt;
+            this.life[i] = this.life[i] - dt;
+            if (this.life[i] <= 0.0f) {
+                this.kill(i);
+            } else {
+                float t = 1.0f - this.life[i] / this.maxLife[i];
+                this.size[i] = this.startSize + (this.endSize - this.startSize) * t;
+                this.color[i] = this.lerpColor(this.startColor, this.endColor, t);
+                i = i + 1;
+            }
+        }
+    }
+
+    void kill(int i) {
+        int last = this.count - 1;
+        if (i != last) {
+            this.px[i] = this.px[last];
+            this.py[i] = this.py[last];
+            this.vx[i] = this.vx[last];
+            this.vy[i] = this.vy[last];
+            this.life[i] = this.life[last];
+            this.maxLife[i] = this.maxLife[last];
+            this.size[i] = this.size[last];
+            this.color[i] = this.color[last];
+        }
+        this.count = last;
+        this.killed = this.killed + 1;
+    }
+
+    int render(SpriteBatch b) {
+        int i = 0;
+        while (i < this.count) {
+            float s = this.size[i];
+            b.drawQuad(this.px[i] - s * 0.5f, this.py[i] - s * 0.5f, s, s, this.color[i]);
+            i = i + 1;
+        }
+        return this.count;
+    }
+
+    int lerpColor(int a, int b, float t) {
+        int ar = (a >> 24) & 255; int ag = (a >> 16) & 255;
+        int ab = (a >> 8) & 255; int aa = a & 255;
+        int br = (b >> 24) & 255; int bg = (b >> 16) & 255;
+        int bb = (b >> 8) & 255; int ba = b & 255;
+        int rr = (int)((float)ar + ((float)br - (float)ar) * t);
+        int rg = (int)((float)ag + ((float)bg - (float)ag) * t);
+        int rb = (int)((float)ab + ((float)bb - (float)ab) * t);
+        int ra = (int)((float)aa + ((float)ba - (float)aa) * t);
+        return (rr << 24) | (rg << 16) | (rb << 8) | (ra & 255);
+    }
+
+    // sin/cos deret Taylor (cukup untuk partikel; tanpa libm)
+    float sinf(float x) {
+        while (x > 3.14159265f) x = x - 6.2831853f;
+        while (x < -3.14159265f) x = x + 6.2831853f;
+        float x2 = x * x;
+        return x * (1.0f - x2 / 6.0f + x2 * x2 / 120.0f - x2 * x2 * x2 / 5040.0f);
+    }
+
+    float cosf(float x) {
+        return this.sinf(x + 1.57079633f);
+    }
+
+    int activeCount() { return this.count; }
+    int getEmitted() { return this.emitted; }
+    int getKilled() { return this.killed; }
+    float particleX(int i) { return this.px[i]; }
+    float particleY(int i) { return this.py[i]; }
+    float particleLife(int i) { return this.life[i]; }
+    float particleSize(int i) { return this.size[i]; }
+}

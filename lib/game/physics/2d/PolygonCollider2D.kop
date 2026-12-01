@@ -1,0 +1,37 @@
+// physics/2d/PolygonCollider2D.kop — collider poligon konveks (Fase 7).
+//
+// SAT untuk dua poligon: sumbu = normal tiap sisi kedua poligon.
+// Vertex sudah dalam koordinat lokal body.
+
+import Collider2D;
+import Math2D;
+
+class PolygonCollider2D {
+    static Collider2D make(float[] xs, float[] ys, int n) {
+        return Collider2D.polygon(xs, ys, n);
+    }
+
+    static Collider2D regular(int sides, float radius) {
+        float[] xs = new float[sides];
+        float[] ys = new float[sides];
+        int i = 0;
+        while (i < sides) {
+            float a = Math2D.TAU() * (float)i / (float)sides;
+            xs[i] = radius * Math2D.cos(a);
+            ys[i] = radius * Math2D.sin(a);
+            i = i + 1;
+        }
+        return Collider2D.polygon(xs, ys, sides);
+    }
+
+    // normal sisi i (keluar) untuk poligon CCW
+    static void edgeNormal(Collider2D c, int i, float[] out) {
+        int j = (i + 1) % c.vertexCount;
+        float ex = c.vx[j] - c.vx[i];
+        float ey = c.vy[j] - c.vy[i];
+        float len = Math2D.sqrt(ex * ex + ey * ey);
+        if (len < 0.00001f) { out[0] = 0.0f; out[1] = 1.0f; return; }
+        out[0] = ey / len;
+        out[1] = 0.0f - ex / len;
+    }
+}

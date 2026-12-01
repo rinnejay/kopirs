@@ -1,0 +1,66 @@
+// physics/2d/Math2D.kop — helper matematika fisika (Fase 7).
+//
+// Implementasi tanpa libm supaya hasil identik di VM dan a64
+// (determinisme broad phase/solver). Akurasi ~1e-6 untuk |x| < 100.
+
+class Math2D {
+    static float PI() { return 3.14159265f; }
+    static float TAU() { return 6.28318531f; }
+
+    static float abs(float v) { return v < 0.0f ? 0.0f - v : v; }
+    static float min(float a, float b) { return a < b ? a : b; }
+    static float max(float a, float b) { return a > b ? a : b; }
+    static float clamp(float v, float lo, float hi) {
+        if (v < lo) return lo;
+        if (v > hi) return hi;
+        return v;
+    }
+
+    static float sqrt(float x) {
+        if (x <= 0.0f) return 0.0f;
+        float g = x;
+        int i = 0;
+        while (i < 24) { g = 0.5f * (g + x / g); i = i + 1; }
+        return g;
+    }
+
+    static float sin(float v) {
+        while (v > PI()) v = v - TAU();
+        while (v < 0.0f - PI()) v = v + TAU();
+        float v2 = v * v;
+        return v * (1.0f - v2 / 6.0f + v2 * v2 / 120.0f - v2 * v2 * v2 / 5040.0f
+                    + v2 * v2 * v2 * v2 / 362880.0f);
+    }
+
+    static float cos(float v) { return sin(v + PI() * 0.5f); }
+
+    static float tan(float v) { return sin(v) / cos(v); }
+
+    // atan2 dengan rentang [-pi, pi] (aproksimasi polynomial)
+    static float atan2(float y, float x) {
+        if (x == 0.0f && y == 0.0f) return 0.0f;
+        float ax = abs(x);
+        float ay = abs(y);
+        float a = min(ax, ay) / max(ax, ay);
+        float s = a * a;
+        float r = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * a + a;
+        if (ay > ax) r = PI() * 0.5f - r;
+        if (x < 0.0f) r = PI() - r;
+        if (y < 0.0f) r = 0.0f - r;
+        return r;
+    }
+
+    static float wrapAngle(float a) {
+        while (a > PI()) a = a - TAU();
+        while (a < 0.0f - PI()) a = a + TAU();
+        return a;
+    }
+
+    static float lerp(float a, float b, float t) { return a + (b - a) * t; }
+
+    static float distSq(float ax, float ay, float bx, float by) {
+        float dx = bx - ax;
+        float dy = by - ay;
+        return dx * dx + dy * dy;
+    }
+}

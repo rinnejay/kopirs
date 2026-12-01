@@ -1,0 +1,241 @@
+// scene/Scene.kop — kumpulan entity + fisika + UI (Fase 11).
+//
+// Entity root disimpan sebagai array int padat; urutan dipertahankan
+// saat remove dengan menggeser elemen. World tetap pemilik komponen.
+
+import World;
+import PhysicsWorld2D;
+import Widget;
+import Vec2;
+
+class Scene {
+    String name;
+    World world;
+    PhysicsWorld2D physics;
+    int hasPhysics;
+    Widget uiRoot;
+    int hasUI;
+    int[] entities;
+    int entityCount;
+    boolean loaded;
+    int loadCount;
+    int unloadCount;
+    Scene next;
+
+    // peta entity -> body fisika (indeks = entity id)
+    int[] bodyMap;
+    int bodyMapCap;
+    int bodyCount;
+
+    Scene() {
+        this.name = "";
+        this.world = new World();
+        this.physics = new PhysicsWorld2D();
+        this.hasPhysics = 0;
+        this.uiRoot = new Widget();
+        this.hasUI = 0;
+        this.entities = new int[16];
+        this.entityCount = 0;
+        this.loaded = false;
+        this.loadCount = 0;
+        this.unloadCount = 0;
+        this.next = this;
+        this.bodyMapCap = 64;
+        this.bodyMap = new int[this.bodyMapCap + 1];
+        this.bodyCount = 0;
+    }
+
+    static Scene make(String n) {
+        Scene s = new Scene();
+        s.name = n;
+        return s;
+    }
+
+    void ensureEntityCap(int need) {
+        if (need <= this.entities.length) return;
+        int nc = this.entities.length;
+        while (nc < need) nc = nc * 2;
+        int[] ne = new int[nc];
+        int i = 0;
+        while (i < this.entityCount) {
+            ne[i] = this.entities[i];
+            i = i + 1;
+        }
+        this.entities = ne;
+    }
+
+    int indexOf(int e) {
+        int i = 0;
+        while (i < this.entityCount) {
+            if (this.entities[i] == e) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    int addEntity(int e) {
+        if (e <= 0) return -1;
+        World w = this.world;
+        if (w.isAlive(e) == false) return -1;
+        if (this.indexOf(e) >= 0) return this.entityCount;
+        this.ensureEntityCap(this.entityCount + 1);
+        this.entities[this.entityCount] = e;
+        this.entityCount = this.entityCount + 1;
+        return this.entityCount;
+    }
+
+    int removeEntity(int e) {
+        int idx = this.indexOf(e);
+        if (idx < 0) return -1;
+        int i = idx;
+        while (i < this.entityCount - 1) {
+            this.entities[i] = this.entities[i + 1];
+            i = i + 1;
+        }
+        this.entityCount = this.entityCount - 1;
+        this.entities[this.entityCount] = 0;
+        World w = this.world;
+        w.destroyEntity(e);
+        return 0;
+    }
+
+    int entityAt(int i) {
+        if (i < 0 || i >= this.entityCount) return 0;
+        return this.entities[i];
+    }
+
+    int count() { return this.entityCount; }
+
+    int findEntity(String n) {
+        World w = this.world;
+        int i = 0;
+        while (i < this.entityCount) {
+            int e = this.entities[i];
+            if (w.hasTag(e)) {
+                if (w.tagNameOf(e) == n) return e;
+            }
+            i = i + 1;
+        }
+        return 0;
+    }
+
+    int[] getEntitiesWithTag(String tag) {
+        int n = 0;
+        World w = this.world;
+        int i = 0;
+        while (i < this.entityCount) {
+            int e = this.entities[i];
+            if (w.hasTag(e) && w.tagNameOf(e) == tag) n = n + 1;
+            i = i + 1;
+        }
+        int[] out = new int[n];
+        int k = 0;
+        i = 0;
+        while (i < this.entityCount) {
+            int e = this.entities[i];
+            if (w.hasTag(e) && w.tagNameOf(e) == tag) {
+                out[k] = e;
+                k = k + 1;
+            }
+            i = i + 1;
+        }
+        return out;
+    }
+
+    // ── fisika ──────────────────────────────────────────────────
+
+    void enablePhysics() {
+        if (this.hasPhysics != 0) return;
+        this.physics = new PhysicsWorld2D();
+        this.hasPhysics = 1;
+    }
+
+    void setGravity(float x, float y) {
+        if (this.hasPhysics == 0) this.enablePhysics();
+        PhysicsWorld2D p = this.physics;
+        p.gravity = Vec2.from(x, y);
+    }
+
+    void ensureBodyMap(int e) {
+        if (e <= this.bodyMapCap) return;
+        int nc = this.bodyMapCap;
+        while (nc < e) nc = nc * 2;
+        int[] nb = new int[nc + 1];
+        int i = 0;
+        while (i <= this.bodyMapCap) {
+            nb[i] = this.bodyMap[i];
+            i = i + 1;
+        }
+        this.bodyMapCap = nc;
+        this.bodyMap = nb;
+    }
+
+    // tambahkan body lingkaran sesuai komponen Body2 milik entity
+    int attachPhysics(int e) {
+        World w = this.world;
+        if (w.isAlive(e) == false) return -1;
+        if (w.hasBody(e) == false) return -1;
+        if (this.hasPhysics == 0) this.enablePhysics();
+        this.ensureBodyMap(e);
+        if (this.bodyMap[e] > 0) return this.bodyMap[e];
+        float x = 0.0f;
+        float y = 0.0f;
+        if (w.hasPos(e)) {
+            x = w.posX(e);
+            y = w.posY(e);
+        }
+        float r = w.bodyRadius(e);
+        float m = w.bodyMass(e);
+        if (w.bodyStatic(e) != 0) {
+            PhysicsWorld2D p = this.physics;
+            int id = p.addStaticBox(x, y, r, r);
+            this.bodyMap[e] = id;
+            this.bodyCount = this.bodyCount + 1;
+            return id;
+        }
+        PhysicsWorld2D p = this.physics;
+        int id = p.addCircle(x, y, r, m);
+        this.bodyMap[e] = id;
+        this.bodyCount = this.bodyCount + 1;
+        return id;
+    }
+
+    int bodyOf(int e) {
+        if (e < 0 || e > this.bodyMapCap) return 0;
+        return this.bodyMap[e];
+    }
+
+    int physicsBodyCount() { return this.bodyCount; }
+
+    void stepPhysics(float dt) {
+        if (this.hasPhysics == 0) return;
+        PhysicsWorld2D p = this.physics;
+        p.step(dt);
+    }
+
+    // ── UI ──────────────────────────────────────────────────────
+
+    void setUIRoot(Widget w) {
+        this.uiRoot = w;
+        this.hasUI = 1;
+    }
+
+    Widget getUIRoot() { return this.uiRoot; }
+    boolean hasUIRoot() { return this.hasUI != 0; }
+
+    // ── siklus hidup ────────────────────────────────────────────
+
+    void onLoad() {
+        this.loaded = true;
+        this.loadCount = this.loadCount + 1;
+    }
+
+    void onUnload() {
+        this.loaded = false;
+        this.unloadCount = this.unloadCount + 1;
+    }
+
+    boolean isLoaded() { return this.loaded; }
+    int getLoadCount() { return this.loadCount; }
+    int getUnloadCount() { return this.unloadCount; }
+}

@@ -1,0 +1,67 @@
+// util/Fps.kop — pengukur FPS nyata (rata-rata berjalan).
+//
+// Fps fps = new Fps();
+// // di akhir frame:
+// fps.tick();
+// // di HUD:
+// f.tiny(fps.text(), 30.0f, 20.0f, 2.0f, 0xffffff);
+//
+// Rata-rata diambil per jendela 0,5 detik — angka stabil, tidak
+// berkedip, dan menunjukkan FPS render sebenarnya di device.
+
+import Str;
+
+class Fps {
+    long tPrev;      // timestamp frame sebelumnya (ms)
+    int frames;      // frame dalam jendela berjalan
+    long winStart;   // awal jendela (ms)
+    int fps;         // FPS jendela terakhir
+    int minFps;      // FPS terendah yang pernah tercatat
+    boolean started;
+
+    Fps() {
+        this.tPrev = 0;
+        this.frames = 0;
+        this.winStart = 0;
+        this.fps = 0;
+        this.minFps = 999;
+        this.started = false;
+    }
+
+    // panggil sekali per frame
+    void tick() {
+        long now = Net.mono();
+        if (this.started == false) {
+            this.tPrev = now;
+            this.winStart = now;
+            this.started = true;
+            return;
+        }
+        this.frames = this.frames + 1;
+        long win = now - this.winStart;
+        if (win >= 500) {
+            this.fps = (int)((float)this.frames * 1000.0f / (float)win);
+            if (this.fps < this.minFps) this.minFps = this.fps;
+            this.frames = 0;
+            this.winStart = now;
+        }
+        this.tPrev = now;
+    }
+
+    // FPS jendela terakhir (0 sebelum pengukuran pertama)
+    int value() {
+        return this.fps;
+    }
+
+    // FPS terendah yang pernah tercatat (deteksi patah-patah)
+    int worst() {
+        return this.minFps;
+    }
+
+    // teks siap HUD, mis. "60 FPS (min 45)"
+    String text() {
+        String s = Str.fromInt(this.fps) + " FPS (min "
+            + Str.fromInt(this.minFps) + ")";
+        return s;
+    }
+}

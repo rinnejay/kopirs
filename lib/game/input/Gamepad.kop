@@ -1,0 +1,83 @@
+// input/Gamepad.kop — gamepad (Fase 4).
+//
+// 4 axis (LX, LY, RX, RY), 16 tombol, 2 trigger analog. Preset
+// pemetaan (xbox/ps4/switch) ada di InputMapper.
+
+class Gamepad {
+    float[] axes;
+    float[] axesPrev;
+    int[] buttons;
+    int[] buttonsPrev;
+    float[] triggers;
+    float[] triggersPrev;
+    int connected;
+
+    Gamepad() {
+        this.axes = new float[4];
+        this.axesPrev = new float[4];
+        this.buttons = new int[16];
+        this.buttonsPrev = new int[16];
+        this.triggers = new float[2];
+        this.triggersPrev = new float[2];
+        this.connected = 0;
+    }
+
+    void connect(int on) { this.connected = on != 0 ? 1 : 0; }
+    boolean isConnected() { return this.connected != 0; }
+
+    void setAxis(int i, float v) {
+        if (i < 0 || i >= 4) return;
+        this.axes[i] = v;
+    }
+
+    void setButton(int i, int down) {
+        if (i < 0 || i >= 16) return;
+        this.buttons[i] = down != 0 ? 1 : 0;
+    }
+
+    void setTrigger(int i, float v) {
+        if (i < 0 || i >= 2) return;
+        if (v < 0.0f) v = 0.0f;
+        if (v > 1.0f) v = 1.0f;
+        this.triggers[i] = v;
+    }
+
+    void poll() {
+        int i = 0;
+        while (i < 4) { this.axesPrev[i] = this.axes[i]; i = i + 1; }
+        i = 0;
+        while (i < 16) { this.buttonsPrev[i] = this.buttons[i]; i = i + 1; }
+        i = 0;
+        while (i < 2) { this.triggersPrev[i] = this.triggers[i]; i = i + 1; }
+    }
+
+    float axis(int i) {
+        if (i < 0 || i >= 4) return 0.0f;
+        return this.axes[i];
+    }
+
+    float axisDelta(int i) {
+        if (i < 0 || i >= 4) return 0.0f;
+        return this.axes[i] - this.axesPrev[i];
+    }
+
+    boolean button(int i) {
+        if (i < 0 || i >= 16) return false;
+        return this.buttons[i] != 0;
+    }
+
+    boolean buttonPressed(int i) {
+        if (i < 0 || i >= 16) return false;
+        return this.buttons[i] != 0 && this.buttonsPrev[i] == 0;
+    }
+
+    boolean buttonReleased(int i) {
+        if (i < 0 || i >= 16) return false;
+        return this.buttons[i] == 0 && this.buttonsPrev[i] != 0;
+    }
+
+    float trigger(int i) {
+        if (i < 0 || i >= 2) return 0.0f;
+        return this.triggers[i];
+    }
+}

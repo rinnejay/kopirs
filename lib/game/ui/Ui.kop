@@ -1,0 +1,198 @@
+// ui/Ui.kop — modul UI: tombol + layouting (pola trait-first).
+//
+//   import Ui;   (Font ada di render/2d/Font.kop — juga modul lib)
+//
+//   Ui ui = new Ui();  ui.setScreen(1280.0f, 720.0f);
+//   UiButton btn = new UiButton();
+//   btn.setup(900.0f, 540.0f, 320.0f, 84.0f, "MULAI",
+//             (int)0xff8ac410, (int)0xffa8e428);
+//   // per frame:
+//   int fire = btn.feed(action, id, x, y);
+//   btn.tick(dt);
+//   btn.draw(b, f);
+//
+// Layouting pakai class Ui: baris bawah, kolom kanan, tengah —
+// hasil rect di ui.out[0..3] (x,y,w,h) tanpa alokasi.
+
+import SpriteBatch;
+import Font;
+import F;
+import Smooth;
+
+// ── trait UiFx: perilaku visual widget (pola trait-first — semua
+// widget meng-impl supaya gaya animasi konsisten & gampang diubah)
+trait UiFx {
+    // pop saat ditekan: 8% mengecil
+    float popScale(float press) {
+        return 1.0f - 0.08f * press;
+    }
+
+    // campur warna base→hot sesuai tekanan (alpha tetap)
+    int tintMix(int base, int hot, float t) {
+        int ar = (base >> 16) & 255;
+        int ag = (base >> 8) & 255;
+        int ab = base & 255;
+        int br = (hot >> 16) & 255;
+        int bg = (hot >> 8) & 255;
+        int bb = hot & 255;
+        int rr = (int)(ar + (br - ar) * t);
+        int rg = (int)(ag + (bg - ag) * t);
+        int rb = (int)(ab + (bb - ab) * t);
+        return (base & (int)0xff000000) | (rr << 16) | (rg << 8) | rb;
+    }
+}
+
+class UiButton {
+    float x;
+    float y;
+    float w;
+    float h;
+    String label;
+    int baseCol;
+    int hotCol;
+    float press;      // animasi tekan 0..1
+    int pid;          // pointer id yang menekan (-1 = tidak ada)
+    int armed;        // 1 = tekan dimulai di dalam tombol
+
+    UiButton() {
+        this.x = 0.0f;
+        this.y = 0.0f;
+        this.w = 100.0f;
+        this.h = 60.0f;
+        this.label = "";
+        this.baseCol = (int)0xff1756c2;
+        this.hotCol = (int)0xff40a0ff;
+        this.press = 0.0f;
+        this.pid = 0 - 1;
+        this.armed = 0;
+    }
+
+    void setup(float bx, float by, float bw, float bh,
+               String lb, int colBase, int colHot) {
+        this.x = bx;
+        this.y = by;
+        this.w = bw;
+        this.h = bh;
+        this.label = lb;
+        this.baseCol = colBase;
+        this.hotCol = colHot;
+    }
+
+    boolean inside(float px, float py) {
+        return px >= this.x && px <= this.x + this.w
+            && py >= this.y && py <= this.y + this.h;
+    }
+
+    // feed event sentuh: return 1 saat tap SELESAI (lepas di dalam)
+    int feed(int action, int id, float px, float py) {
+        if (action == 0) {
+            if (this.pid == 0 - 1 && this.inside(px, py)) {
+                this.pid = id;
+                this.armed = 1;
+            }
+        } else if (action == 1) {
+            if (this.pid == id) {
+                if (this.inside(px, py) == false) this.armed = 0;
+            }
+        } else {
+            if (this.pid == id) {
+                this.pid = 0 - 1;
+                if (this.armed == 1 && this.inside(px, py)) return 1;
+            }
+        }
+        return 0;
+    }
+
+    // paksa lepas (mis. saat pindah layar) tanpa memicu aksi
+    void cancel() {
+        this.pid = 0 - 1;
+        this.armed = 0;
+    }
+
+    // animasi tekan (bebas frame-rate via trait Smooth)
+    void tick(float dt) {
+        float tgt = this.pid != 0 - 1 ? 1.0f : 0.0f;
+        this.press = this.expTo(this.press, tgt, 16.0f, dt);
+    }
+
+    void draw(SpriteBatch b, Font f) {
+        float sc = this.popScale(this.press);
+        float w2 = this.w * sc;
+        float h2 = this.h * sc;
+        float x2 = this.x + (this.w - w2) * 0.5f;
+        float y2 = this.y + (this.h - h2) * 0.5f;
+        int col = this.tintMix(this.baseCol, this.hotCol, this.press);
+        // tepi bawah lebih gelap (kesan 3D ala konsol)
+        int dark = this.tintMix(col, (int)0xff000000, 0.45f);
+        b.drawQuad(x2, y2 + h2 - 6.0f, w2, 6.0f, dark);
+        b.drawQuad(x2, y2, w2, h2 - 6.0f, col);
+        // kilau tipis di atas
+        b.drawQuad(x2, y2, w2, 10.0f, 0x40ffffff);
+        // label di tengah
+        float tw = f.textW(this.label, 5.0f);
+        f.tiny(this.label, x2 + (w2 - tw) * 0.5f, y2 + (h2 - 25.0f) * 0.5f - 2.0f,
+               5.0f, (int)0xffffffff);
+    }
+}
+
+// ── Ui: layouting bebas alokasi — hasil rect di out[0..3] = x,y,w,h
+class Ui {
+    float sw;
+    float sh;
+    float[] out;
+
+    Ui() {
+        this.sw = 1280.0f;
+        this.sh = 720.0f;
+        this.out = new float[4];
+    }
+
+    void setScreen(float w, float h) {
+        this.sw = w;
+        this.sh = h;
+    }
+
+    // baris bawah (menu ala konsol): sel ke-i dari n, rata tengah
+    void bottomRow(int i, int n, float w, float h, float gap, float margin) {
+        float total = (float)n * w + (float)(n - 1) * gap;
+        this.out[0] = (this.sw - total) * 0.5f + (float)i * (w + gap);
+        this.out[1] = this.sh - h - margin;
+        this.out[2] = w;
+        this.out[3] = h;
+    }
+
+    // baris atas (hud ala konsol): sel ke-i dari n
+    void topRow(int i, int n, float w, float h, float gap, float margin) {
+        float total = (float)n * w + (float)(n - 1) * gap;
+        this.out[0] = (this.sw - total) * 0.5f + (float)i * (w + gap);
+        this.out[1] = margin;
+        this.out[2] = w;
+        this.out[3] = h;
+    }
+
+    // kolom kanan (tombol aksi utama): sel ke-i dari n dari bawah
+    void rightCol(int i, int n, float w, float h, float gap, float margin) {
+        this.out[0] = this.sw - w - margin;
+        this.out[1] = this.sh - margin - h - (float)i * (h + gap);
+        this.out[2] = w;
+        this.out[3] = h;
+    }
+
+    // kotak di tengah area (x0..x1, y0..y1)
+    void centerIn(float x0, float y0, float x1, float y1,
+                  float w, float h) {
+        this.out[0] = (x0 + x1) * 0.5f - w * 0.5f;
+        this.out[1] = (y0 + y1) * 0.5f - h * 0.5f;
+        this.out[2] = w;
+        this.out[3] = h;
+    }
+
+    // paslah lebar teks di tengah layar; return x kiri
+    float centerX(float textW, float scale) {
+        return (this.sw - textW) * 0.5f;
+    }
+}
+
+// trait: UiFx menyuplai popScale/tintMix, Smooth menyuplai expTo
+impl UiButton : UiFx { }
+impl UiButton : Smooth { }

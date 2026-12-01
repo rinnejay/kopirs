@@ -1,0 +1,90 @@
+// src/MapCatalog.kop — daftar map kejuaraan dan pemuatnya.
+//
+// Main hanya perlu memanggil MapCatalog.load(index, arena, obstacles).
+// Setiap map punya file sendiri di src/maps/ supaya tidak menumpuk.
+import ArenaMap;
+import Obstacle;
+import "maps/MapDizzyHeights.kop";
+import "maps/MapGateCrash.kop";
+import "maps/MapHitParade.kop";
+import "maps/MapWhirligig.kop";
+import "maps/MapFruitChute.kop";
+import "maps/MapLaserDash.kop";
+import "maps/MapSlimeClimb.kop";
+import "maps/MapFinalRun.kop";
+
+class MapCatalog {
+    static int count() {
+        return 8;
+    }
+
+    // Nama dikembalikan sebagai literal setiap panggilan (bukan disimpan
+    // di ArenaMap) supaya tidak menunjuk memori frame yang sudah di-reset.
+    static String name(int idx) {
+        int i = idx % 8;
+        if (i == 0) return "DIZZY HEIGHTS";
+        if (i == 1) return "GATE CRASH";
+        if (i == 2) return "HIT PARADE";
+        if (i == 3) return "WHIRLIGIG";
+        if (i == 4) return "FRUIT CHUTE";
+        if (i == 5) return "LASER DASH";
+        if (i == 6) return "SLIME CLIMB";
+        return "FINAL RUN";
+    }
+
+    // Slogan pendek untuk banner menu.
+    static String tagline(int idx) {
+        int i = idx % 8;
+        if (i == 0) return "PANJANG, CEPAT, BERPUTAR";
+        if (i == 1) return "HINDARI GERBANG";
+        if (i == 2) return "PALU BERAYUN";
+        if (i == 3) return "PUSINGAN RAKSASA";
+        if (i == 4) return "BOLA MENGGELINDING";
+        if (i == 5) return "BERKAS LASER";
+        if (i == 6) return "NAIK LENDIR";
+        return "GARIS FINISH";
+    }
+
+    // Warna aksen tiap arena (ARGB) untuk bingkai, pita, dan judul.
+    static int accent(int idx) {
+        int i = idx % 8;
+        if (i == 0) return (int)(0xFFFF4D8D);
+        if (i == 1) return (int)(0xFFFFC53D);
+        if (i == 2) return (int)(0xFF9B5DE5);
+        if (i == 3) return (int)(0xFF2EC4B6);
+        if (i == 4) return (int)(0xFF3A86FF);
+        if (i == 5) return (int)(0xFFFF5A5F);
+        if (i == 6) return (int)(0xFF43D17A);
+        return (int)(0xFFFF8C42);
+    }
+
+    static void layout(int idx, ArenaMap m) {
+        int i = idx % 8;
+        if (i == 0) MapDizzyHeights.layout(m);
+        else if (i == 1) MapGateCrash.layout(m);
+        else if (i == 2) MapHitParade.layout(m);
+        else if (i == 3) MapWhirligig.layout(m);
+        else if (i == 4) MapFruitChute.layout(m);
+        else if (i == 5) MapLaserDash.layout(m);
+        else if (i == 6) MapSlimeClimb.layout(m);
+        else MapFinalRun.layout(m);
+    }
+
+    static int build(int idx, Obstacle[] obs) {
+        int i = idx % 8;
+        if (i == 0) return MapDizzyHeights.build(obs, 0);
+        if (i == 1) return MapGateCrash.build(obs, 0);
+        if (i == 2) return MapHitParade.build(obs, 0);
+        if (i == 3) return MapWhirligig.build(obs, 0);
+        if (i == 4) return MapFruitChute.build(obs, 0);
+        if (i == 5) return MapLaserDash.build(obs, 0);
+        if (i == 6) return MapSlimeClimb.build(obs, 0);
+        return MapFinalRun.build(obs, 0);
+    }
+
+    // Isi arena + pool rintangan; kembalikan jumlah rintangan terpakai.
+    static int load(int idx, ArenaMap m, Obstacle[] obs) {
+        MapCatalog.layout(idx, m);
+        return MapCatalog.build(idx, obs);
+    }
+}

@@ -1,0 +1,62 @@
+// physics/2d/Shape2D.kop — bentuk dunia untuk narrow phase (Fase 7).
+//
+// Lingkaran atau poligon konveks dalam koordinat dunia. Kotak/kapsul
+// dikonversi ke poligon agar SAT cukup satu implementasi.
+
+import Math2D;
+
+class Shape2D {
+    int kind;           // 0 = lingkaran, 1 = poligon
+    float x;
+    float y;
+    float radius;
+    float[] wx;
+    float[] wy;
+    int n;
+
+    Shape2D() {
+        this.kind = 0;
+        this.x = 0.0f;
+        this.y = 0.0f;
+        this.radius = 0.5f;
+        this.wx = new float[16];
+        this.wy = new float[16];
+        this.n = 0;
+    }
+
+    void setCircle(float cx, float cy, float r) {
+        this.kind = 0;
+        this.x = cx;
+        this.y = cy;
+        this.radius = r;
+        this.n = 0;
+    }
+
+    // vx/vy lokal, angle rotasi body
+    void setPoly(float cx, float cy, float angle, float[] vx, float[] vy, int count) {
+        this.kind = 1;
+        this.x = cx;
+        this.y = cy;
+        this.radius = 0.0f;
+        this.n = count;
+        float c = Math2D.cos(angle);
+        float s = Math2D.sin(angle);
+        int i = 0;
+        while (i < count && i < 16) {
+            this.wx[i] = cx + vx[i] * c - vy[i] * s;
+            this.wy[i] = cy + vx[i] * s + vy[i] * c;
+            i = i + 1;
+        }
+    }
+
+    void setBox(float cx, float cy, float angle, float hw, float hh) {
+        float[] vx = new float[4];
+        float[] vy = new float[4];
+        vx[0] = 0.0f - hw; vy[0] = 0.0f - hh;
+        vx[1] = hw;        vy[1] = 0.0f - hh;
+        vx[2] = hw;        vy[2] = hh;
+        vx[3] = 0.0f - hw; vy[3] = hh;
+        this.setPoly(cx, cy, angle, vx, vy, 4);
+    }
+}
+

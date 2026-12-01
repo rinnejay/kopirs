@@ -1,0 +1,151 @@
+// render/2d/Renderer2D.kop — orkestrator render 2D (Fase 6).
+//
+// Menyatukan RenderBackend + SpriteBatch + Camera2D + TextRenderer +
+// TextureAtlas. Satu frame: beginFrame → beginScene → draw* → endScene
+// → endFrame (present). Statistik per frame dipakai test batching.
+
+import RenderBackend;
+import SpriteBatch;
+import Camera2D;
+import Sprite;
+import TextRenderer;
+import TextureAtlas;
+import Rect;
+
+class Renderer2D {
+    RenderBackend backend;
+    SpriteBatch batch;
+    Camera2D camera;
+    TextRenderer text;
+    TextureAtlas atlas;
+    int hasBackend;
+    int hasAtlas;
+
+    int frames;
+    int frameQuads;
+    int frameDrawCalls;
+    int frameCulled;
+    int spritesDrawn;
+    int textDrawn;
+
+    Renderer2D(int cap) {
+        RenderConfig cfg = new RenderConfig();
+        this.backend = RenderBackend.make(RenderBackend.NULL_BACKEND(), cfg);
+        this.batch = new SpriteBatch(cap);
+        this.camera = new Camera2D();
+        this.text = new TextRenderer();
+        this.atlas = new TextureAtlas(1, 1);
+        this.hasBackend = 0;
+        this.hasAtlas = 0;
+        this.frames = 0;
+        this.frameQuads = 0;
+        this.frameDrawCalls = 0;
+        this.frameCulled = 0;
+        this.spritesDrawn = 0;
+        this.textDrawn = 0;
+    }
+
+    void attachBackend(RenderBackend b) {
+        this.backend = b;
+        this.hasBackend = 1;
+    }
+
+    void setAtlas(TextureAtlas a) {
+        this.atlas = a;
+        this.hasAtlas = 1;
+    }
+
+    int init() {
+        if (this.hasBackend == 0) return -1;
+        RenderBackend b = this.backend;
+        return b.init();
+    }
+
+    void beginFrame(int clearColor) {
+        if (this.hasBackend != 0) {
+            RenderBackend b = this.backend;
+            b.beginFrame();
+            b.clear(clearColor);
+        }
+        this.frames = this.frames + 1;
+        this.frameQuads = 0;
+        this.frameDrawCalls = 0;
+        this.frameCulled = 0;
+        this.spritesDrawn = 0;
+        this.textDrawn = 0;
+    }
+
+    void beginScene(Camera2D cam) {
+        this.camera = cam;
+        SpriteBatch b = this.batch;
+        b.beginWithCamera(cam);
+    }
+
+    void beginSceneNoCull() {
+        SpriteBatch b = this.batch;
+        b.begin();
+    }
+
+    int drawSprite(Sprite s) {
+        SpriteBatch b = this.batch;
+        int r = b.drawSprite(s);
+        if (r >= 0) this.spritesDrawn = this.spritesDrawn + 1;
+        return r;
+    }
+
+    int drawTexture(int tex, Rect dest, Rect src, int color) {
+        SpriteBatch b = this.batch;
+        int r = b.drawRect(tex, dest, src, color);
+        if (r >= 0) this.spritesDrawn = this.spritesDrawn + 1;
+        return r;
+    }
+
+    int drawQuad(float x, float y, float w, float h, int color) {
+        SpriteBatch b = this.batch;
+        return b.drawQuad(x, y, w, h, color);
+    }
+
+    int drawText(String s, float x, float y, int color, float scale) {
+        SpriteBatch b = this.batch;
+        TextRenderer t = this.text;
+        int n = t.draw(b, s, x, y, color, scale);
+        this.textDrawn = this.textDrawn + n;
+        return n;
+    }
+
+    // flush batch; kembalikan jumlah quad
+    int endScene() {
+        SpriteBatch b = this.batch;
+        int n = b.end();
+        this.frameQuads = this.frameQuads + n;
+        this.frameDrawCalls = this.frameDrawCalls + b.getDrawCalls();
+        this.frameCulled = this.frameCulled + b.getCulled();
+        return n;
+    }
+
+    int endFrame() {
+        if (this.hasBackend == 0) return 0;
+        RenderBackend b = this.backend;
+        b.endFrame();
+        return b.present();
+    }
+
+    // render satu Sprite tanpa begin/end eksplisit (convenience)
+    int renderSprite(Sprite s) {
+        SpriteBatch b = this.batch;
+        b.begin();
+        int r = b.drawSprite(s);
+        b.end();
+        return r;
+    }
+
+    int getFrames() { return this.frames; }
+    int getFrameQuads() { return this.frameQuads; }
+    int getFrameDrawCalls() { return this.frameDrawCalls; }
+    int getFrameCulled() { return this.frameCulled; }
+    int getSpritesDrawn() { return this.spritesDrawn; }
+    int getTextDrawn() { return this.textDrawn; }
+    SpriteBatch getBatch() { return this.batch; }
+    Camera2D getCamera() { return this.camera; }
+    TextRenderer getText() { return this.text; }
+}

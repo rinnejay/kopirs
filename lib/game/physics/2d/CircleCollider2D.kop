@@ -1,0 +1,32 @@
+// physics/2d/CircleCollider2D.kop — collider lingkaran (Fase 7).
+
+import Collider2D;
+import Math2D;
+
+class CircleCollider2D {
+    static Collider2D make(float radius) { return Collider2D.circle(radius); }
+
+    static boolean overlaps(float ax, float ay, float ar, float bx, float by, float br) {
+        float dx = bx - ax;
+        float dy = by - ay;
+        float r = ar + br;
+        return dx * dx + dy * dy <= r * r;
+    }
+
+    static float penetration(float ax, float ay, float ar, float bx, float by, float br) {
+        float dx = bx - ax;
+        float dy = by - ay;
+        float d = Math2D.sqrt(dx * dx + dy * dy);
+        return ar + br - d;
+    }
+
+    // normal dari A ke B; out[0..1]
+    static void normal(float ax, float ay, float bx, float by, float[] out) {
+        float dx = bx - ax;
+        float dy = by - ay;
+        float d = Math2D.sqrt(dx * dx + dy * dy);
+        if (d < 0.00001f) { out[0] = 0.0f; out[1] = 1.0f; return; }
+        out[0] = dx / d;
+        out[1] = dy / d;
+    }
+}

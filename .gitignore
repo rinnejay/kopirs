@@ -1,0 +1,22 @@
+# Artefak build
+target/
+**/target/
+/*.bin
+/*.kbc
+/*.s
+*.o
+
+# Artefak contoh
+examples/**/*.bin
+examples/**/*.kbc
+examples/**/*.s
+examples/**/build/
+examples/**/dist/
+examples/**/jniLibs/
+examples/kopi-guys/android/app/assets/
+*.apk
+*.idsig
+
+# Editor / OS
+.DS_Store
+*.swp

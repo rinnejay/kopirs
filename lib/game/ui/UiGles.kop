@@ -1,0 +1,406 @@
+// ui/UiGles.kop — penyaji display list UIRenderer ke GPU (GLES).
+//
+// UIRenderer hanya merekam perintah (rect/teks). Kelas ini memutar
+// rekaman itu menjadi quad SpriteBatch lalu mengirimkannya ke GlesSubmit
+// memakai font atlas 5x7. Dipakai aplikasi nyata (mis. penampil 3D)
+// yang butuh UI di atas render 3D.
+//
+//   UiGles ui = new UiGles(w, h);
+//   if (!ui.init()) return;
+//   ui.beginFrame(0x101826ff);
+//   model.draw(..., ui.gles(), ...);       // 3D dulu
+//   ui.presentList(manager.getRenderer()); // UI di atasnya
+//   ui.present();                          // swap buffer
+
+import UIRenderer;
+import GlesSubmit;
+import FontAtlas;
+import TextRenderer;
+import SpriteBatch;
+import Color;
+import F;
+
+class UiGles {
+    GlesSubmit gs;
+    FontAtlas atlas;
+    TextRenderer text;
+    SpriteBatch batch;
+    int fontTex;
+    int cap;
+    int initialized;
+
+    // shader SDF untuk rect bergaya (rounded + gradient + border + shadow)
+    int styleProg;
+    int styleVbuf;
+    int styleIbuf;
+    float[] sv;
+    int[] si;
+    int styleReady;
+
+    // metadata gaya yang dipakai styledRect() berikutnya
+    int stShadowCol;
+    float stShadowSize;
+    float stShadowDx;
+    float stShadowDy;
+    int stGradCol;
+    int stGradDir;
+    float stRadius;
+    float stBorderW;
+
+    UiGles(int w, int h) {
+        this.gs = new GlesSubmit(w, h);
+        this.atlas = new FontAtlas();
+        this.text = TextRenderer.withMetrics(5.0f, 7.0f, 8.0f, 8.0f);
+        this.cap = 8192;
+        this.batch = new SpriteBatch(this.cap);
+        this.fontTex = 0;
+        this.initialized = 0;
+        this.styleProg = 0;
+        this.styleVbuf = 0;
+        this.styleIbuf = 0;
+        this.styleReady = 0;
+        this.sv = new float[32];
+        this.si = new int[6];
+        this.si[0] = 0; this.si[1] = 1; this.si[2] = 2;
+        this.si[3] = 0; this.si[4] = 2; this.si[5] = 3;
+        this.stShadowCol = 0;
+        this.stShadowSize = 0.0f;
+        this.stShadowDx = 0.0f;
+        this.stShadowDy = 0.0f;
+        this.stGradCol = 0;
+        this.stGradDir = 0;
+        this.stRadius = 0.0f;
+        this.stBorderW = 0.0f;
+    }
+
+    boolean init() {
+        GlesSubmit g = this.gs;
+        if (!g.init()) return false;
+        g.refreshSize();
+        FontAtlas a = this.atlas;
+        this.fontTex = a.buildTexture();
+        if (this.fontTex < 1) return false;
+        TextRenderer t = this.text;
+        t.setAtlas(a);
+        this.initStyle();
+        this.initialized = 1;
+        return true;
+    }
+
+    // shader SDF: rounded rect + gradien + border + bayangan lembut.
+    // Warna gradien dikirim per-vertex (aColor), jadi tidak perlu
+    // uniform tambahan per draw selain parameter bentuk.
+    void initStyle() {
+        String vs = "uniform mat4 uProj; attribute vec2 aPos; attribute vec2 aUV; attribute vec4 aColor; varying vec2 vLocal; varying vec4 vColor; void main(){ vLocal=aUV; vColor=aColor; gl_Position=uProj*vec4(aPos,0.0,1.0); }";
+        String fs = "precision mediump float;";
+        fs = fs + "varying vec2 vLocal; varying vec4 vColor;";
+        fs = fs + "uniform vec4 uParams;";
+        fs = fs + "uniform vec4 uBorder;";
+        fs = fs + "uniform vec4 uShadow;";
+        fs = fs + "uniform vec4 uShadowCol;";
+        fs = fs + "float sdBox(vec2 p, vec2 b, float r){";
+        fs = fs + "  vec2 q = abs(p) - b + vec2(r, r);";
+        fs = fs + "  return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;";
+        fs = fs + "}";
+        fs = fs + "void main(){";
+        fs = fs + "  vec2 hsz = uParams.xy;";
+        fs = fs + "  float r = uParams.z;";
+        fs = fs + "  float bw = uParams.w;";
+        fs = fs + "  float lim = min(hsz.x, hsz.y);";
+        fs = fs + "  if (r > lim) r = lim;";
+        fs = fs + "  if (r < 0.0) r = 0.0;";
+        fs = fs + "  if (bw > lim) bw = lim;";
+        fs = fs + "  if (bw < 0.0) bw = 0.0;";
+        fs = fs + "  float d = sdBox(vLocal, hsz, r);";
+        fs = fs + "  float aa = 1.25;";
+        fs = fs + "  float sa = 0.0;";
+        fs = fs + "  if (uShadow.w > 0.001) {";
+        fs = fs + "    vec2 sp = vLocal - uShadow.xy;";
+        fs = fs + "    float blur = uShadow.z;";
+        fs = fs + "    if (blur < 0.75) blur = 0.75;";
+        fs = fs + "    float ds = sdBox(sp, hsz, r);";
+        fs = fs + "    sa = uShadow.w * (1.0 - smoothstep(-blur, blur, ds));";
+        fs = fs + "  }";
+        fs = fs + "  float body = 1.0 - smoothstep(-aa, aa, d);";
+        fs = fs + "  float inner = 1.0 - smoothstep(-aa, aa, d + bw);";
+        fs = fs + "  float bm = body - inner;";
+        fs = fs + "  if (bm < 0.0) bm = 0.0;";
+        fs = fs + "  vec4 col = vec4(uShadowCol.rgb, uShadowCol.a * sa);";
+        fs = fs + "  float ba = bm * uBorder.a;";
+        fs = fs + "  col.rgb = uBorder.rgb * ba + col.rgb * (1.0 - ba);";
+        fs = fs + "  col.a = ba + col.a * (1.0 - ba);";
+        fs = fs + "  float fa = inner * vColor.a;";
+        fs = fs + "  col.rgb = vColor.rgb * fa + col.rgb * (1.0 - fa);";
+        fs = fs + "  col.a = fa + col.a * (1.0 - fa);";
+        fs = fs + "  gl_FragColor = col;";
+        fs = fs + "}";
+        int p = Net.glCreateProgram(vs, fs);
+        if (p < 1) return;
+        float[] dummy = new float[1];
+        int vb = Net.glCreateBuffer(1, 32, dummy);
+        int ib = Net.glCreateIndexBuffer(6, this.si);
+        if (vb < 1 || ib < 1) return;
+        this.styleProg = p;
+        this.styleVbuf = vb;
+        this.styleIbuf = ib;
+        this.styleReady = 1;
+    }
+
+    // ukuran surface nyata (setelah glInit)
+    int width() { return this.gs.W; }
+    int height() { return this.gs.H; }
+    GlesSubmit gles() { return this.gs; }
+    boolean ready() { return this.initialized != 0; }
+    int fontTexture() { return this.fontTex; }
+
+    void beginFrame(int clearColor) {
+        GlesSubmit g = this.gs;
+        g.refreshSize();
+        g.begin();
+        g.clear(clearColor);
+        SpriteBatch b = this.batch;
+        b.begin();
+    }
+
+    // lib/game/ui menyimpan warna 0xRRGGBBAA, GlesSubmit memakai
+    // 0xAARRGGBB — ubah urutan byte sebelum dikirim ke GPU.
+    static int glColor(int c) {
+        int a = c & 255;
+        int rgb = (c >> 8) & 16777215;
+        return (a << 24) | rgb;
+    }
+
+    // satu perintah rect (tanpa tekstur)
+    void rect(float x, float y, float w, float h, int color) {
+        if (w <= 0.0f || h <= 0.0f) return;
+        SpriteBatch b = this.batch;
+        b.setUv(0.0f, 0.0f, 1.0f, 1.0f);
+        b.setTransform(0.0f, 0.0f, 0.0f);
+        b.draw(0, x, y, w, h, UiGles.glColor(color));
+    }
+
+    static float absf(float v) {
+        if (v < 0.0f) return 0.0f - v;
+        return v;
+    }
+
+    // rect bergaya lewat shader SDF; satu draw call per widget.
+    // Semua yang sudah terekam di batch dikirim dulu supaya urutan UI
+    // (z-order) tetap benar.
+    // atur bayangan untuk styledRect() berikutnya
+    void setStyledShadow(int color, float size, float dx, float dy) {
+        this.stShadowCol = color;
+        this.stShadowSize = size;
+        this.stShadowDx = dx;
+        this.stShadowDy = dy;
+    }
+
+    // atur gradien untuk styledRect() berikutnya
+    void setStyledGradient(int color, int dir) {
+        this.stGradCol = color;
+        this.stGradDir = dir;
+    }
+
+    // atur radius + tebal border untuk styledRect() berikutnya
+    void setStyledShape(float radius, float borderW) {
+        this.stRadius = radius;
+        this.stBorderW = borderW;
+    }
+
+    void styledRect(float x, float y, float w, float h,
+                    int fill, int borderColor) {
+        if (w <= 0.0f || h <= 0.0f) return;
+        int shadowColor = this.stShadowCol;
+        float shadowSize = this.stShadowSize;
+        float shadowDx = this.stShadowDx;
+        float shadowDy = this.stShadowDy;
+        int gradColor = this.stGradCol;
+        int gradDir = this.stGradDir;
+        float radius = this.stRadius;
+        float borderW = this.stBorderW;
+        if (this.styleReady == 0) {
+            if (fill != 0) this.rect(x, y, w, h, fill);
+            return;
+        }
+        GlesSubmit g = this.gs;
+        this.flushBatch();
+        g.flush();
+
+        float pad = shadowSize;
+        float adx = UiGles.absf(shadowDx);
+        float ady = UiGles.absf(shadowDy);
+        if (adx > pad) pad = adx;
+        if (ady > pad) pad = ady;
+        pad = pad + 2.0f;
+        if (pad < 2.0f) pad = 2.0f;
+
+        float hw = w * 0.5f;
+        float hh = h * 0.5f;
+        float cx = x + hw;
+        float cy = y + hh;
+        float sx0 = cx - hw - pad;
+        float sx1 = cx + hw + pad;
+        float sy0 = cy - hh - pad;
+        float sy1 = cy + hh + pad;
+
+        float lx0 = 0.0f - hw - pad;
+        float lx1 = hw + pad;
+        float ly0 = 0.0f - hh - pad;
+        float ly1 = hh + pad;
+
+        // warna per sudut → gradien tanpa uniform tambahan
+        int ca = fill;
+        int cb = fill;
+        if (gradDir != 0) {
+            if (gradColor != 0) {
+                cb = gradColor;
+            } else {
+                ca = Color.lighten(fill, 0.16f);
+                if (ca == fill) ca = fill;
+                if (ca == fill) cb = Color.darken(fill, 0.06f);
+            }
+        }
+        int c0 = fill;
+        int c1 = fill;
+        int c2 = fill;
+        int c3 = fill;
+        if (gradDir == 2) {
+            c0 = ca; c3 = ca; c1 = cb; c2 = cb;
+        } else if (gradDir == 3) {
+            c0 = ca; c2 = cb;
+            c1 = Color.lerp(ca, cb, 0.5f);
+            c3 = c1;
+        } else if (gradDir != 0) {
+            c0 = ca; c1 = ca; c2 = cb; c3 = cb;
+        }
+        c0 = UiGles.glColor(c0);
+        c1 = UiGles.glColor(c1);
+        c2 = UiGles.glColor(c2);
+        c3 = UiGles.glColor(c3);
+
+        float gy0 = (float)g.H - sy0;
+        float gy1 = (float)g.H - sy1;
+        float[] d = this.sv;
+        UiGles.putVert(d, 0,  sx0, gy0, lx0, ly0, c0);
+        UiGles.putVert(d, 8,  sx1, gy0, lx1, ly0, c1);
+        UiGles.putVert(d, 16, sx1, gy1, lx1, ly1, c2);
+        UiGles.putVert(d, 24, sx0, gy1, lx0, ly1, c3);
+
+        Net.glUpdateBufferN(this.styleVbuf, 0, d, 32);
+
+        float rr = radius;
+        float lim = hw < hh ? hw : hh;
+        if (rr > lim) rr = lim;
+        if (rr < 0.0f) rr = 0.0f;
+        float bw = borderW;
+        if (bw < 0.0f) bw = 0.0f;
+        if (bw > lim) bw = lim;
+
+        float sa = 0.0f;
+        if (shadowSize > 0.0f) sa = 1.0f;
+        Net.glUniform4f(this.styleProg, "uParams", hw, hh, rr, bw);
+        Net.glUniform4f(this.styleProg, "uBorder",
+                        (float)Color.red(borderColor) / 255.0f,
+                        (float)Color.green(borderColor) / 255.0f,
+                        (float)Color.blue(borderColor) / 255.0f,
+                        (float)Color.alpha(borderColor) / 255.0f);
+        Net.glUniform4f(this.styleProg, "uShadow",
+                        shadowDx, shadowDy, shadowSize, sa);
+        Net.glUniform4f(this.styleProg, "uShadowCol",
+                        (float)Color.red(shadowColor) / 255.0f,
+                        (float)Color.green(shadowColor) / 255.0f,
+                        (float)Color.blue(shadowColor) / 255.0f,
+                        (float)Color.alpha(shadowColor) / 255.0f);
+        Net.glDrawIndexed(this.styleProg, this.styleVbuf,
+                          this.styleIbuf, 6, 1);
+    }
+
+    static void putVert(float[] d, int o, float px, float py,
+                        float u, float v, int color) {
+        d[o] = px;
+        d[o + 1] = py;
+        d[o + 2] = u;
+        d[o + 3] = v;
+        d[o + 4] = (float)((color >> 16) & 255) / 255.0f;
+        d[o + 5] = (float)((color >> 8) & 255) / 255.0f;
+        d[o + 6] = (float)(color & 255) / 255.0f;
+        d[o + 7] = (float)((color >> 24) & 255) / 255.0f;
+    }
+
+    // satu perintah teks; font = tinggi glyph dalam piksel
+    void textAt(String s, float x, float y, int color, float font) {
+        if (s.length == 0) return;
+        float sc = font / 7.0f;
+        if (sc <= 0.0f) sc = 1.0f;
+        TextRenderer t = this.text;
+        t.draw(this.batch, s, x, y, UiGles.glColor(color), sc);
+    }
+
+    // kirim geometri 3D yang sudah dikumpulkan sebelum UI ditambahkan
+    void flushScene() {
+        GlesSubmit g = this.gs;
+        g.flush();
+    }
+
+    // putar seluruh display list ke GPU
+    int presentList(UIRenderer r) {
+        int n = 0;
+        int i = 0;
+        int count = r.commandCount();
+        while (i < count) {
+            int kind = r.kindAt(i);
+            if (kind == 0) {
+                if (r.styledAt(i) != 0) {
+                    this.setStyledShape(r.radiusAt(i), r.borderWidthAt(i));
+                    this.setStyledShadow(r.shadowColorAt(i),
+                                         r.shadowSizeAt(i),
+                                         r.shadowDxAt(i),
+                                         r.shadowDyAt(i));
+                    this.setStyledGradient(r.gradientColorAt(i),
+                                           r.gradientDirAt(i));
+                    this.styledRect(r.xAt(i), r.yAt(i), r.wAt(i), r.hAt(i),
+                                    r.colorAt(i), r.borderColorAt(i));
+                } else {
+                    this.rect(r.xAt(i), r.yAt(i), r.wAt(i), r.hAt(i),
+                              r.colorAt(i));
+                }
+            } else {
+                String s = r.textAt(i);
+                float tx = r.xAt(i);
+                int al = r.alignAt(i);
+                float bw = r.boxWidthAt(i);
+                float fs = r.fontAt(i);
+                if (al != 0 && bw > 0.0f) {
+                    float tw = this.atlas.measure(s, fs);
+                    if (al == 1) tx = tx + (bw - tw) * 0.5f;
+                    if (al == 2) tx = tx + bw - tw;
+                }
+                this.textAt(s, tx, r.yAt(i), r.colorAt(i), fs);
+            }
+            n = n + 1;
+            i = i + 1;
+        }
+        this.flushBatch();
+        return n;
+    }
+
+    // kirim quad yang terkumpul; recordBatch mem-flush per ganti tekstur
+    void flushBatch() {
+        SpriteBatch b = this.batch;
+        if (b.getQuadCount() <= 0) return;
+        GlesSubmit g = this.gs;
+        g.recordBatch(b, 2);
+        b.begin();
+    }
+
+    void present() {
+        GlesSubmit g = this.gs;
+        g.present();
+    }
+
+    void shutdown() {
+        this.initialized = 0;
+        GlesSubmit g = this.gs;
+        g.shutdown();
+    }
+}

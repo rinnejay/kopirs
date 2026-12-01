@@ -1,0 +1,78 @@
+// animation/AnimationState.kop — satu state animasi (Fase 9).
+
+import AnimationClip;
+
+class AnimationState {
+    String name;
+    AnimationClip clip;
+    int hasClip;
+    float speed;
+    float time;
+    float weight;
+    boolean loop;
+    boolean enabled;
+    AnimationState next;
+
+    AnimationState() {
+        this.name = "";
+        this.clip = new AnimationClip();
+        this.hasClip = 0;
+        this.speed = 1.0f;
+        this.time = 0.0f;
+        this.weight = 1.0f;
+        this.loop = true;
+        this.enabled = true;
+        this.next = this;
+    }
+
+    static AnimationState make(String name, AnimationClip clip) {
+        AnimationState s = new AnimationState();
+        s.name = name;
+        s.clip = clip;
+        s.hasClip = 1;
+        return s;
+    }
+
+    float duration() {
+        if (this.hasClip == 0) return 0.0f;
+        AnimationClip c = this.clip;
+        return c.duration;
+    }
+
+    void reset() { this.time = 0.0f; }
+
+    void advance(float dt) {
+        float d = this.duration();
+        this.time = this.time + dt * this.speed;
+        if (d <= 0.0f) {
+            this.time = 0.0f;
+            return;
+        }
+        if (this.loop) {
+            while (this.time >= d) this.time = this.time - d;
+            while (this.time < 0.0f) this.time = this.time + d;
+        } else {
+            if (this.time < 0.0f) this.time = 0.0f;
+            if (this.time > d) this.time = d;
+        }
+    }
+
+    float normalized() {
+        float d = this.duration();
+        if (d <= 0.0f) return 0.0f;
+        return this.time / d;
+    }
+
+    boolean finished() {
+        if (this.loop) return false;
+        float d = this.duration();
+        if (d <= 0.0f) return true;
+        return this.time >= d;
+    }
+
+    float sample(int kind) {
+        if (this.hasClip == 0) return 0.0f;
+        AnimationClip c = this.clip;
+        return c.sample(kind, this.time);
+    }
+}

@@ -1,0 +1,214 @@
+// input/InputMapper.kop — pemetaan aksi → binding (Fase 4).
+//
+// Aksi bernama (String) dipetakan ke beberapa binding. Binding disimpan
+// SOA (tanpa array-of-class):
+//   bAction[i]  = indeks aksi
+//   bSource[i]  = InputSource.*
+//   bCode[i]    = kode tombol/axis
+//   bScale[i]   = skala analog (default 1.0)
+//   bDeadzone[i]= zona mati analog (default 0.15)
+//
+// InputManager mengevaluasi binding (bukan mapper) untuk menghindari
+// impor melingkar.
+
+import InputAction;
+
+class InputMapper {
+    String[] actionName;
+    int actionCount;
+    int actionCap;
+
+    int[] bAction;
+    int[] bSource;
+    int[] bCode;
+    float[] bScale;
+    float[] bDeadzone;
+    int bindCount;
+    int bindCap;
+
+    InputMapper() {
+        this.actionCap = 16;
+        this.actionName = new String[16];
+        this.actionCount = 0;
+        this.bindCap = 32;
+        this.bAction = new int[32];
+        this.bSource = new int[32];
+        this.bCode = new int[32];
+        this.bScale = new float[32];
+        this.bDeadzone = new float[32];
+        int i = 0;
+        while (i < 32) { this.bScale[i] = 1.0f; this.bDeadzone[i] = 0.15f; i = i + 1; }
+        this.bindCount = 0;
+    }
+
+    int findAction(String name) {
+        int i = 0;
+        while (i < this.actionCount) {
+            if (this.actionName[i] == name) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    int addAction(String name) {
+        int ex = this.findAction(name);
+        if (ex >= 0) return ex;
+        if (this.actionCount >= this.actionCap) this.growActions();
+        int idx = this.actionCount;
+        this.actionName[idx] = name;
+        this.actionCount = this.actionCount + 1;
+        return idx;
+    }
+
+    void growActions() {
+        int nc = this.actionCap * 2;
+        String[] nn = new String[nc];
+        int i = 0;
+        while (i < this.actionCap) { nn[i] = this.actionName[i]; i = i + 1; }
+        this.actionName = nn;
+        this.actionCap = nc;
+    }
+
+    void growBinds() {
+        int nc = this.bindCap * 2;
+        int[] ba = new int[nc];
+        int[] bs = new int[nc];
+        int[] bc = new int[nc];
+        float[] bsc = new float[nc];
+        float[] bd = new float[nc];
+        int i = 0;
+        while (i < this.bindCap) {
+            ba[i] = this.bAction[i];
+            bs[i] = this.bSource[i];
+            bc[i] = this.bCode[i];
+            bsc[i] = this.bScale[i];
+            bd[i] = this.bDeadzone[i];
+            i = i + 1;
+        }
+        i = this.bindCap;
+        while (i < nc) { bsc[i] = 1.0f; bd[i] = 0.15f; i = i + 1; }
+        this.bAction = ba;
+        this.bSource = bs;
+        this.bCode = bc;
+        this.bScale = bsc;
+        this.bDeadzone = bd;
+        this.bindCap = nc;
+    }
+
+    // tambah binding untuk aksi (aksi dibuat bila belum ada)
+    int bindAction(String action, int source, int code, float scale, float deadzone) {
+        int a = this.addAction(action);
+        if (this.bindCount >= this.bindCap) this.growBinds();
+        int i = this.bindCount;
+        this.bAction[i] = a;
+        this.bSource[i] = source;
+        this.bCode[i] = code;
+        this.bScale[i] = scale;
+        this.bDeadzone[i] = deadzone;
+        this.bindCount = this.bindCount + 1;
+        return i;
+    }
+
+    void unbindAction(String action) {
+        int a = this.findAction(action);
+        if (a < 0) return;
+        int w = 0;
+        int r = 0;
+        while (r < this.bindCount) {
+            if (this.bAction[r] != a) {
+                if (w != r) {
+                    this.bAction[w] = this.bAction[r];
+                    this.bSource[w] = this.bSource[r];
+                    this.bCode[w] = this.bCode[r];
+                    this.bScale[w] = this.bScale[r];
+                    this.bDeadzone[w] = this.bDeadzone[r];
+                }
+                w = w + 1;
+            }
+            r = r + 1;
+        }
+        this.bindCount = w;
+    }
+
+    int bindingCount(String action) {
+        int a = this.findAction(action);
+        if (a < 0) return 0;
+        int n = 0;
+        int i = 0;
+        while (i < this.bindCount) {
+            if (this.bAction[i] == a) n = n + 1;
+            i = i + 1;
+        }
+        return n;
+    }
+
+    // akses binding ke-k untuk aksi
+    int bindingIndex(String action, int k) {
+        int a = this.findAction(action);
+        if (a < 0) return -1;
+        int n = 0;
+        int i = 0;
+        while (i < this.bindCount) {
+            if (this.bAction[i] == a) {
+                if (n == k) return i;
+                n = n + 1;
+            }
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    int bindingSourceAt(String action, int k) {
+        int i = this.bindingIndex(action, k);
+        if (i < 0) return InputSource.NONE();
+        return this.bSource[i];
+    }
+    int bindingCodeAt(String action, int k) {
+        int i = this.bindingIndex(action, k);
+        if (i < 0) return 0;
+        return this.bCode[i];
+    }
+    float bindingScaleAt(String action, int k) {
+        int i = this.bindingIndex(action, k);
+        if (i < 0) return 1.0f;
+        return this.bScale[i];
+    }
+    float bindingDeadzoneAt(String action, int k) {
+        int i = this.bindingIndex(action, k);
+        if (i < 0) return 0.15f;
+        return this.bDeadzone[i];
+    }
+
+    int getActionCount() { return this.actionCount; }
+    int getBindCount() { return this.bindCount; }
+    String actionNameAt(int i) { return this.actionName[i]; }
+
+    // ── preset keyboard ──────────────────────────────────────────
+
+    // "wasd" / "arrows": bind move_up/down/left/right
+    void loadKeyboardPreset(String preset) {
+        int up = 87;      // W
+        int down = 83;    // S
+        int left = 65;    // A
+        int right = 68;   // D
+        if (preset == "arrows") {
+            up = 102; down = 103; left = 100; right = 101;
+        }
+        this.bindAction("move_up", InputSource.KEY(), up, 1.0f, 0.0f);
+        this.bindAction("move_down", InputSource.KEY(), down, 1.0f, 0.0f);
+        this.bindAction("move_left", InputSource.KEY(), left, 1.0f, 0.0f);
+        this.bindAction("move_right", InputSource.KEY(), right, 1.0f, 0.0f);
+        this.bindAction("jump", InputSource.KEY(), 32, 1.0f, 0.0f);       // space
+        this.bindAction("fire", InputSource.MOUSE_BUTTON(), 0, 1.0f, 0.0f);
+    }
+
+    // ── preset gamepad (layout sama, kode tombol GamepadButton) ──
+
+    void loadGamepadPreset(String preset) {
+        // "xbox"/"ps4"/"switch" memakai kode tombol standar yang sama
+        this.bindAction("jump", InputSource.GAMEPAD_BUTTON(), 0, 1.0f, 0.0f);   // A
+        this.bindAction("fire", InputSource.GAMEPAD_BUTTON(), 2, 1.0f, 0.0f);   // X
+        this.bindAction("move_x", InputSource.GAMEPAD_AXIS(), 0, 1.0f, 0.15f);  // LX
+        this.bindAction("move_y", InputSource.GAMEPAD_AXIS(), 1, 1.0f, 0.15f);  // LY
+    }
+}

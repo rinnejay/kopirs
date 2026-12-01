@@ -1,0 +1,67 @@
+// scene/SceneLoader.kop — jembatan file/aset ↔ scene (Fase 11).
+
+import Scene;
+import SceneManager;
+import Prefab;
+import Serialization;
+import AssetManager;
+import File;
+
+class SceneLoader {
+    static int saveFile(Scene s, String path) {
+        Scene sc = s;
+        String text = Serialization.saveScene(sc);
+        boolean ok = File.writeText(path, text);
+        if (ok) return text.length;
+        return -1;
+    }
+
+    static int loadFile(Scene s, String path) {
+        String text = File.readText(path);
+        if (text.length == 0) return -1;
+        return Serialization.loadScene(s, text);
+    }
+
+    static int loadFrom(Scene s, AssetManager am, String path) {
+        AssetManager m = am;
+        int id = m.load(path);
+        if (id <= 0) return -1;
+        String text = m.textOf(path);
+        return Serialization.loadScene(s, text);
+    }
+
+    static int loadNamed(SceneManager sm, String sceneName, String path) {
+        SceneManager mgr = sm;
+        Scene s = mgr.find(sceneName);
+        if (s == mgr.head) return -1;
+        return SceneLoader.loadFile(s, path);
+    }
+
+    static int spawn(Scene s, Prefab p) {
+        Scene sc = s;
+        Prefab pf = p;
+        int e = pf.instantiate(sc.world);
+        if (e <= 0) return -1;
+        sc.addEntity(e);
+        return e;
+    }
+
+    static int spawnAt(Scene s, Prefab p, float x, float y) {
+        Scene sc = s;
+        Prefab pf = p;
+        int e = pf.instantiateAt(sc.world, x, y);
+        if (e <= 0) return -1;
+        sc.addEntity(e);
+        return e;
+    }
+
+    static int spawnMany(Scene s, Prefab p, int n, float stepX) {
+        int last = 0;
+        int i = 0;
+        while (i < n) {
+            last = SceneLoader.spawnAt(s, p, (float)i * stepX, 0.0f);
+            i = i + 1;
+        }
+        return last;
+    }
+}

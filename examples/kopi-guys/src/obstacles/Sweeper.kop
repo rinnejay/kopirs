@@ -1,0 +1,24 @@
+// src/obstacles/Sweeper.kop — palang panjang yang menyapu kiri-kanan.
+import "../Obstacle.kop";
+import "../BeanRunner.kop";
+import F;
+
+class Sweeper {
+    static void update(Obstacle ob, float dt) {
+        ob.angle = ob.angle + ob.speed * dt;
+        ob.x = ob.baseX + F.sin(ob.angle) * ob.range;
+    }
+
+    static void collide(BeanRunner b, Obstacle ob, float dt) {
+        float dx = b.x - ob.x;
+        float dy = b.y - ob.y;
+        float dz = b.z - ob.z;
+        if (F.abs(dx) < ob.hx + 0.5f && F.abs(dy) < ob.hy + 0.85f
+            && F.abs(dz) < ob.hz + 0.5f) {
+            float dir = (dx >= 0.0f) ? 1.0f : -1.0f;
+            float sweepVx = F.cos(ob.angle) * ob.range * ob.speed;
+            b.ragdollHit(sweepVx * 0.55f + dir * 9.0f, 8.0f, b.vz - 4.0f,
+                         (0.0f - dir) * 5.5f, 0.0f, dir * 4.5f, 1.0f);
+        }
+    }
+}

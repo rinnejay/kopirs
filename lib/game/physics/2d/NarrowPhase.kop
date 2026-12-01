@@ -1,0 +1,201 @@
+// physics/2d/NarrowPhase.kop — deteksi tumbukan (Fase 7).
+//
+// Shape2D = bentuk dalam koordinat dunia (lingkaran atau poligon
+// konveks). Kotak dan kapsul dikonversi menjadi poligon sehingga SAT
+// cukup satu implementasi. Hasil ditulis ke Contact2D.
+
+import Contact2D;
+import Math2D;
+import BoxCollider2D;
+import Shape2D;
+
+class NarrowPhase {
+
+    // proyeksi poligon pada sumbu; out[0]=min out[1]=max
+    static void project(Shape2D s, float nx, float ny, float[] out) {
+        float mn = s.wx[0] * nx + s.wy[0] * ny;
+        float mx = mn;
+        int i = 1;
+        while (i < s.n) {
+            float p = s.wx[i] * nx + s.wy[i] * ny;
+            if (p < mn) mn = p;
+            if (p > mx) mx = p;
+            i = i + 1;
+        }
+        out[0] = mn;
+        out[1] = mx;
+    }
+
+    // SAT dua poligon; out[0..2] = nx, ny, penetrasi
+    static boolean sat(Shape2D a, Shape2D b, float[] out) {
+        float best = 1000000.0f;
+        float bnx = 0.0f;
+        float bny = 1.0f;
+        float[] pa = new float[2];
+        float[] pb = new float[2];
+
+        int pass = 0;
+        while (pass < 2) {
+            Shape2D s = pass == 0 ? a : b;
+            int i = 0;
+            while (i < s.n) {
+                int j = (i + 1) % s.n;
+                float ex = s.wx[j] - s.wx[i];
+                float ey = s.wy[j] - s.wy[i];
+                float len = Math2D.sqrt(ex * ex + ey * ey);
+                if (len > 0.00001f) {
+                    float nx = ey / len;
+                    float ny = 0.0f - ex / len;
+                    project(a, nx, ny, pa);
+                    project(b, nx, ny, pb);
+                    float o = Math2D.min(pa[1], pb[1]) - Math2D.max(pa[0], pb[0]);
+                    if (o <= 0.0f) return false;
+                    if (o < best) { best = o; bnx = nx; bny = ny; }
+                }
+                i = i + 1;
+            }
+            pass = pass + 1;
+        }
+        float dx = b.x - a.x;
+        float dy = b.y - a.y;
+        if (dx * bnx + dy * bny < 0.0f) {
+            bnx = 0.0f - bnx;
+            bny = 0.0f - bny;
+        }
+        out[0] = bnx;
+        out[1] = bny;
+        out[2] = best;
+        return true;
+    }
+
+    // Lingkaran vs poligon. out[0..1] = normal KELUAR poligon (dari
+    // permukaan ke luar), out[2] = penetrasi, out[3..4] = titik kontak.
+    // Bila pusat lingkaran sudah di dalam poligon, dipakai sisi terdekat
+    // supaya body tidak bisa menembus (tunneling).
+    static boolean circlePoly(Shape2D a, Shape2D b, float[] out) {
+        float bestD = 1000000.0f;
+        float cpx = 0.0f;
+        float cpy = 0.0f;
+        int inside = 1;
+        float sgn = 0.0f;
+        int i = 0;
+        while (i < b.n) {
+            int j = (i + 1) % b.n;
+            float ex = b.wx[j] - b.wx[i];
+            float ey = b.wy[j] - b.wy[i];
+            float len2 = ex * ex + ey * ey;
+            float t = 0.0f;
+            if (len2 > 0.00001f) {
+                t = ((a.x - b.wx[i]) * ex + (a.y - b.wy[i]) * ey) / len2;
+                if (t < 0.0f) t = 0.0f;
+                if (t > 1.0f) t = 1.0f;
+            }
+            float qx = b.wx[i] + ex * t;
+            float qy = b.wy[i] + ey * t;
+            float dx = a.x - qx;
+            float dy = a.y - qy;
+            float d = Math2D.sqrt(dx * dx + dy * dy);
+            if (d < bestD) {
+                bestD = d;
+                cpx = qx;
+                cpy = qy;
+            }
+            // uji sisi: cross(edge, pusat - vi)
+            float cr = ex * (a.y - b.wy[i]) - ey * (a.x - b.wx[i]);
+            if (i == 0) sgn = cr;
+            if (sgn >= 0.0f && cr < 0.0f) inside = 0;
+            if (sgn < 0.0f && cr > 0.0f) inside = 0;
+            i = i + 1;
+        }
+
+        if (inside == 0) {
+            if (bestD > a.radius) return false;
+            float nx = 0.0f;
+            float ny = 1.0f;
+            if (bestD > 0.00001f) {
+                nx = (a.x - cpx) / bestD;    // keluar dari poligon
+                ny = (a.y - cpy) / bestD;
+            }
+            out[0] = nx;
+            out[1] = ny;
+            out[2] = a.radius - bestD;
+            out[3] = cpx;
+            out[4] = cpy;
+            return true;
+        }
+
+        // pusat di dalam: cari sisi dengan jarak tegak lurus terkecil
+        float bestEdge = 1000000.0f;
+        float enx = 0.0f;
+        float eny = 1.0f;
+        float eqx = a.x;
+        float eqy = a.y;
+        i = 0;
+        while (i < b.n) {
+            int j = (i + 1) % b.n;
+            float ex = b.wx[j] - b.wx[i];
+            float ey = b.wy[j] - b.wy[i];
+            float len = Math2D.sqrt(ex * ex + ey * ey);
+            if (len > 0.00001f) {
+                float nx = ey / len;         // normal keluar (CCW)
+                float ny = 0.0f - ex / len;
+                float d = (a.x - b.wx[i]) * nx + (a.y - b.wy[i]) * ny;
+                if (d < 0.0f) d = 0.0f - d;
+                if (d < bestEdge) {
+                    bestEdge = d;
+                    enx = nx;
+                    eny = ny;
+                    eqx = a.x - nx * d;
+                    eqy = a.y - ny * d;
+                }
+            }
+            i = i + 1;
+        }
+        out[0] = enx;
+        out[1] = eny;
+        out[2] = a.radius + bestEdge;
+        out[3] = eqx;
+        out[4] = eqy;
+        return true;
+    }
+
+    // hasil: isi contact (a,b sudah di-set pemanggil)
+    static boolean collide(Contact2D c, Shape2D a, Shape2D b) {
+        float[] out = new float[5];
+        if (a.kind == 0 && b.kind == 0) {
+            float dx = b.x - a.x;
+            float dy = b.y - a.y;
+            float d2 = dx * dx + dy * dy;
+            float r = a.radius + b.radius;
+            if (d2 > r * r) return false;
+            float d = Math2D.sqrt(d2);
+            float nx = 0.0f;
+            float ny = 1.0f;
+            if (d > 0.00001f) { nx = dx / d; ny = dy / d; }
+            c.setNormal(nx, ny);
+            c.setPenetration(r - d);
+            c.setPoint(a.x + nx * a.radius, a.y + ny * a.radius);
+        } else if (a.kind == 0 && b.kind == 1) {
+            if (!circlePoly(a, b, out)) return false;
+            // normal kontak = a→b = ke dalam poligon
+            c.setNormal(0.0f - out[0], 0.0f - out[1]);
+            c.setPenetration(out[2]);
+            c.setPoint(out[3], out[4]);
+        } else if (a.kind == 1 && b.kind == 0) {
+            if (!circlePoly(b, a, out)) return false;
+            // normal kontak = a→b = keluar poligon
+            c.setNormal(out[0], out[1]);
+            c.setPenetration(out[2]);
+            c.setPoint(out[3], out[4]);
+        } else {
+            if (!sat(a, b, out)) return false;
+            c.setNormal(out[0], out[1]);
+            c.setPenetration(out[2]);
+            float px = (a.x + b.x) * 0.5f - out[0] * out[2] * 0.5f;
+            float py = (a.y + b.y) * 0.5f - out[1] * out[2] * 0.5f;
+            c.setPoint(px, py);
+        }
+        c.setTouching(1);
+        return true;
+    }
+}

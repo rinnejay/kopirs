@@ -1,0 +1,19 @@
+// Indirect.kop — panggilan virtual/dispatch yang tidak bisa di-resolve statis.
+//
+// Ghidra menampilkan ini sebagai (**(code **)(*p + 0x10))(p, ...). Target
+// sebenarnya baru diketahui saat runtime, jadi port mencatatnya sebagai
+// panggilan tak terselesaikan dan mengembalikan 0.
+
+
+import Mem;
+
+class Indirect {
+    static int calls = 0;
+
+    static int vcall0(Mem m, int f, int a0) { return 0; }
+    static int vcall1(Mem m, int f, int a0) { return 0; }
+    static int vcall2(Mem m, int f, int a0, int a1) { return 0; }
+    static int vcall3(Mem m, int f, int a0, int a1, int a2) { return 0; }
+    static int vcall4(Mem m, int f, int a0, int a1, int a2, int a3) { return 0; }
+    static int vcall5(Mem m, int f, int a0, int a1, int a2, int a3, int a4) { return 0; }
+}

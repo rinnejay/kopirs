@@ -1,0 +1,16 @@
+[package]
+name = "kopi-obj"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Self-contained x86-64 assembler and ELF64 relocatable object writer for the Kopi compiler"
+
+[lib]
+name = "kopi_obj"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kopi-obj"
+path = "src/main.rs"
+
+[workspace]

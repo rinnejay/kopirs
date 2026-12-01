@@ -1,0 +1,320 @@
+// src/ComplementarySky.kop — Fullscreen sky using Complementary Reimagined palette + sky effects
+// Ports lib/colors/skyColors.glsl, lib/atmospherics/sky.glsl (GetSky, sun/moon glare),
+// plus procedural clouds, stars, weather response and vignette/grain grading.
+import F;
+import Net;
+
+class ComplementarySky {
+    int prog;
+    int vbuf;
+    int ibuf;
+    int ready;
+
+    ComplementarySky() {
+        this.prog = 0;
+        this.vbuf = 0;
+        this.ibuf = 0;
+        this.ready = 0;
+    }
+
+    static String fragmentShader() {
+        return "precision highp float;\n"
+             + "varying vec2 vUv;\n"
+             + "uniform vec4 uSkyA;    // x=sunFactor y=sunVisibility z=rainFactor w=sunElev\n"
+             + "uniform vec4 uSunDir;  // xyz = sun direction\n"
+             + "uniform float uTime;   // seconds, for clouds/stars\n"
+             + "uniform float uMode;   // 0=tonemap (forward), 1=linear HDR (deferred)\n"
+             + "float pow2(float x) { return x * x; }\n"
+             + "float pow4(float x) { float x2 = x * x; return x2 * x2; }\n"
+             + "float sqrt3(float x) { return sqrt(sqrt(x)); }\n"
+             + "float GetLuminance(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }\n"
+             + "vec3 powv(vec3 a, vec3 b) { return vec3(pow(a.r, b.r), pow(a.g, b.g), pow(a.b, b.b)); }\n"
+             + "vec3 sqrtv(vec3 x) { return vec3(sqrt(x.r), sqrt(x.g), sqrt(x.b)); }\n"
+             + "vec3 maxv(vec3 a, vec3 b) { return vec3(max(a.r, b.r), max(a.g, b.g), max(a.b, b.b)); }\n"
+             + "vec3 mixv3(vec3 a, vec3 b, vec3 t) { return vec3(mix(a.r, b.r, t.r), mix(a.g, b.g, t.g), mix(a.b, b.b, t.b)); }\n"
+             + "float hash21(vec2 p) {\n"
+             + "    p = fract(p * vec2(123.34, 456.21));\n"
+             + "    p += dot(p, p + 45.32);\n"
+             + "    return fract(p.x * p.y);\n"
+             + "}\n"
+             + "float vnoise(vec2 p) {\n"
+             + "    vec2 i = floor(p);\n"
+             + "    vec2 f = fract(p);\n"
+             + "    f = f * f * (3.0 - 2.0 * f);\n"
+             + "    float a = hash21(i);\n"
+             + "    float b = hash21(i + vec2(1.0, 0.0));\n"
+             + "    float c = hash21(i + vec2(0.0, 1.0));\n"
+             + "    float d = hash21(i + vec2(1.0, 1.0));\n"
+             + "    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n"
+             + "}\n"
+             + "float fbm(vec2 p) {\n"
+             + "    float v = 0.0;\n"
+             + "    float amp = 0.5;\n"
+             + "    int i = 0;\n"
+             + "    while (i < 3) { v += amp * vnoise(p); p *= 2.03; amp *= 0.5; i = i + 1; }\n"
+             + "    return v;\n"
+             + "}\n"
+             + "vec3 GetSkyColor(float VdotU, float VdotS, float dither) {\n"
+             + "    float sunFactor = uSkyA.x;\n"
+             + "    float sunVisibility = uSkyA.y;\n"
+             + "    float rainFactor = uSkyA.z;\n"
+             + "    float sunElev = uSkyA.w;\n"
+             + "    float noonFactor = sqrt(max(sunElev, 0.0));\n"
+             + "    float nightFactor = max(-sunElev, 0.0);\n"
+             + "    float rainFactor2 = rainFactor * rainFactor;\n"
+             + "    float invRainFactor = 1.0 - rainFactor;\n"
+             + "    float invNoonFactor = 1.0 - noonFactor;\n"
+             + "    float invNoonFactor2 = invNoonFactor * invNoonFactor;\n"
+             + "    // Uniform skyColor Iris/vanilla = warna biome * clamp(2*SdotU + 0.5).\n"
+             + "    float skyColorMult = clamp(2.0 * sunElev + 0.5, 0.0, 1.0);\n"
+             + "    vec3 skyColor = vec3(0.47, 0.65, 1.0) * skyColorMult;\n"
+             + "    vec3 skyColorSqrt = sqrtv(skyColor);\n"
+             + "    float invRainStrength2 = invRainFactor * invRainFactor;\n"
+             + "    vec3 skyColorM = mixv3(maxv(skyColorSqrt, vec3(0.63, 0.67, 0.73)), skyColorSqrt, vec3(invRainStrength2));\n"
+             + "    vec3 skyColorM2 = mixv3(maxv(skyColor, sunFactor * vec3(0.265, 0.295, 0.35)), skyColor, vec3(invRainStrength2));\n"
+             + "    vec3 nuscWeatherM = vec3(0.1, 0.0, 0.1);\n"
+             + "    vec3 nmscWeatherM = vec3(-0.1, -0.4, -0.6) + vec3(0.0, 0.06, 0.12) * noonFactor;\n"
+             + "    vec3 ndscWeatherM = vec3(-0.15, -0.3, -0.42) + vec3(0.0, 0.02, 0.08) * noonFactor;\n"
+             + "    vec3 noonUpSkyColor = powv(skyColorM, vec3(2.9)) * (vec3(0.85, 0.92, 0.81) + rainFactor * nuscWeatherM);\n"
+             + "    vec3 noonMiddleSkyColor = skyColorM * (vec3(1.4, 1.3, 1.3) + rainFactor * nmscWeatherM) + noonUpSkyColor * 0.25;\n"
+             + "    vec3 noonDownSkyColor = skyColorM * (vec3(0.9) + rainFactor * ndscWeatherM) + noonUpSkyColor * 0.25;\n"
+             + "    vec3 sunsetUpSkyColor = skyColorM2 * (vec3(0.72, 0.522, 0.47) + vec3(0.1, 0.2, 0.35) * rainFactor2);\n"
+             + "    vec3 sunsetMiddleSkyColor = skyColorM2 * (vec3(1.8, 1.3, 1.2) + vec3(0.15, 0.25, -0.05) * rainFactor2);\n"
+             + "    vec3 sunsetDownSkyColorP = vec3(1.45, 0.86, 0.5) - vec3(0.8, 0.3, 0.0) * rainFactor;\n"
+             + "    vec3 sunsetDownSkyColor = sunsetDownSkyColorP * 0.5 + 0.25 * sunsetMiddleSkyColor;\n"
+             + "    vec3 dayUpSkyColor = mixv3(noonUpSkyColor, sunsetUpSkyColor, vec3(invNoonFactor2));\n"
+             + "    vec3 dayMiddleSkyColor = mixv3(noonMiddleSkyColor, sunsetMiddleSkyColor, vec3(invNoonFactor2));\n"
+             + "    vec3 dayDownSkyColor = mixv3(noonDownSkyColor, sunsetDownSkyColor, vec3(invNoonFactor2));\n"
+             + "    vec3 nightColFactor = 0.9 * vec3(0.07, 0.14, 0.24) * (1.0 - 0.5 * rainFactor) + skyColor;\n"
+             + "    vec3 nightUpSkyColor = powv(nightColFactor, vec3(0.90)) * 0.45;\n"
+             + "    vec3 nightMiddleSkyColor = sqrtv(nightUpSkyColor) * 0.65;\n"
+             + "    vec3 nightDownSkyColor = nightMiddleSkyColor * vec3(0.82, 0.82, 0.88);\n"
+             + "    float nightFactorSqrt2 = sqrt(nightFactor);\n"
+             + "    float nightFactorM = sqrt(nightFactorSqrt2) * 0.4;\n"
+             + "    float VdotSM1 = pow2(max(VdotS, 0.0));\n"
+             + "    float VdotSM2 = pow2(VdotSM1);\n"
+             + "    float VdotSM3 = pow2(pow2(max(-VdotS, 0.0)));\n"
+             + "    float VdotUmax0 = max(VdotU, 0.0);\n"
+             + "    vec3 upColor = mixv3(nightUpSkyColor * (1.5 - 0.5 * nightFactorSqrt2 + nightFactorM * VdotSM3 * 1.5), dayUpSkyColor, vec3(sunFactor));\n"
+             + "    vec3 middleColor = mixv3(nightMiddleSkyColor * (3.0 - 2.0 * nightFactorSqrt2), dayMiddleSkyColor * (1.0 + VdotSM2 * 0.3), vec3(sunFactor));\n"
+             + "    vec3 downColor = mixv3(nightDownSkyColor, dayDownSkyColor, vec3((sunFactor + sunVisibility) * 0.5));\n"
+             + "    float VdotUM1 = pow2(1.0 - VdotUmax0);\n"
+             + "    VdotUM1 = pow(VdotUM1, (1.0 - VdotSM2 * 0.4) * (1.15 - 0.15 * rainFactor2));\n"
+             + "    VdotUM1 = mix(VdotUM1, 1.0, rainFactor2 * 0.15);\n"
+             + "    vec3 finalSky = mixv3(upColor, middleColor, vec3(VdotUM1));\n"
+             + "    float VdotUM2 = pow2(1.0 - abs(VdotU));\n"
+             + "    VdotUM2 = VdotUM2 * VdotUM2 * (3.0 - 2.0 * VdotUM2);\n"
+             + "    VdotUM2 *= (0.7 - nightFactorM + VdotSM1 * (0.3 + nightFactorM)) * invNoonFactor * sunFactor;\n"
+             + "    finalSky = mixv3(finalSky, sunsetDownSkyColorP * (1.0 + VdotSM1 * 0.3), vec3(VdotUM2 * invRainFactor));\n"
+             + "    float VdotUM3 = min(max(-VdotU + 0.08, 0.0) / 0.35, 1.0);\n"
+             + "    VdotUM3 = VdotUM3 * VdotUM3 * (3.0 - 2.0 * VdotUM3);\n"
+             + "    vec3 scatteredGroundMixer = vec3(VdotUM3 * VdotUM3, sqrt(VdotUM3), sqrt3(VdotUM3));\n"
+             + "    scatteredGroundMixer = mixv3(vec3(VdotUM3), scatteredGroundMixer, vec3(0.75 - 0.5 * rainFactor));\n"
+             + "    finalSky = mixv3(finalSky, downColor, scatteredGroundMixer);\n"
+             + "    finalSky = maxv(finalSky + vec3((dither - 0.5) / 128.0), vec3(0.0));\n"
+             + "    return finalSky;\n"
+             + "}\n"
+             + "vec3 LinearToRGB(vec3 color) {\n"
+             + "    float k = 0.055;\n"
+             + "    vec3 a = powv(color, vec3(1.0 / 2.4)) * (1.0 + k) - vec3(k);\n"
+             + "    vec3 b = color * 12.92;\n"
+             + "    return vec3(color.r < 0.0031308 ? b.r : a.r, color.g < 0.0031308 ? b.g : a.g, color.b < 0.0031308 ? b.b : a.b);\n"
+             + "}\n"
+             + "float ToneMapCh(float x, float a, float b, float c) { float xa = pow(x, a); return xa / (xa * b + c); }\n"
+             + "vec3 Tonemap(vec3 color) {\n"
+             + "    float a = 1.05;\n"
+             + "    float hdrMaxA = pow(8.0, a);\n"
+             + "    float midInA = pow(0.25, a);\n"
+             + "    float HM1 = hdrMaxA * 0.25;\n"
+             + "    float HM2 = hdrMaxA - midInA;\n"
+             + "    float b = (-midInA + HM1) / (HM2 * 0.25);\n"
+             + "    float c = (hdrMaxA * midInA - HM1 * midInA) / (HM2 * 0.25);\n"
+             + "    vec3 colorOut = vec3(ToneMapCh(color.r, a, b, c), ToneMapCh(color.g, a, b, c), ToneMapCh(color.b, a, b, c));\n"
+             + "    colorOut = LinearToRGB(colorOut);\n"
+             + "    float gray = (colorOut.r + colorOut.g + colorOut.b) / 3.0;\n"
+             + "    float sat = 1.07;\n"
+             + "    colorOut = colorOut * sat - gray * (sat - 1.0);\n"
+             + "    return clamp(colorOut, vec3(0.0), vec3(1.0));\n"
+             + "}\n"
+             + "void main() {\n"
+             + "    float rainFactor = uSkyA.z;\n"
+             + "    float sunVisibility = uSkyA.y;\n"
+             + "    float sunElev = uSkyA.w;\n"
+             + "    float noonFactor = sqrt(max(sunElev, 0.0));\n"
+             + "    float nightFactor = max(-sunElev, 0.0);\n"
+             + "    float invNoonFactor = 1.0 - noonFactor;\n"
+             + "    float rainFactor2 = rainFactor * rainFactor;\n"
+             + "    float ndcX = vUv.x * 2.0 - 1.0;\n"
+             + "    float ndcY = vUv.y * 2.0 - 1.0;\n"
+             + "    vec3 dir = normalize(vec3(ndcX * 1.35, ndcY, 1.0));\n"
+             + "    float VdotU = dir.y;\n"
+             + "    vec3 sd = normalize(uSunDir.xyz);\n"
+             + "    float VdotS = dot(dir, sd);\n"
+             + "    float dither = fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453);\n"
+             + "    vec3 sky = GetSkyColor(VdotU, VdotS, dither);\n"
+             // ---- Procedural clouds (reimaginedClouds-inspired) ----
+             + "    float cloudAlpha = 0.0;\n"
+             + "    if (VdotU > 0.015) {\n"
+             // Proyeksi ekuirektangular di kubah langit: noise tidak
+             // diregangkan vertikal di dekat horizon (dulu tampak seperti
+             // air terjun).
+             + "        float az = atan(dir.x, dir.z);\n"
+             + "        float el = asin(clamp(dir.y, -1.0, 1.0));\n"
+             + "        vec2 cp = vec2(az * 5.2, el * 9.0);\n"
+             + "        vec2 wind = vec2(uTime * 0.35, uTime * 0.14);\n"
+             + "        vec2 sunOff = normalize(uSunDir.xz + vec2(0.0001)) * 0.16;\n"
+             + "        float cover = mix(0.360, 0.300, rainFactor);\n"
+             // lapisan 1 (utama)
+             + "        float d1 = fbm(cp * 1.8 + wind * 0.08);\n"
+             + "        d1 += 0.5 * fbm(cp * 4.6 - wind * 0.12 + vec2(11.3, 7.7));\n"
+             + "        d1 *= 0.62;\n"
+             + "        float a1 = smoothstep(cover, cover + 0.17, d1);\n"
+             // lapisan 2 (lebih tinggi, lebih tipis & cepat)
+             + "        vec2 cp2 = cp * 0.62 + vec2(wind.y * 0.06, -wind.x * 0.04) + vec2(3.7, 1.9);\n"
+             + "        float d2 = fbm(cp2 * 2.3 + wind * 0.05);\n"
+             + "        d2 += 0.5 * fbm(cp2 * 5.1 + vec2(4.1, 9.3));\n"
+             + "        d2 *= 0.62;\n"
+             + "        float a2 = smoothstep(cover + 0.08, cover + 0.26, d2) * 0.45;\n"
+             + "        cloudAlpha = (1.0 - (1.0 - a1) * (1.0 - a2)) * smoothstep(0.06, 0.30, VdotU) * 0.94;\n"
+             // self-shadow: sampel kerapatan ke arah matahari → sisi bawah awan gelap
+             + "        float ds = fbm((cp + sunOff) * 1.8 + wind * 0.08);\n"
+             + "        ds += 0.5 * fbm((cp + sunOff) * 4.6 - wind * 0.12 + vec2(11.3, 7.7));\n"
+             + "        ds *= 0.62;\n"
+             + "        float sunLit = clamp(1.0 - (ds - d1) * 2.6, 0.0, 1.0);\n"
+             + "        float cloudCore = smoothstep(cover, cover + 0.26, max(d1, d2));\n"
+             + "        vec3 cloudCol = mix(vec3(0.50, 0.56, 0.68), vec3(0.98, 0.99, 1.0), cloudCore);\n"
+             + "        cloudCol *= 0.38 + 0.62 * sunLit;\n"
+             + "        cloudCol = mix(cloudCol, vec3(0.40, 0.44, 0.53), rainFactor * 0.85);\n"
+             + "        cloudCol *= 0.30 + 0.80 * sunVisibility;\n"
+             + "        cloudCol += vec3(0.95, 0.58, 0.34) * invNoonFactor * 0.40 * (0.25 + sunVisibility) * sunLit;\n"
+             // Malam: awan harus gelap kebiruan (cahaya bulan samar), bukan putih terang.
+             + "        cloudCol = mix(cloudCol, vec3(0.07, 0.10, 0.19), nightFactor * 0.72);\n"
+             + "        cloudCol *= mix(1.0, 0.50, nightFactor);\n"
+             + "        cloudAlpha *= mix(1.0, 0.68, nightFactor);\n"
+             + "        sky = mixv3(sky, cloudCol, vec3(cloudAlpha));\n"
+             + "    }\n"
+             // ---- Sun disk + glare (sky.glsl) ----
+             + "    if (VdotS > 0.0) {\n"
+             + "        float glareScatter = 3.0 * (2.0 - clamp(VdotS * 1000.0, 0.0, 1.0));\n"
+             + "        glareScatter *= 1.0 - 0.75 * rainFactor2;\n"
+             + "        float VdotSM4 = pow(abs(VdotS), glareScatter);\n"
+             + "        float visf = 0.075;\n"
+             + "        float glare = visf / (1.0 - (1.0 - visf) * VdotSM4) - visf;\n"
+             + "        glare *= 0.7 * (1.0 - 0.8 * rainFactor);\n"
+             + "        vec3 glareColor = mix(vec3(0.38, 0.4, 0.5) * 0.3,\n"
+             + "                              vec3(1.5, 0.7, 0.3) + vec3(0.0, 0.5, 0.5) * noonFactor,\n"
+             + "                              sunVisibility);\n"
+             + "        float disk = smoothstep(0.9985, 0.9995, VdotS) * sunVisibility;\n"
+             + "        vec3 sunCol = mix(vec3(1.9, 0.9, 0.45) + vec3(0.0, 0.4, 0.4) * noonFactor, vec3(2.4, 2.0, 1.5), noonFactor);\n"
+             + "        sky += glareColor * glare + sunCol * disk * 4.0;\n"
+             + "    }\n"
+             // ---- Moon disk (opposite the sun) ----
+             + "    float VdotM = -VdotS;\n"
+             + "    if (VdotM > 0.99) {\n"
+             + "        float moonDisk = smoothstep(0.9988, 0.9995, VdotM) * nightFactor;\n"
+             + "        sky += vec3(0.75, 0.82, 1.0) * moonDisk * 2.2;\n"
+             + "    }\n"
+             // ---- Stars ----
+             + "    if (nightFactor > 0.02 && VdotU > 0.02) {\n"
+             + "        vec2 sp = dir.xz / (dir.y + 0.35) * 55.0;\n"
+             + "        vec2 cell = floor(sp);\n"
+             + "        vec2 fpos = fract(sp) - 0.5;\n"
+             + "        float sh = hash21(cell);\n"
+             + "        float starMask = smoothstep(0.50, 0.0, length(fpos));\n"
+             + "        float star = starMask * smoothstep(0.972, 1.0, sh) * smoothstep(0.02, 0.3, VdotU);\n"
+             + "        float tw = 0.55 + 0.45 * sin(uTime * 1.7 + sh * 40.0);\n"
+             + "        sky += vec3(0.9, 0.95, 1.0) * star * tw * nightFactor * 0.9;\n"
+             + "    }\n"
+             // Sky ground damping (matches GetSky's doGround branch: hide sky below horizon)
+             + "    float gm = pow2(1.0 + min(VdotU, 0.0));\n"
+             + "    gm = gm * gm * (3.0 - 2.0 * gm);\n"
+             + "    sky *= gm;\n"
+             + "    vec3 outCol;\n"
+             + "    if (uMode > 0.5) outCol = max(sky, vec3(0.0));\n"   // linear HDR (deferred)
+             + "    else outCol = Tonemap(sky);\n"
+             + "    vec3 col = outCol;\n"
+             // Vignette + grain dipindah ke pass composite (sekali untuk seluruh frame)
+             + "    // alpha 0 = langit: dipakai composite sebagai mask god-ray (geometri = 1).\n"
+             + "    gl_FragColor = vec4(col, 0.0);\n"
+             + "}\n";
+    }
+
+    boolean init() {
+        String vs = "attribute vec2 aPos;\n"
+                  + "varying vec2 vUv;\n"
+                  + "void main() {\n"
+                  + "    vUv = aPos * 0.5 + 0.5;\n"
+                  + "    gl_Position = vec4(aPos, 0.9999, 1.0);\n"
+                  + "}\n";
+        this.prog = Net.glCreateProgram(vs, ComplementarySky.fragmentShader());
+        if (this.prog < 1) return false;
+
+        // 2D draw path uses stride 32 bytes: aPos(2) + aUV(2) + aColor(4)
+        float[] quad = new float[32];
+        int q = 0;
+        while (q < 4) {
+            int o = q * 8;
+            float px = -1.0f;
+            float py = -1.0f;
+            if (q == 1) { px = 1.0f; py = -1.0f; }
+            if (q == 2) { px = 1.0f; py = 1.0f; }
+            if (q == 3) { px = -1.0f; py = 1.0f; }
+            quad[o]     = px;
+            quad[o + 1] = py;
+            quad[o + 2] = (px + 1.0f) * 0.5f;
+            quad[o + 3] = (py + 1.0f) * 0.5f;
+            quad[o + 4] = 1.0f;
+            quad[o + 5] = 1.0f;
+            quad[o + 6] = 1.0f;
+            quad[o + 7] = 1.0f;
+            q = q + 1;
+        }
+        this.vbuf = Net.glCreateBuffer(1, 32, quad);
+
+        int[] idx = new int[6];
+        idx[0] = 0; idx[1] = 1; idx[2] = 2;
+        idx[3] = 0; idx[4] = 2; idx[5] = 3;
+        this.ibuf = Net.glCreateIndexBuffer(6, idx);
+
+        if (this.vbuf < 1 || this.ibuf < 1) return false;
+        this.ready = 1;
+        return true;
+    }
+
+    void draw(float timeOfDay, float rainFactor, float timeSec) {
+        if (this.ready == 0) return;
+        float sunElev = -F.cos(timeOfDay * 6.28318530718f);
+        float sunHoriz = F.sin(timeOfDay * 6.28318530718f);
+        float sunFactor = 0.0f;
+        if (sunElev < 0.0f) {
+            sunFactor = F.clamp((sunElev + 0.375f) / 0.75f, 0.0f, 1.0f);
+        } else {
+            sunFactor = F.clamp((sunElev + 0.03125f) / 0.0625f, 0.0f, 1.0f);
+        }
+        float sunVisibility = F.clamp((sunElev + 0.0625f) / 0.125f, 0.0f, 1.0f);
+        Net.glUniform4f(this.prog, "uSkyA", sunFactor, sunVisibility, rainFactor, sunElev);
+        Net.glUniform4f(this.prog, "uSunDir", 0.0f, sunElev, sunHoriz, 0.0f);
+        Net.glUniform1f(this.prog, "uTime", timeSec);
+        Net.glUniform1f(this.prog, "uMode", 0.0f);
+        Net.glDrawIndexed(this.prog, this.vbuf, this.ibuf, 6, 1);
+    }
+
+    // varian deferred: keluarkan warna langit linear (HDR) tanpa tonemap.
+    void drawLinear(float timeOfDay, float rainFactor, float timeSec) {
+        if (this.ready == 0) return;
+        float sunElev = -F.cos(timeOfDay * 6.28318530718f);
+        float sunHoriz = F.sin(timeOfDay * 6.28318530718f);
+        float sunFactor = 0.0f;
+        if (sunElev < 0.0f) {
+            sunFactor = F.clamp((sunElev + 0.375f) / 0.75f, 0.0f, 1.0f);
+        } else {
+            sunFactor = F.clamp((sunElev + 0.03125f) / 0.0625f, 0.0f, 1.0f);
+        }
+        float sunVisibility = F.clamp((sunElev + 0.0625f) / 0.125f, 0.0f, 1.0f);
+        Net.glUniform4f(this.prog, "uSkyA", sunFactor, sunVisibility, rainFactor, sunElev);
+        Net.glUniform4f(this.prog, "uSunDir", 0.0f, sunElev, sunHoriz, 0.0f);
+        Net.glUniform1f(this.prog, "uTime", timeSec);
+        Net.glUniform1f(this.prog, "uMode", 1.0f);
+        Net.glDrawIndexed(this.prog, this.vbuf, this.ibuf, 6, 1);
+    }
+}

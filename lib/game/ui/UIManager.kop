@@ -1,0 +1,189 @@
+// ui/UIManager.kop — akar UI, dispatch input, render (Fase 8).
+
+import Widget;
+import UIEvent;
+import Layout;
+import Theme;
+import UIRenderer;
+import FocusManager;
+import Navigation;
+import Tooltip;
+import ScrollView;
+import Slider;
+import Gamepad;
+import RenderBackend;
+
+class UIManager {
+    Widget root;
+    Widget miss;
+    Widget hovered;
+    Widget pressed;
+    Navigation nav;
+    UIRenderer renderer;
+    Theme theme;
+    RenderBackend backend;
+    float time;
+    int drawCount;
+
+    UIManager() {
+        this.miss = new Widget();
+        this.root = this.miss;
+        this.hovered = this.miss;
+        this.pressed = this.miss;
+        this.nav = new Navigation();
+        this.renderer = new UIRenderer();
+        this.theme = Theme.dark();
+        this.backend = RenderBackend.make(0, new RenderConfig());
+        this.time = 0.0f;
+        this.drawCount = 0;
+    }
+
+    void init(RenderBackend b) {
+        RenderBackend rb = b;
+        rb.init();
+        this.backend = rb;
+    }
+
+    void setTheme(Theme t) {
+        this.theme = t;
+        Theme th = this.theme;
+        if (this.root != this.miss) th.apply(this.root);
+    }
+
+    Theme getTheme() { return this.theme; }
+
+    void setRoot(Widget w) {
+        this.root = w;
+        Navigation nv = this.nav;
+        nv.setRoot(w);
+        Theme th = this.theme;
+        th.apply(w);
+        Layout.apply(w);
+    }
+
+    Widget getRoot() { return this.root; }
+
+    void relayout() {
+        if (this.root != this.miss) Layout.apply(this.root);
+    }
+
+    void update(float dt) {
+        this.time = this.time + dt;
+        Widget h = this.hovered;
+        if (h != this.miss) Tooltip.hover(h, dt);
+    }
+
+    void render() {
+        if (this.root == this.miss) {
+            this.drawCount = 0;
+            return;
+        }
+        UIRenderer r = this.renderer;
+        r.draw(this.root);
+        this.drawCount = r.commandCount();
+    }
+
+    int present() {
+        UIRenderer r = this.renderer;
+        RenderBackend b = this.backend;
+        return r.flush(b);
+    }
+
+    int getDrawCount() { return this.drawCount; }
+
+    UIRenderer getRenderer() { return this.renderer; }
+    Navigation navigation() { return this.nav; }
+
+    // widget terdalam di titik (x,y); miss bila tidak kena
+    Widget hit(float x, float y) {
+        Widget r = this.root;
+        if (r == this.miss) return this.miss;
+        return r.findHit(x, y, this.miss);
+    }
+
+    Widget hoveredWidget() { return this.hovered; }
+    Widget pressedWidget() { return this.pressed; }
+
+    boolean onTouch(UIEvent e) {
+        UIEvent ev = e;
+        int k = ev.kind;
+        if (k == 0) {                       // TOUCH_DOWN
+            Widget h = this.hit(ev.x, ev.y);
+            this.hovered = h;
+            if (h == this.miss) {
+                this.pressed = this.miss;
+                return false;
+            }
+            h.press();
+            this.pressed = h;
+            if (h.canFocus()) {
+                Navigation nv = this.nav;
+                nv.focus(h);
+            }
+            return true;
+        }
+        if (k == 2) {                       // TOUCH_MOVE
+            Widget h = this.hit(ev.x, ev.y);
+            this.hovered = h;
+            Widget p = this.pressed;
+            if (p == this.miss) return false;
+            if (p.kind == Widget.SCROLL() || p.kind == Widget.LIST()) {
+                ScrollView.scrollBy(p, 0.0f - ev.dx, 0.0f - ev.dy);
+                return true;
+            }
+            if (p.kind == Widget.SLIDER()) {
+                float lx = ev.x - p.absX();
+                Slider.dragTo(p, lx);
+                return true;
+            }
+            return false;
+        }
+        if (k == 1) {                       // TOUCH_UP
+            Widget p = this.pressed;
+            if (p == this.miss) return false;
+            boolean inside = p.containsPoint(ev.x, ev.y);
+            p.release(inside);
+            if (inside && p.kind == Widget.TOGGLE()) {
+                p.checked = p.checked == 0 ? 1 : 0;
+            }
+            this.pressed = this.miss;
+            return true;
+        }
+        if (k == 5) {                       // SCROLL
+            Widget h = this.hit(ev.x, ev.y);
+            if (h == this.miss) return false;
+            Widget s = h;
+            while (s != this.miss && s.kind != Widget.SCROLL() &&
+                   s.kind != Widget.LIST()) {
+                Widget par = s.parent;
+                if (par == s) {
+                    s = this.miss;
+                    break;
+                }
+                s = par;
+            }
+            if (s == this.miss) return false;
+            ScrollView.scrollBy(s, ev.dx, ev.dy);
+            return true;
+        }
+        return false;
+    }
+
+    boolean onKey(UIEvent e) {
+        UIEvent ev = e;
+        if (ev.kind != 3 && ev.kind != 4) return false;
+        if (ev.kind == 4) return false;
+        Navigation nv = this.nav;
+        return nv.handleKey(ev.key);
+    }
+
+    boolean onGamepad(Gamepad gp) {
+        Navigation nv = this.nav;
+        return nv.handleGamepad(gp);
+    }
+
+    Widget focused() {
+        Navigation nv = this.nav;
+        return nv.focused();
+    }
+}

@@ -1,0 +1,1 @@
+[CheckerError line 4:13] Duplicate @location(0) for 'in' (already used by 'aPos')

@@ -1,0 +1,2160 @@
+// src/Main.kop — Kopi Guys 3D (Fall Guys clone)
+// Arena besar, menu pilih skin, papan skor, animasi lengan/kaki tersinkron.
+import F;
+import Net;
+import Str;
+import Vec3;
+import Vec4;
+import Mat4;
+import Mesh;
+import Camera3D;
+import ComplementaryRenderer3D;
+import ComplementarySky;
+import ComplementaryDeferred;
+import ComplementaryGBuffer;
+import GlesSubmit;
+import Font5x7;
+import BeanBuilder;
+import ArenaBuilder;
+import Obstacle;
+import BeanRunner;
+import ArenaMap;
+import Championship;
+import MapCatalog;
+import MapBanner;
+import ObstacleRenderer;
+import PhysicsSystem;
+import ObstacleSystem;
+import Palette;
+
+class KopiGuysGame {
+    GlesSubmit gs;
+    ComplementaryRenderer3D s3d;
+    ComplementarySky sky;
+    ComplementaryDeferred post;
+    ComplementaryGBuffer gbuf;
+    Camera3D cam;
+    Font5x7 font;
+    ArenaMap arena;
+    Championship champ;
+    MapBanner banner;
+    ObstacleRenderer obsDraw;
+
+    Mesh beanBody;
+    Mesh beanArm;
+    Mesh beanLeg;
+    Mesh beanShoe;
+    Mesh beanFace;
+    Mesh beanEyes;
+    Mesh beanCrown;
+
+    Mesh deckMesh1;
+    Mesh deckMesh2;
+    Mesh deckMesh3;
+    Mesh trimMesh1;
+    Mesh slimeSea;
+    Mesh finishArch;
+
+    Mesh spinnerBarMesh;
+    Mesh spinnerPoleMesh;
+    Mesh blockMesh;
+    Mesh bumperMesh;
+
+    // Palet skin: badan/lengan/kaki di-upload sekali per warna.
+    int skinCount;
+    int[] skinColor;
+    String[] skinName;
+    int selectedSkin;
+    int[] pSkinBody;
+    int[] cSkinBody;
+    int[] pSkinArm;
+    int[] cSkinArm;
+    int[] pSkinLeg;
+    int[] cSkinLeg;
+    int pShoe; int cShoe;
+
+    int pFace; int cFace;
+    int pEyes; int cEyes;
+    int pCrown; int cCrown;
+
+    int pDeck1; int cDeck1;
+    int pDeck2; int cDeck2;
+    int pDeck3; int cDeck3;
+    int pTrim1; int cTrim1;
+    int pSlime; int cSlime;
+    int pArch;  int cArch;
+
+    int pSpinBar;  int cSpinBar;
+    int pSpinPole; int cSpinPole;
+    int pBlock;    int cBlock;
+    int pBumper;   int cBumper;
+
+    BeanRunner[] runners;
+    int runnerCount;
+    Obstacle[] obstacles;
+    int obsCount;
+    int qualifiedCount;
+    float finishZ;
+    float elapsedSec;
+    int frameCount;
+    float timeOfDay;
+    float rainFactor;
+    // 0 = cerah, 1 = hujan, 2 = salju (tekan N untuk berganti).
+    int weatherMode;
+    float weatherTarget;
+    // Snapshot PPM hanya untuk tes headless.
+    boolean snapshots;
+    // Mode buat screenshot banner map (KOPI_MAPSHOT=<0..7>), dipakai alat
+    // build untuk menghasilkan assets/maps/mapN.png.
+    boolean shotMode;
+    // true = pipeline GBuffer MRT (butuh GLES3); false = forward fallback.
+    boolean gbufOn;
+
+    int[] keys;
+    float touchMoveX;
+    float touchMoveZ;
+    int touchMoveId;
+    int touchJumpId;
+    int touchDiveId;
+    int jumpHeld;
+    int diveHeld;
+    float joyVX;
+    float joyVY;
+    float jumpBuffer;
+
+    // ── State game ───────────────────────────────────────────────
+    // 0 = MENU, 1 = PLAY, 2 = RESULTS, 3 = SCOREBOARD
+    int state;
+    // Map yang dipilih di menu (0..7) — jadi titik awal kejuaraan.
+    int selectedMap;
+    int shotIndex;
+    float menuTime;
+    float raceTime;
+    float resultTimer;
+    float allDoneTimer;
+    float bestTime;
+    float hitFlash;
+    float camShake;
+    float prevTumble;
+
+    // Rekor lomba terakhir (papan skor). Dialokasikan sekali.
+    int lastCount;
+    int lastPlayerRow;
+    // String nama harus dialokasikan di constructor (persisten), bukan
+    // literal di dalam frame — kalau tidak, pointer-nya ikut di-reset.
+    String[] raceNames;
+    String[] lastNames;
+    float[] lastTimes;
+    int[] lastRanks;
+
+    // Partikel debu/konfeti 3D yang digambar 2D setelah diproyeksikan.
+    // Pool tetap: tidak ada alokasi di update().
+    int partCount;
+    int partCursor;
+    float[] partX;
+    float[] partY;
+    float[] partZ;
+    float[] partVX;
+    float[] partVY;
+    float[] partVZ;
+    float[] partLife;
+    int[] partCol;
+
+    KopiGuysGame() {
+        this.gs = new GlesSubmit(1280, 720);
+        this.s3d = new ComplementaryRenderer3D();
+        this.sky = new ComplementarySky();
+        this.post = new ComplementaryDeferred();
+        this.gbuf = new ComplementaryGBuffer();
+        this.cam = new Camera3D();
+        this.cam.znear = 0.25f;
+        this.cam.zfar = 420.0f;
+        this.font = new Font5x7();
+        this.arena = new ArenaMap();
+        this.champ = new Championship();
+        this.banner = new MapBanner();
+        this.obsDraw = new ObstacleRenderer();
+        this.keys = new int[256];
+        this.finishZ = 220.0f;
+        this.qualifiedCount = 0;
+        this.elapsedSec = 0.0f;
+        this.menuTime = 0.0f;
+        this.raceTime = 0.0f;
+        this.resultTimer = 0.0f;
+        this.allDoneTimer = 0.0f;
+        this.bestTime = 0.0f;
+        this.hitFlash = 0.0f;
+        this.camShake = 0.0f;
+        this.prevTumble = 0.0f;
+        this.state = 0;
+        this.selectedMap = 0;
+        this.shotIndex = 0;
+        this.selectedSkin = 0;
+        this.timeOfDay = 0.5f;
+        this.rainFactor = 0.0f;
+        this.weatherMode = 0;
+        this.weatherTarget = 0.0f;
+        this.snapshots = true;
+        this.shotMode = false;
+        this.gbufOn = false;
+        this.touchMoveId = -1;
+        this.touchJumpId = -1;
+        this.touchDiveId = -1;
+        this.jumpHeld = 0;
+        this.diveHeld = 0;
+        this.joyVX = 0.0f;
+        this.joyVY = 0.0f;
+        this.jumpBuffer = 0.0f;
+
+        this.skinCount = 6;
+        this.skinColor = new int[6];
+        this.skinColor[0] = (int)(0xFFFF5992);
+        this.skinColor[1] = (int)(0xFF29E7CD);
+        this.skinColor[2] = (int)(0xFFFFD13B);
+        this.skinColor[3] = (int)(0xFF9B5DE5);
+        this.skinColor[4] = (int)(0xFF00F5D4);
+        this.skinColor[5] = (int)(0xFF3A86FF);
+        this.raceNames = new String[8];
+        this.raceNames[0] = "KAMU";
+        this.raceNames[1] = "CYAN";
+        this.raceNames[2] = "GOLD";
+        this.raceNames[3] = "VIOLET";
+        this.raceNames[4] = "MINT";
+        this.raceNames[5] = "BLUE";
+        this.raceNames[6] = "LIME";
+        this.raceNames[7] = "PINK";
+        this.skinName = new String[6];
+        this.skinName[0] = "CORAL";
+        this.skinName[1] = "CYAN";
+        this.skinName[2] = "GOLD";
+        this.skinName[3] = "VIOLET";
+        this.skinName[4] = "MINT";
+        this.skinName[5] = "BLUE";
+
+        this.pSkinBody = new int[6];
+        this.cSkinBody = new int[6];
+        this.pSkinArm = new int[6];
+        this.cSkinArm = new int[6];
+        this.pSkinLeg = new int[6];
+        this.cSkinLeg = new int[6];
+
+        this.lastCount = 0;
+        this.lastPlayerRow = -1;
+        this.lastNames = new String[8];
+        this.lastTimes = new float[8];
+        this.lastRanks = new int[8];
+        int j = 0;
+        while (j < 8) {
+            this.lastNames[j] = "-";
+            this.lastTimes[j] = 0.0f;
+            this.lastRanks[j] = 0;
+            j = j + 1;
+        }
+
+        this.partCount = 96;
+        this.partCursor = 0;
+        this.partX = new float[96];
+        this.partY = new float[96];
+        this.partZ = new float[96];
+        this.partVX = new float[96];
+        this.partVY = new float[96];
+        this.partVZ = new float[96];
+        this.partLife = new float[96];
+        this.partCol = new int[96];
+
+        // Pool pemain & rintangan: dibuat sekali supaya pointer tidak
+        // menunjuk memori yang di-reset tiap frame.
+        this.runnerCount = 8;
+        this.runners = new BeanRunner[8];
+        int i = 0;
+        while (i < 8) {
+            this.runners[i] = new BeanRunner(0, "AI", 0, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+            i = i + 1;
+        }
+        this.obsCount = 96;
+        this.obstacles = new Obstacle[96];
+        i = 0;
+        while (i < 96) {
+            this.obstacles[i] = new Obstacle(0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0);
+            i = i + 1;
+        }
+    }
+
+    int uploadOne(Mesh m, int col, int[] outCnt) {
+        ComplementaryRenderer3D s = this.s3d;
+        return s.uploadMesh12(m, col, outCnt);
+    }
+
+    boolean init() {
+        GlesSubmit g = this.gs;
+        Net.glSetAA(0);
+        int hostCaps = Net.platform(0, 0, 0);
+        this.snapshots = hostCaps < 0;
+        if (hostCaps >= 0) {
+            Net.platform(1, 1, 0);
+            Net.platform(3, 5, 0);
+            Net.platform(4, 1, 0);
+        }
+        if (!g.init()) return false;
+        MapBanner mbInit = this.banner;
+        mbInit.ensure(this.selectedMap);
+        if (this.snapshots) g.preallocSnapshots();
+
+        ComplementaryRenderer3D s = this.s3d;
+        if (!s.initProgram()) return false;
+        s.setLight(-0.35f, 0.85f, 0.38f);
+        s.setFog(150.0f, 380.0f, (int)(0xFF8CE0FF));
+        s.setMaterial(28.0f, 0.38f, 0.28f);
+        s.setTimeOfDay(this.timeOfDay);
+        s.setRainFactor(this.rainFactor);
+        s.setTime(this.elapsedSec);
+        ComplementarySky skyInit = this.sky;
+        if (!skyInit.init()) return false;
+
+        ComplementaryDeferred postInit = this.post;
+        if (!postInit.init(g.W, g.H)) return false;
+        s.setShadowMap(postInit.shadowTex);
+        s.setHDR(postInit.hdr);
+
+        ComplementaryGBuffer gbInit = this.gbuf;
+        this.gbufOn = gbInit.init(g.W, g.H, postInit.hdr);
+        if (this.gbufOn && !s.gbufferReady()) this.gbufOn = false;
+
+        this.beanBody  = BeanBuilder.createBodyMesh(0.54f, 0.42f, 24, 18);
+        this.beanArm   = BeanBuilder.createLimbMesh(0.160f, 0.66f, 10, 8);
+        this.beanLeg   = BeanBuilder.createLimbMesh(0.190f, 0.75f, 10, 8);
+        this.beanShoe  = BeanBuilder.createShoeMesh();
+        this.beanFace  = BeanBuilder.createFacePlateMesh();
+        this.beanEyes  = BeanBuilder.createEyesMesh();
+        this.beanCrown = BeanBuilder.createCrownMesh();
+
+        // Arena 3 dek lebar (lihat BeanRunner.stepPhysics untuk batas).
+        this.deckMesh1  = ArenaBuilder.createBox(11.5f, 0.6f, 38.0f);
+        this.deckMesh2  = ArenaBuilder.createBox(11.5f, 0.6f, 38.0f);
+        this.deckMesh3  = ArenaBuilder.createBox(11.5f, 0.6f, 38.0f);
+        this.trimMesh1  = ArenaBuilder.createBox(11.85f, 0.25f, 38.1f);
+        this.slimeSea   = ArenaBuilder.createOcean(380.0f, 520.0f, 48, 68);
+        this.finishArch = ArenaBuilder.createFinishArch(11.2f, 6.8f);
+
+        this.spinnerBarMesh  = ArenaBuilder.createBox(9.3f, 0.45f, 0.45f);
+        this.spinnerPoleMesh = ArenaBuilder.createCylinder(0.72f, 1.5f, 18);
+        this.blockMesh       = ArenaBuilder.createBox(2.2f, 1.3f, 1.1f);
+        this.bumperMesh      = ArenaBuilder.createCylinder(1.15f, 1.1f, 20);
+
+        int[] cnt = new int[1];
+        // Badan/lengan/kaki per warna skin.
+        int k = 0;
+        while (k < this.skinCount) {
+            this.pSkinBody[k] = this.uploadOne(this.beanBody, this.skinColor[k], cnt);
+            this.cSkinBody[k] = cnt[0];
+            this.pSkinArm[k]  = this.uploadOne(this.beanArm, this.skinColor[k], cnt);
+            this.cSkinArm[k]  = cnt[0];
+            this.pSkinLeg[k]  = this.uploadOne(this.beanLeg, this.skinColor[k], cnt);
+            this.cSkinLeg[k]  = cnt[0];
+            k = k + 1;
+        }
+        this.pShoe  = this.uploadOne(this.beanShoe,  (int)(0xFFF4F4F8), cnt); this.cShoe  = cnt[0];
+        this.pFace  = this.uploadOne(this.beanFace,  (int)(0xFFFFF8F0), cnt); this.cFace  = cnt[0];
+        this.pEyes  = this.uploadOne(this.beanEyes,  (int)(0xFF1A1A2E), cnt); this.cEyes  = cnt[0];
+        this.pCrown = this.uploadOne(this.beanCrown, (int)(0xFFFFD700), cnt); this.cCrown = cnt[0];
+
+        this.pDeck1 = this.uploadOne(this.deckMesh1,  (int)(0xFF4CC9F0), cnt); this.cDeck1 = cnt[0];
+        this.pTrim1 = this.uploadOne(this.trimMesh1,  (int)(0xFFE8F7FF), cnt); this.cTrim1 = cnt[0];
+        this.pDeck2 = this.uploadOne(this.deckMesh2,  (int)(0xFF7209B7), cnt); this.cDeck2 = cnt[0];
+        this.pDeck3 = this.uploadOne(this.deckMesh3,  (int)(0xFFF72585), cnt); this.cDeck3 = cnt[0];
+        this.pSlime = this.uploadOne(this.slimeSea,   (int)(0xFF1687A6), cnt); this.cSlime = cnt[0];
+        this.pArch  = this.uploadOne(this.finishArch, (int)(0xFFFFD60A), cnt); this.cArch  = cnt[0];
+
+        this.pSpinPole = this.uploadOne(this.spinnerPoleMesh, (int)(0xFFF8F9FA), cnt); this.cSpinPole = cnt[0];
+        this.pSpinBar  = this.uploadOne(this.spinnerBarMesh,  (int)(0xFFFFBE0B), cnt); this.cSpinBar  = cnt[0];
+        this.pBlock    = this.uploadOne(this.blockMesh,       (int)(0xFFFB5607), cnt); this.cBlock    = cnt[0];
+        this.pBumper   = this.uploadOne(this.bumperMesh,      (int)(0xFFFF006E), cnt); this.cBumper   = cnt[0];
+
+        ObstacleRenderer od = this.obsDraw;
+        od.init(s);
+
+        this.setupMenuEntities();
+        return true;
+    }
+
+    // ── alat build: screenshot banner tiap map ───────────────────
+    // Jalankan headless: KOPI_MAPSHOT=3 kopivm build/KopiGuys3D.kbc
+    // → build/mapshot_3.ppm (lalu diubah jadi assets/maps/map3.png).
+    void captureMapShots(int idx) {
+        this.shotMode = true;
+        this.shotIndex = idx % MapCatalog.count();
+        this.champ.mapIndex = this.shotIndex;
+        this.selectedMap = this.shotIndex;
+        this.setupEntities();
+        this.state = 1;
+        this.timeOfDay = 0.62f;
+        // Sudut sinematik sedikit berbeda tiap map supaya banner tidak
+        // terasa copy-paste, tetapi tetap menampilkan lintasan.
+        float sx = -1.0f;
+        if ((this.shotIndex % 2) == 1) sx = 1.0f;
+        float ox = sx * (13.0f + (float)(this.shotIndex % 3) * 1.6f);
+        float oy = 8.4f + (float)(this.shotIndex % 4) * 0.9f;
+        float oz = -10.0f - (float)(this.shotIndex % 3) * 2.4f;
+        float tz = 22.0f + (float)(this.shotIndex % 5) * 2.6f;
+        Camera3D c = this.cam;
+        c.setViewport((float)this.gs.W, (float)this.gs.H);
+        int f = 0;
+        while (f < 5) {
+            this.update(0.016f);
+            // update() memakai kamera gameplay; paksa sudut sinematik.
+            c.pos.x = ox;
+            c.pos.y = oy;
+            c.pos.z = oz;
+            c.target.x = 0.0f;
+            c.target.y = 1.0f;
+            c.target.z = tz;
+            c.update();
+            this.frameCount = f;
+            this.render();
+            f = f + 1;
+        }
+        Net.exit(0);
+    }
+
+    void setupEntities() {
+        this.qualifiedCount = 0;
+        this.raceTime = 0.0f;
+        this.resultTimer = 0.0f;
+        this.allDoneTimer = 0.0f;
+        this.prevTumble = 0.0f;
+        this.hitFlash = 0.0f;
+        this.camShake = 0.0f;
+        this.jumpBuffer = 0.0f;
+
+        BeanRunner p = this.runners[0];
+        p.resetAll(1, this.raceNames[0], this.selectedSkin, 0.0f, 1.2f, 0.0f, 0.0f, 1.0f);
+
+        int i = 1;
+        while (i < this.runnerCount) {
+            BeanRunner b = this.runners[i];
+            float lane = 0.0f;
+            float zz = 1.5f;
+            float bias = 0.0f;
+            float spd = 0.94f;
+            int sk = 1;
+            if (i == 1) { lane = -8.5f; zz = 1.5f; bias = -0.85f; spd = 0.94f; sk = 1; }
+            else if (i == 2) { lane = 8.5f; zz = 1.5f; bias = 0.85f; spd = 0.97f; sk = 2; }
+            else if (i == 3) { lane = -4.0f; zz = -1.5f; bias = -0.40f; spd = 0.91f; sk = 3; }
+            else if (i == 4) { lane = 4.0f; zz = -1.5f; bias = 0.40f; spd = 0.95f; sk = 4; }
+            else if (i == 5) { lane = -9.8f; zz = -3.0f; bias = -0.98f; spd = 0.89f; sk = 5; }
+            else if (i == 6) { lane = 9.8f; zz = -3.0f; bias = 0.98f; spd = 0.93f; sk = 1; }
+            else { lane = 0.0f; zz = -4.5f; bias = 0.05f; spd = 0.96f; sk = 0; }
+            b.resetAll(0, this.raceNames[i], sk, lane, 1.2f, zz, bias, spd);
+            i = i + 1;
+        }
+
+        this.obsCount = MapCatalog.load(this.champ.mapIndex, this.arena, this.obstacles);
+        this.finishZ = this.arena.finishZ;
+        ComplementaryRenderer3D sr = this.s3d;
+        sr.setFog(150.0f, 380.0f, Palette.fog(this.arena.theme));
+    }
+
+    // Barisan bean untuk preview di menu (menghadap kamera).
+    void setupMenuEntities() {
+        this.setupEntities();
+        BeanRunner p = this.runners[0];
+        p.x = 0.0f;
+        p.y = 0.96f;
+        p.z = 6.0f;
+        p.yaw = 0.0f;
+
+        int i = 1;
+        while (i < this.runnerCount) {
+            BeanRunner b = this.runners[i];
+            if (i == 1) { b.x = -4.8f; b.z = 3.0f; }
+            else if (i == 2) { b.x = -2.4f; b.z = 1.6f; }
+            else if (i == 3) { b.x = 2.4f; b.z = 1.6f; }
+            else if (i == 4) { b.x = 4.8f; b.z = 3.0f; }
+            else if (i == 5) { b.x = -6.2f; b.z = 0.0f; }
+            else if (i == 6) { b.x = 6.2f; b.z = 0.0f; }
+            else { b.x = 0.0f; b.z = -1.4f; }
+            b.y = 0.96f;
+            b.yaw = 0.0f;
+            b.qualified = 0;
+            b.rank = 0;
+            b.walkCycle = (float)i * 0.9f;
+            i = i + 1;
+        }
+        // Kamera menu langsung di posisi final (tanpa zoom di frame awal).
+        Camera3D c = this.cam;
+        c.pos.x = 0.0f;
+        c.pos.y = 3.7f;
+        c.pos.z = 15.2f;
+        c.target.x = 0.0f;
+        c.target.y = -0.55f;
+        c.target.z = 5.2f;
+        c.update();
+    }
+
+    void selectSkin(int s) {
+        int v = s;
+        while (v < 0) v = v + this.skinCount;
+        v = v % this.skinCount;
+        this.selectedSkin = v;
+        BeanRunner p = this.runners[0];
+        p.skinIndex = v;
+    }
+
+    void cycleSkin(int dir) {
+        this.selectSkin(this.selectedSkin + dir);
+    }
+
+    void clearInputs() {
+        this.touchMoveId = -1;
+        this.touchJumpId = -1;
+        this.touchDiveId = -1;
+        this.touchMoveX = 0.0f;
+        this.touchMoveZ = 0.0f;
+        this.joyVX = 0.0f;
+        this.joyVY = 0.0f;
+        this.jumpHeld = 0;
+        this.diveHeld = 0;
+        this.jumpBuffer = 0.0f;
+    }
+
+    void startRace() {
+        this.setupEntities();
+        this.state = 1;
+        this.clearInputs();        Camera3D c = this.cam;
+        c.pos.x = 0.0f;
+        c.pos.y = 6.4f;
+        c.pos.z = -11.5f;
+        c.target.x = 0.0f;
+        c.target.y = 1.4f;
+        c.target.z = 6.0f;
+        c.update();
+        this.spawnBurst(0.0f, 1.0f, 1.0f, 18, (int)(0xFFFFD166), 2.6f, 5.0f);
+        this.spawnBurst(-3.0f, 1.0f, 0.5f, 12, (int)(0xFF4CC9F0), 2.2f, 4.0f);
+        this.spawnBurst(3.0f, 1.0f, 0.5f, 12, (int)(0xFFFF5992), 2.2f, 4.0f);
+    }
+
+    // Mulai kejuaraan baru dari map yang dipilih.
+    void startChampionship() {
+        Championship ch = this.champ;
+        ch.reset();
+        ch.mapIndex = this.selectedMap;
+        this.startRace();
+    }
+
+    // Tombol utama di layar hasil: lanjut map, ulangi, atau selesai.
+    void resultsPrimary() {
+        BeanRunner p = this.runners[0];
+        Championship ch = this.champ;
+        if (p.qualified == 0) {
+            this.startRace();
+            return;
+        }
+        if (ch.isFinal()) {
+            this.toMenu();
+            return;
+        }
+        ch.advance();
+        this.startRace();
+    }
+
+    void toMenu() {
+        Championship ch = this.champ;
+        ch.reset();
+        ch.mapIndex = this.selectedMap;
+        this.setupMenuEntities();
+        this.state = 0;
+        this.menuTime = 0.0f;
+        this.resultTimer = 0.0f;
+        this.clearInputs();
+    }
+
+    void toMapSelect() {
+        this.state = 4;
+        this.champ.mapIndex = this.selectedMap;
+        this.setupMenuEntities();
+        this.menuTime = 0.0f;
+        this.clearInputs();
+    }
+
+    void toScores() {
+        this.state = 3;
+        this.menuTime = 0.0f;
+        this.clearInputs();
+    }
+
+    void toResults() {
+        if (this.state == 2) return;
+        this.state = 2;
+        this.resultTimer = 0.0f;
+        this.clearInputs();
+        this.captureResults();
+    }
+
+    int betterRunner(int a, int b) {
+        BeanRunner ra = this.runners[a];
+        BeanRunner rb = this.runners[b];
+        if (ra.qualified != 0 && rb.qualified == 0) return 1;
+        if (ra.qualified == 0 && rb.qualified != 0) return 0;
+        if (ra.qualified != 0 && rb.qualified != 0) {
+            if (ra.rank < rb.rank) return 1;
+            return 0;
+        }
+        if (ra.z > rb.z) return 1;
+        return 0;
+    }
+
+    void captureResults() {
+        int n = this.runnerCount;
+        int[] order = new int[8];
+        int[] picked = new int[8];
+        int m = 0;
+        while (m < n) {
+            int best = -1;
+            int j = 0;
+            while (j < n) {
+                if (picked[j] == 0) {
+                    if (best < 0) best = j;
+                    else if (this.betterRunner(j, best) != 0) best = j;
+                }
+                j = j + 1;
+            }
+            picked[best] = 1;
+            order[m] = best;
+            m = m + 1;
+        }
+        this.lastCount = n;
+        this.lastPlayerRow = -1;
+        m = 0;
+        while (m < n) {
+            BeanRunner b = this.runners[order[m]];
+            this.lastNames[m] = b.name;
+            this.lastRanks[m] = b.rank;
+            if (b.isPlayer != 0) this.lastPlayerRow = m;
+            if (b.qualified != 0) this.lastTimes[m] = b.finishTime;
+            else this.lastTimes[m] = 0.0f;
+            m = m + 1;
+        }
+    }
+
+    String fmtTime(float t) {
+        if (t <= 0.0f) return "--.-";
+        int tenths = (int)(t * 10.0f + 0.5f);
+        int totalSec = tenths / 10;
+        int dec = tenths % 10;
+        int mm = totalSec / 60;
+        int ss = totalSec % 60;
+        if (mm > 0) return Str.fromInt(mm) + ":" + this.two(ss) + "." + Str.fromInt(dec);
+        return Str.fromInt(ss) + "." + Str.fromInt(dec);
+    }
+
+    String two(int v) {
+        if (v < 10) return "0" + Str.fromInt(v);
+        return Str.fromInt(v);
+    }
+
+    // ── Geometri kontrol sentuh (dipakai gambar HUD dan hit-test) ──
+    float joyR() {
+        float sh = (float)this.gs.H;
+        return F.clamp(sh * 0.10f, 66.0f, 150.0f);
+    }
+
+    float joyCx() {
+        return (float)this.gs.W * 0.16f;
+    }
+
+    float joyCy() {
+        return (float)this.gs.H * 0.76f;
+    }
+
+    float btnSize() {
+        float sh = (float)this.gs.H;
+        return F.clamp(sh * 0.15f, 96.0f, 200.0f);
+    }
+
+    float btnCx() {
+        return (float)this.gs.W - this.btnSize() * 1.05f;
+    }
+
+    float jumpCy() {
+        return (float)this.gs.H - this.btnSize() * 0.78f;
+    }
+
+    float diveCy() {
+        return (float)this.gs.H - this.btnSize() * 2.02f;
+    }
+
+    boolean hitButton(float px, float py, float cx, float cy) {
+        float h = this.btnSize() * 0.5f + 10.0f;
+        if (px < cx - h || px > cx + h) return false;
+        if (py < cy - h || py > cy + h) return false;
+        return true;
+    }
+
+    boolean hitRect(float px, float py, float x0, float y0, float x1, float y1) {
+        if (px < x0 || px > x1) return false;
+        if (py < y0 || py > y1) return false;
+        return true;
+    }
+
+    float menuBtnW() {
+        float sw = (float)this.gs.W;
+        return F.clamp(sw * 0.36f, 300.0f, 500.0f);
+    }
+
+    float menuBtnH() {
+        float sh = (float)this.gs.H;
+        return F.clamp(sh * 0.086f, 54.0f, 80.0f);
+    }
+
+    float menuPlayCy() {
+        return (float)this.gs.H * 0.462f;
+    }
+
+    float menuMapCy() {
+        return (float)this.gs.H * 0.578f;
+    }
+
+    float menuScoreCy() {
+        return (float)this.gs.H * 0.686f;
+    }
+
+    // Banner besar di kolom kiri (rasio 16:9).
+    float mapCardX0() {
+        return (float)this.gs.W * 0.045f;
+    }
+
+    float mapCardY0() {
+        return (float)this.gs.H * 0.150f;
+    }
+
+    float mapCardX1() {
+        return (float)this.gs.W * 0.552f;
+    }
+
+    float mapCardY1() {
+        float w = this.mapCardX1() - this.mapCardX0();
+        return this.mapCardY0() + w * 0.5625f;
+    }
+
+    float menuPanelX0() {
+        return (float)this.gs.W * 0.585f;
+    }
+
+    float menuPanelX1() {
+        return (float)this.gs.W * 0.965f;
+    }
+
+    float swatchCy() {
+        return (float)this.gs.H * 0.243f;
+    }
+
+    float swatchSize() {
+        return F.clamp((float)this.gs.H * 0.046f, 24.0f, 42.0f);
+    }
+
+    float swatchGap() {
+        return (float)this.gs.W * 0.060f;
+    }
+
+    float swatchX(int i) {
+        float cx = (this.menuPanelX0() + this.menuPanelX1()) * 0.5f;
+        return cx + ((float)i - 2.5f) * this.swatchGap();
+    }
+
+    int hitSwatch(float px, float py) {
+        float h = this.swatchSize() * 0.75f;
+        int i = 0;
+        while (i < this.skinCount) {
+            float cx = this.swatchX(i);
+            float cy = this.swatchCy();
+            if (this.hitRect(px, py, cx - h, cy - h, cx + h, cy + h)) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    // ── grid pilih map (state 4) ─────────────────────────────────
+
+    float gridCardW() {
+        return (float)this.gs.W * 0.205f;
+    }
+
+    float gridCardH() {
+        return this.gridCardW() * 0.5625f;
+    }
+
+    float gridGapX() {
+        return (float)this.gs.W * 0.018f;
+    }
+
+    float gridGapY() {
+        return (float)this.gs.H * 0.052f;
+    }
+
+    float gridX0() {
+        float total = this.gridCardW() * 4.0f + this.gridGapX() * 3.0f;
+        return ((float)this.gs.W - total) * 0.5f;
+    }
+
+    float gridY0() {
+        return (float)this.gs.H * 0.205f;
+    }
+
+    float gridCardX(int i) {
+        int c = i % 4;
+        return this.gridX0() + (float)c * (this.gridCardW() + this.gridGapX());
+    }
+
+    float gridCardY(int i) {
+        int r = i / 4;
+        return this.gridY0() + (float)r * (this.gridCardH() + this.gridGapY());
+    }
+
+    int hitMapCard(float px, float py) {
+        int i = 0;
+        while (i < this.champ.mapCount) {
+            float x0 = this.gridCardX(i);
+            float y0 = this.gridCardY(i);
+            if (this.hitRect(px, py, x0, y0, x0 + this.gridCardW(), y0 + this.gridCardH())) return i;
+            i = i + 1;
+        }
+        return -1;
+    }
+
+    void selectMap(int i) {
+        int n = this.champ.mapCount;
+        int v = i % n;
+        if (v < 0) v = v + n;
+        if (v == this.selectedMap) return;
+        this.selectedMap = v;
+        this.champ.mapIndex = v;
+        // Muat arena terpilih supaya latar 3D ikut berganti.
+        this.setupMenuEntities();
+    }
+
+    void cycleMap(int d) {
+        this.selectMap(this.selectedMap + d);
+    }
+
+    // Joystick analog: arah 360°, magnitudo mengikuti jarak dari pusat.
+    void updateJoystick(float px, float py) {
+        float cx = this.joyCx();
+        float cy = this.joyCy();
+        float r = this.joyR();
+        float dx = px - cx;
+        float dy = py - cy;
+        float len = F.sqrt(dx * dx + dy * dy);
+        float dead = r * 0.14f;
+        float nx = 0.0f;
+        float ny = 0.0f;
+        if (len > dead) {
+            float mag = (len - dead) / (r - dead);
+            if (mag > 1.0f) mag = 1.0f;
+            nx = (dx / len) * mag;
+            ny = (dy / len) * mag;
+        }
+        this.touchMoveX = -nx; // kamera: +X dunia = kiri layar, jadi balik
+        this.touchMoveZ = -ny; // layar ke atas = maju (+Z)
+        this.joyVX = nx * r;
+        this.joyVY = ny * r;
+    }
+
+    void pollInput() {
+        GlesSubmit g = this.gs;
+        g.refreshSize();
+        float sw = (float)g.W;
+
+        int[] ev = new int[8];
+        while (Net.inputEvent(ev) != 0) {
+            int st = this.state;
+            int kind = ev[0];
+            int action = ev[1];
+            int code = ev[2];
+            float px = (float)ev[3] / 1000.0f;
+            float py = (float)ev[4] / 1000.0f;
+
+            if (kind == 1) {
+                int down = (action == 0) ? 1 : 0;
+                if (code >= 0 && code < 256) this.keys[code] = down;
+                if (down == 0) {
+                    // tidak ada aksi saat tombol dilepas
+                } else if (code == 78) {
+                    this.weatherMode = (this.weatherMode + 1) % 3;
+                    if (this.weatherMode == 1) this.weatherTarget = 0.92f;
+                    else if (this.weatherMode == 2) this.weatherTarget = 0.78f;
+                    else this.weatherTarget = 0.0f;
+                } else if (st == 0) {
+                    if (code == 66 || code == 13 || code == 32) this.startChampionship();
+                    else if (code == 37 || code == 65) this.cycleMap(-1);
+                    else if (code == 39 || code == 68) this.cycleMap(1);
+                    else if (code == 81) this.cycleSkin(-1);
+                    else if (code == 69) this.cycleSkin(1);
+                    else if (code == 80) this.toMapSelect();
+                    else if (code == 77) this.toScores();
+                } else if (st == 1) {
+                    BeanRunner p0 = this.runners[0];
+                    if (code == 32 || code == 62) {
+                        p0.jump();
+                        this.jumpBuffer = 0.13f;
+                    } else if (code == 16 || code == 33 || code == 69) {
+                        p0.dive();
+                    } else if (code == 82) {
+                        this.startRace();
+                    } else if (code == 77 || code == 27) {
+                        this.toMenu();
+                    }
+                } else if (st == 2) {
+                    if (code == 82 || code == 32 || code == 66) this.resultsPrimary();
+                    else if (code == 77 || code == 27) this.toMenu();
+                } else if (st == 4) {
+                    if (code == 27 || code == 77) this.toMenu();
+                    else if (code == 13 || code == 32 || code == 66) this.startChampionship();
+                    else if (code == 37 || code == 65) this.cycleMap(-1);
+                    else if (code == 39 || code == 68) this.cycleMap(1);
+                    else if (code == 38 || code == 87) this.selectMap(this.selectedMap - 4);
+                    else if (code == 40 || code == 83) this.selectMap(this.selectedMap + 4);
+                } else {
+                    if (code == 77 || code == 27 || code == 66 || code == 32) this.toMenu();
+                }
+            } else if (kind == 0) {
+                int pid = code;
+                if (st == 0) {
+                    if (action == 0) {
+                        float bw = this.menuBtnW();
+                        float bh = this.menuBtnH();
+                        float cx = (this.menuPanelX0() + this.menuPanelX1()) * 0.5f;
+                        float bx0 = this.mapCardX0();
+                        float by0 = this.mapCardY0();
+                        float bx1 = this.mapCardX1();
+                        float by1 = this.mapCardY1();
+                        float amy = by0 + (by1 - by0) * 0.45f;
+                        if (this.hitRect(px, py, bx0 + 8.0f, amy - 26.0f, bx0 + 52.0f, amy + 26.0f)) {
+                            this.cycleMap(-1);
+                        } else if (this.hitRect(px, py, bx1 - 52.0f, amy - 26.0f, bx1 - 8.0f, amy + 26.0f)) {
+                            this.cycleMap(1);
+                        } else if (this.hitRect(px, py, bx0, by0, bx1, by1)) {
+                            this.toMapSelect();
+                        } else if (this.hitRect(px, py, cx - bw * 0.5f, this.menuPlayCy() - bh * 0.5f,
+                                                cx + bw * 0.5f, this.menuPlayCy() + bh * 0.5f)) {
+                            this.startChampionship();
+                        } else if (this.hitRect(px, py, cx - bw * 0.5f, this.menuMapCy() - bh * 0.39f,
+                                                cx + bw * 0.5f, this.menuMapCy() + bh * 0.39f)) {
+                            this.toMapSelect();
+                        } else if (this.hitRect(px, py, cx - bw * 0.5f, this.menuScoreCy() - bh * 0.36f,
+                                                cx + bw * 0.5f, this.menuScoreCy() + bh * 0.36f)) {
+                            this.toScores();
+                        } else {
+                            int si = this.hitSwatch(px, py);
+                            if (si >= 0) {
+                                this.selectSkin(si);
+                            } else {
+                                float ay = this.swatchCy();
+                                float ar = this.swatchSize() * 0.9f;
+                                float lx = this.swatchX(0) - this.swatchGap() * 0.85f;
+                                float rx = this.swatchX(5) + this.swatchGap() * 0.85f;
+                                if (this.hitRect(px, py, lx - ar, ay - ar, lx + ar, ay + ar)) this.cycleSkin(-1);
+                                else if (this.hitRect(px, py, rx - ar, ay - ar, rx + ar, ay + ar)) this.cycleSkin(1);
+                            }
+                        }
+                    }
+                } else if (st == 1) {
+                    if (action == 0) {
+                        if (this.hitButton(px, py, this.btnCx(), this.jumpCy())) {
+                            this.touchJumpId = pid;
+                            this.jumpHeld = 1;
+                            BeanRunner p0 = this.runners[0];
+                            p0.jump();
+                            this.jumpBuffer = 0.13f;
+                        } else if (this.hitButton(px, py, this.btnCx(), this.diveCy())) {
+                            this.touchDiveId = pid;
+                            this.diveHeld = 1;
+                            BeanRunner p0 = this.runners[0];
+                            p0.dive();
+                        } else if (this.touchMoveId < 0 && px < sw * 0.5f) {
+                            this.touchMoveId = pid;
+                            this.updateJoystick(px, py);
+                        }
+                    } else if (action == 1) {
+                        if (pid == this.touchMoveId) this.updateJoystick(px, py);
+                    } else {
+                        if (pid == this.touchMoveId) {
+                            this.touchMoveId = -1;
+                            this.touchMoveX = 0.0f;
+                            this.touchMoveZ = 0.0f;
+                            this.joyVX = 0.0f;
+                            this.joyVY = 0.0f;
+                        }
+                        if (pid == this.touchJumpId) {
+                            this.touchJumpId = -1;
+                            this.jumpHeld = 0;
+                        }
+                        if (pid == this.touchDiveId) {
+                            this.touchDiveId = -1;
+                            this.diveHeld = 0;
+                        }
+                    }
+                } else if (st == 2) {
+                    if (action == 0) {
+                        float sh = (float)g.H;
+                        float cy = sh * 0.865f;
+                        float bh = sh * 0.075f;
+                        float bw = sw * 0.30f;
+                        float c1 = sw * 0.315f;
+                        float c2 = sw * 0.685f;
+                        if (this.hitRect(px, py, c1 - bw * 0.5f, cy - bh * 0.5f, c1 + bw * 0.5f, cy + bh * 0.5f)) {
+                            this.resultsPrimary();
+                        } else if (this.hitRect(px, py, c2 - bw * 0.5f, cy - bh * 0.5f, c2 + bw * 0.5f, cy + bh * 0.5f)) {
+                            this.toMenu();
+                        }
+                    }
+                } else if (st == 4) {
+                    if (action == 0) {
+                        float sh = (float)g.H;
+                        float cy = sh * 0.893f;
+                        float bh = sh * 0.064f;
+                        float bw = sw * 0.22f;
+                        int card = this.hitMapCard(px, py);
+                        if (card >= 0) {
+                            this.selectMap(card);
+                        } else if (this.hitRect(px, py, sw * 0.36f - bw * 0.5f, cy - bh * 0.5f,
+                                                sw * 0.36f + bw * 0.5f, cy + bh * 0.5f)) {
+                            this.toMenu();
+                        } else if (this.hitRect(px, py, sw * 0.64f - bw * 0.5f, cy - bh * 0.5f,
+                                                sw * 0.64f + bw * 0.5f, cy + bh * 0.5f)) {
+                            this.startChampionship();
+                        }
+                    }
+                } else {
+                    if (action == 0) {
+                        float sh = (float)g.H;
+                        float cy = sh * 0.865f;
+                        float bh = sh * 0.075f;
+                        float bw = sw * 0.34f;
+                        if (this.hitRect(px, py, sw * 0.5f - bw * 0.5f, cy - bh * 0.5f,
+                                         sw * 0.5f + bw * 0.5f, cy + bh * 0.5f)) {
+                            this.toMenu();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    void updateParticles(float dt) {
+        float[] px = this.partX;
+        float[] py = this.partY;
+        float[] pz = this.partZ;
+        float[] pvx = this.partVX;
+        float[] pvy = this.partVY;
+        float[] pvz = this.partVZ;
+        float[] plife = this.partLife;
+        int i = 0;
+        while (i < this.partCount) {
+            if (plife[i] > 0.0f) {
+                plife[i] = plife[i] - dt;
+                pvy[i] = pvy[i] - 16.0f * dt;
+                px[i] = px[i] + pvx[i] * dt;
+                py[i] = py[i] + pvy[i] * dt;
+                pz[i] = pz[i] + pvz[i] * dt;
+                if (py[i] < 0.05f) {
+                    py[i] = 0.05f;
+                    pvy[i] = 0.0f - pvy[i] * 0.35f;
+                    pvx[i] = pvx[i] * 0.7f;
+                    pvz[i] = pvz[i] * 0.7f;
+                }
+            }
+            i = i + 1;
+        }
+    }
+
+    void spawnBurst(float bx, float by, float bz, int count, int color, float spread, float up) {
+        float[] px = this.partX;
+        float[] py = this.partY;
+        float[] pz = this.partZ;
+        float[] pvx = this.partVX;
+        float[] pvy = this.partVY;
+        float[] pvz = this.partVZ;
+        float[] plife = this.partLife;
+        int[] pcol = this.partCol;
+        int n = 0;
+        while (n < count) {
+            int idx = this.partCursor;
+            this.partCursor = this.partCursor + 1;
+            if (this.partCursor >= this.partCount) this.partCursor = 0;
+            float r1 = F.abs(F.sin(this.elapsedSec * 37.1f + (float)idx * 12.9898f + (float)n * 4.7f));
+            float r2 = F.abs(F.sin(this.elapsedSec * 17.3f + (float)idx * 78.233f + (float)n * 9.1f));
+            float r3 = F.abs(F.sin(this.elapsedSec * 53.7f + (float)idx * 37.719f + (float)n * 2.3f));
+            px[idx] = bx + (r1 - 0.5f) * spread;
+            py[idx] = by + r2 * 0.4f;
+            pz[idx] = bz + (r3 - 0.5f) * spread;
+            pvx[idx] = (r1 - 0.5f) * spread * 3.2f;
+            pvy[idx] = up * (0.45f + r2);
+            pvz[idx] = (r3 - 0.5f) * spread * 3.2f;
+            plife[idx] = 0.75f + r2 * 0.75f;
+            pcol[idx] = color;
+            n = n + 1;
+        }
+    }
+
+    void updateCamera(float dt) {
+        Camera3D c = this.cam;
+        c.setViewport((float)this.gs.W, (float)this.gs.H);
+        BeanRunner player = this.runners[0];
+        if (this.state == 0 || this.state == 4) {
+            float kp = F.clamp(dt * 4.0f, 0.0f, 1.0f);
+            float sway = F.sin(this.menuTime * 0.35f) * 1.2f;
+            float dpx = sway;
+            float dpy = 3.7f;
+            float dpz = 15.2f;
+            float dtx = 0.0f;
+            float dty = -0.55f;
+            float dtz = 5.2f;
+            c.pos.x = c.pos.x + (dpx - c.pos.x) * kp;
+            c.pos.y = c.pos.y + (dpy - c.pos.y) * kp;
+            c.pos.z = c.pos.z + (dpz - c.pos.z) * kp;
+            c.target.x = c.target.x + (dtx - c.target.x) * kp;
+            c.target.y = c.target.y + (dty - c.target.y) * kp;
+            c.target.z = c.target.z + (dtz - c.target.z) * kp;
+        } else if (this.state == 1) {
+            float kp = F.clamp(dt * 7.5f, 0.0f, 1.0f);
+            float kt = F.clamp(dt * 10.0f, 0.0f, 1.0f);
+            float dpx = player.x * 0.65f;
+            float dpy = player.y + 6.4f;
+            float dpz = player.z - 12.0f;
+            float dtx = player.x * 0.5f;
+            float dty = player.y + 1.4f;
+            float dtz = player.z + 6.0f;
+            c.pos.x = c.pos.x + (dpx - c.pos.x) * kp;
+            c.pos.y = c.pos.y + (dpy - c.pos.y) * kp;
+            c.pos.z = c.pos.z + (dpz - c.pos.z) * kp;
+            c.target.x = c.target.x + (dtx - c.target.x) * kt;
+            c.target.y = c.target.y + (dty - c.target.y) * kt;
+            c.target.z = c.target.z + (dtz - c.target.z) * kt;
+            if (this.camShake > 0.0f) {
+                c.pos.x = c.pos.x + F.sin(this.elapsedSec * 82.0f) * this.camShake * 0.55f;
+                c.pos.y = c.pos.y + F.cos(this.elapsedSec * 93.0f) * this.camShake * 0.40f;
+            }
+        } else {
+            float kp = F.clamp(dt * 3.0f, 0.0f, 1.0f);
+            float a = this.menuTime * 0.34f;
+            float rad = 8.5f;
+            float dpx = player.x + F.sin(a) * rad;
+            float dpy = player.y + 4.6f;
+            float dpz = player.z + F.cos(a) * rad;
+            float dtx = player.x;
+            float dty = player.y + 1.1f;
+            float dtz = player.z;
+            c.pos.x = c.pos.x + (dpx - c.pos.x) * kp;
+            c.pos.y = c.pos.y + (dpy - c.pos.y) * kp;
+            c.pos.z = c.pos.z + (dpz - c.pos.z) * kp;
+            c.target.x = c.target.x + (dtx - c.target.x) * kp;
+            c.target.y = c.target.y + (dty - c.target.y) * kp;
+            c.target.z = c.target.z + (dtz - c.target.z) * kp;
+        }
+        c.update();
+    }
+
+    void update(float dt) {
+        this.elapsedSec = this.elapsedSec + dt;
+        this.menuTime = this.menuTime + dt;
+
+        // Satu banner per frame: kartu menu tampil seketika, kartu lain
+        // menyusul tanpa jeda terasa.
+        if (this.state == 0 || this.state == 4) {
+            MapBanner mbu = this.banner;
+            mbu.ensure(this.selectedMap);
+            mbu.prefetch();
+        }
+
+        this.timeOfDay = (0.5f + this.elapsedSec * 0.0012f) % 1.0f;
+        if (this.timeOfDay < 0.0f) this.timeOfDay = this.timeOfDay + 1.0f;
+
+        float rk = F.clamp(dt * 0.7f, 0.0f, 1.0f);
+        this.rainFactor = this.rainFactor + (this.weatherTarget - this.rainFactor) * rk;
+
+        ObstacleSystem.updateAll(this.obstacles, this.obsCount, dt);
+
+        if (this.state == 1) {
+            this.raceTime = this.raceTime + dt;
+            if (this.camShake > 0.0f) this.camShake = this.camShake - dt * 1.8f;
+            if (this.hitFlash > 0.0f) this.hitFlash = this.hitFlash - dt * 2.2f;
+
+            BeanRunner player = this.runners[0];
+            if (this.jumpBuffer > 0.0f) {
+                this.jumpBuffer = this.jumpBuffer - dt;
+                if (player.grounded != 0) {
+                    player.jump();
+                    this.jumpBuffer = 0.0f;
+                }
+            }
+
+            float mx = this.touchMoveX;
+            float mz = this.touchMoveZ;
+            if (this.keys[65] != 0 || this.keys[37] != 0 || this.keys[21] != 0) mx = mx + 1.0f;
+            if (this.keys[68] != 0 || this.keys[39] != 0 || this.keys[22] != 0) mx = mx - 1.0f;
+            if (this.keys[87] != 0 || this.keys[38] != 0 || this.keys[19] != 0) mz = mz + 1.0f;
+            if (this.keys[83] != 0 || this.keys[40] != 0 || this.keys[20] != 0) mz = mz - 1.0f;
+
+            if (player.qualified == 0) {
+                player.applyMoveInputAnalog(mx, mz, dt);
+            } else {
+                player.applyMoveInputAnalog(0.0f, 0.0f, dt);
+            }
+
+            int pJustQual = 0;
+            int i = 0;
+            while (i < this.runnerCount) {
+                BeanRunner b = this.runners[i];
+                if (b.isPlayer == 0) b.updateAI(dt);
+                int wasQual = b.qualified;
+                PhysicsSystem.step(b, dt, this.obstacles, this.obsCount, this.arena);
+                if (wasQual == 0 && b.qualified != 0) {
+                    this.qualifiedCount = this.qualifiedCount + 1;
+                    b.rank = this.qualifiedCount;
+                    b.finishTime = this.raceTime;
+                    this.spawnBurst(b.x, b.y + 0.6f, b.z, 12, (int)(0xFFFFD166), 1.4f, 5.0f);
+                    if (b.isPlayer != 0) pJustQual = 1;
+                }
+                if (b.isPlayer != 0) {
+                    if (b.landTimer > 0.21f) {
+                        this.spawnBurst(b.x, 0.12f, b.z, 6, (int)(0xFFE8F1FF), 0.8f, 2.4f);
+                    }
+                    if (b.tumbleTimer > 0.52f) {
+                        this.hitFlash = 0.55f;
+                        this.camShake = 0.35f;
+                        this.spawnBurst(b.x, b.y + 0.4f, b.z, 10, (int)(0xFFFFD166), 1.0f, 3.4f);
+                    }
+                }
+                i = i + 1;
+            }
+
+            this.resolveBeanBumps();
+
+            if (pJustQual != 0 && (this.bestTime <= 0.0f || this.raceTime < this.bestTime)) {
+                this.bestTime = this.raceTime;
+            }
+            if (player.qualified != 0) {
+                this.resultTimer = this.resultTimer + dt;
+                if (this.resultTimer > 1.9f) this.toResults();
+            } else if (this.qualifiedCount >= this.runnerCount - 1) {
+                this.allDoneTimer = this.allDoneTimer + dt;
+                if (this.allDoneTimer > 2.4f) this.toResults();
+            } else if (this.raceTime > 120.0f) {
+                this.toResults();
+            }
+        }
+
+        this.updateParticles(dt);
+        this.updateCamera(dt);
+    }
+
+    int findLeaderIndex() {
+        int best = 0;
+        float bestZ = -999.0f;
+        int i = 0;
+        while (i < this.runnerCount) {
+            BeanRunner b = this.runners[i];
+            if (b.z > bestZ) {
+                bestZ = b.z;
+                best = i;
+            }
+            i = i + 1;
+        }
+        return best;
+    }
+
+    // Tabrakan antar-bean: dorong terpisah, dan kalau bertabrakan kencang
+    // keduanya terpelanting seperti ragdoll Fall Guys.
+    void resolveBeanBumps() {
+        ArenaMap am = this.arena;
+        int i = 0;
+        while (i < this.runnerCount) {
+            BeanRunner a = this.runners[i];
+            int j = i + 1;
+            while (j < this.runnerCount) {
+                BeanRunner b = this.runners[j];
+                float dy = b.y - a.y;
+                if (F.abs(dy) < 1.5f) {
+                    float dx = b.x - a.x;
+                    float dz = b.z - a.z;
+                    float minD = 1.06f;
+                    float d2 = dx * dx + dz * dz;
+                    if (d2 < minD * minD) {
+                        float d = F.sqrt(d2);
+                        float nx = 1.0f;
+                        float nz = 0.0f;
+                        if (d > 0.0001f) {
+                            nx = dx / d;
+                            nz = dz / d;
+                        }
+                        float push = (minD - d) * 0.5f;
+                        a.x = am.clampX(a.x - nx * push);
+                        a.z = a.z - nz * push;
+                        b.x = am.clampX(b.x + nx * push);
+                        b.z = b.z + nz * push;
+
+                        float rel = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz;
+                        // Transfer momentum ringan supaya dorongan kerumunan
+                        // terasa, tanpa menjatuhkan bean.
+                        if (rel < -0.8f) {
+                            float jv = (0.0f - rel) * 0.35f;
+                            if (jv > 5.0f) jv = 5.0f;
+                            a.vx = a.vx - nx * jv;
+                            a.vz = a.vz - nz * jv;
+                            b.vx = b.vx + nx * jv;
+                            b.vz = b.vz + nz * jv;
+                        }
+                        // Masa tenggang start: jangan sampai kerumunan di garis
+                        // start langsung menjatuhkan semua bean.
+                        if (this.raceTime > 1.6f && rel < -4.6f
+                            && a.stunTimer <= 0.0f && b.stunTimer <= 0.0f
+                            && a.ragdollTimer <= 0.0f && b.ragdollTimer <= 0.0f) {
+                            float hit = F.clamp(0.0f - rel, 4.6f, 11.0f);
+                            float kv = 0.40f + hit * 0.035f;
+                            a.vx = a.vx - nx * hit * kv;
+                            a.vz = a.vz - nz * hit * kv;
+                            a.vy = 2.4f + hit * 0.12f;
+                            a.ragdollTimer = 0.55f;
+                            a.stunTimer = 0.38f;
+                            a.tumbleTimer = 0.55f;
+                            a.grounded = 0;
+                            a.spinX = (0.0f - nz) * 3.0f;
+                            a.spinY = nx * 2.0f;
+                            a.spinZ = nx * 2.6f;
+
+                            b.vx = b.vx + nx * hit * kv;
+                            b.vz = b.vz + nz * hit * kv;
+                            b.vy = 2.4f + hit * 0.12f;
+                            b.ragdollTimer = 0.55f;
+                            b.stunTimer = 0.38f;
+                            b.tumbleTimer = 0.55f;
+                            b.grounded = 0;
+                            b.spinX = nz * 3.0f;
+                            b.spinY = nx * 2.0f;
+                            b.spinZ = (0.0f - nx) * 2.6f;
+
+                            if (a.isPlayer != 0 || b.isPlayer != 0) {
+                                this.hitFlash = 0.38f;
+                                this.camShake = 0.18f;
+                            }
+                        }
+                    }
+                }
+                j = j + 1;
+            }
+            i = i + 1;
+        }
+    }
+
+    void drawRect2D(float x0, float y0, float x1, float y1, int color) {
+        GlesSubmit g = this.gs;
+        g.quadCorners(x0, y0, x1, y0, x1, y1, x0, y1);
+        g.pushCorners(color);
+    }
+
+    void drawOne(ComplementaryRenderer3D s, int packedBuf, int idxCount, Mat4 model,
+                 Camera3D c, boolean shadowPass, Mat4 lightVP) {
+        if (shadowPass) {
+            ComplementaryDeferred p = this.post;
+            s.drawShadow(p.shadowProg, lightVP, packedBuf, idxCount, model);
+        } else {
+            s.drawPacked(packedBuf, idxCount, model, c, 0);
+        }
+    }
+
+    // Animasi bean: jalan lucu (kaki+lengan kontralateral), squash saat
+    // mendarat, stretch saat melayang, dive, dan jungkir balik saat ditabrak.
+    void drawRunner(BeanRunner b, int idx, int leaderIdx, boolean shadowPass, Mat4 lightVP) {
+        ComplementaryRenderer3D s = this.s3d;
+        Camera3D c = this.cam;
+
+        int skin = b.skinIndex;
+        if (skin < 0 || skin >= this.skinCount) skin = 0;
+        int pb = this.pSkinBody[skin];
+        int cb = this.cSkinBody[skin];
+        int pa = this.pSkinArm[skin];
+        int ca = this.cSkinArm[skin];
+        int pl = this.pSkinLeg[skin];
+        int cl = this.cSkinLeg[skin];
+
+        float speed = F.sqrt(b.vx * b.vx + b.vz * b.vz);
+        float walkAmt = F.clamp(speed / 9.2f, 0.0f, 1.0f);
+        float phase = b.walkCycle;
+        if (this.state != 1) {
+            walkAmt = walkAmt * 0.25f;
+            phase = this.elapsedSec * 1.9f + (float)idx * 0.85f;
+        }
+
+        // Langkah Fall Guys: ayunan kaki besar, lengan pendek mengembang,
+        // badan bergoyang (waddle) dan kepala ikut miring tiap langkah.
+        float legA = F.sin(phase) * 1.02f * walkAmt;
+        float armA = 0.0f - F.sin(phase) * 0.78f * walkAmt;
+        float stepS = F.abs(F.sin(phase));
+        float bob = 0.0f;
+        if (b.grounded != 0 && walkAmt > 0.03f) {
+            bob = stepS * 0.085f * walkAmt;
+        } else if (walkAmt < 0.05f) {
+            // Napas pelan saat diam (menu & sebelum start).
+            bob = F.sin(this.elapsedSec * 2.1f + (float)idx) * 0.012f;
+        }
+        float waddle = F.sin(phase) * 0.17f * walkAmt;
+        float yawWob = F.sin(phase) * 0.11f * walkAmt;
+        float armFlare = (0.20f + 0.42f * stepS) * walkAmt;
+        if (b.grounded == 0 && b.diveTimer <= 0.0f) {
+            legA = 0.42f;
+            armA = -0.95f;
+            waddle = waddle * 0.3f;
+        }
+
+        // Ragdoll: saat terpelanting, kaki/tangan menggelepar dan badan
+        // berputar di 3 sumbu (sudut diintegrasi di BeanRunner).
+        int isRag = 0;
+        if (b.ragdollTimer > 0.0f) {
+            isRag = 1;
+            float ft = this.elapsedSec * 24.0f + (float)idx * 1.3f;
+            legA = F.sin(ft) * 1.25f;
+            armA = 0.0f - F.sin(ft + 1.7f) * 1.55f;
+            armFlare = 0.75f + 0.30f * F.sin(ft * 0.7f);
+            bob = 0.0f;
+        }
+
+        float sy = 1.0f;
+        float sxz = 1.0f;
+        if (b.landTimer > 0.0f) {
+            float k = F.clamp(b.landTimer / 0.22f, 0.0f, 1.0f);
+            sy = 1.0f - 0.17f * k;
+            sxz = 1.0f + 0.12f * k;
+        }
+        float vyb = F.clamp(b.vy * 0.010f, -0.07f, 0.11f);
+        sy = sy + vyb;
+        sxz = sxz - vyb * 0.5f;
+
+        float pitch = 0.0f;
+        if (b.diveTimer > 0.0f) pitch = 1.05f;
+        // Sedikit condong ke depan saat berlari.
+        if (b.grounded != 0) pitch = pitch + 0.09f * walkAmt;
+        float roll = (0.0f - b.lean) + waddle;
+        float yaw = b.yaw + yawWob;
+        if (b.diveTimer > 0.0f) {
+            legA = -0.15f;
+            armA = 1.25f;
+        }
+
+        float baseY = b.y + 0.31f + bob;
+        Mat4 tr = Mat4.translation(b.x, baseY, b.z);
+        Mat4 ry = Mat4.rotationY(yaw + b.ragY);
+        Mat4 rx = Mat4.rotationX(pitch + b.ragX);
+        Mat4 rz = Mat4.rotationZ(roll + b.ragZ);
+        Mat4 sc = Mat4.scale(sxz, sy, sxz);
+        Mat4 m0 = tr.mul(ry);
+        Mat4 m1 = m0.mul(rx);
+        Mat4 m2 = m1.mul(rz);
+        Mat4 model = m2.mul(sc);
+
+        // Badan
+        this.drawOne(s, pb, cb, model, c, shadowPass, lightVP);
+
+        // Lengan kiri/kanan (poros bahu), mengembang keluar khas Fall Guys.
+        Mat4 shL = model.mul(Mat4.translation(-0.50f, 0.34f, 0.02f));
+        Mat4 shLz = shL.mul(Mat4.rotationZ(0.0f - (0.24f + armFlare)));
+        Mat4 armL = shLz.mul(Mat4.rotationX(armA));
+        this.drawOne(s, pa, ca, armL, c, shadowPass, lightVP);
+
+        Mat4 shR = model.mul(Mat4.translation(0.50f, 0.34f, 0.02f));
+        Mat4 shRz = shR.mul(Mat4.rotationZ(0.24f + armFlare));
+        Mat4 armR = shRz.mul(Mat4.rotationX(0.0f - armA));
+        this.drawOne(s, pa, ca, armR, c, shadowPass, lightVP);
+
+        // Kaki kiri/kanan (poros pinggul), sepatu di ujung. Pinggul bergeser
+        // sedikit mengikuti langkah supaya jalannya bergoyang.
+        float hipOff = F.sin(phase) * 0.05f * walkAmt;
+        Mat4 hipL = model.mul(Mat4.translation(-0.42f + hipOff, -0.42f, 0.02f));
+        Mat4 legL = hipL.mul(Mat4.rotationX(legA));
+        this.drawOne(s, pl, cl, legL, c, shadowPass, lightVP);
+        Mat4 ankL = legL.mul(Mat4.translation(0.0f, -0.75f, 0.03f));
+        Mat4 shoeL = ankL.mul(Mat4.rotationX(0.0f - legA * 0.62f));
+        this.drawOne(s, this.pShoe, this.cShoe, shoeL, c, shadowPass, lightVP);
+
+        Mat4 hipR = model.mul(Mat4.translation(0.42f + hipOff, -0.42f, 0.02f));
+        Mat4 legR = hipR.mul(Mat4.rotationX(0.0f - legA));
+        this.drawOne(s, pl, cl, legR, c, shadowPass, lightVP);
+        Mat4 ankR = legR.mul(Mat4.translation(0.0f, -0.75f, 0.03f));
+        Mat4 shoeR = ankR.mul(Mat4.rotationX(legA * 0.62f));
+        this.drawOne(s, this.pShoe, this.cShoe, shoeR, c, shadowPass, lightVP);
+
+        if (!shadowPass) {
+            // Wajah/mata menempel di badan; polygon offset mencegah z-fight.
+            Net.glPolygonOffset(1, -1.0f, -6.0f);
+            this.drawOne(s, this.pFace, this.cFace, model, c, shadowPass, lightVP);
+            this.drawOne(s, this.pEyes, this.cEyes, model, c, shadowPass, lightVP);
+            Net.glPolygonOffset(0, 0.0f, 0.0f);
+            if (this.state == 1 && (idx == leaderIdx || b.rank == 1)) {
+                this.drawOne(s, this.pCrown, this.cCrown, model, c, shadowPass, lightVP);
+            }
+        }
+    }
+
+    void drawWorld(boolean shadowPass, Mat4 lightVP) {
+        ComplementaryRenderer3D s = this.s3d;
+        Camera3D c = this.cam;
+        ObstacleRenderer od = this.obsDraw;
+
+        if (!shadowPass) {
+            s.setEmissive(0.32f);
+            s.setWater(1);
+            this.drawOne(s, this.pSlime, this.cSlime, Mat4.translation(0.0f, -9.0f, this.arena.seaZ), c, shadowPass, lightVP);
+            s.setWater(0);
+            s.setEmissive(0.0f);
+        }
+        // Dek mengikuti ArenaMap (jumlah/lebar/celah bebas per peta).
+        od.drawArena(s, this.post.shadowProg, this.arena, c, shadowPass, lightVP);
+
+        s.setEmissive(0.22f);
+        float archScale = (this.arena.maxX - this.arena.minX) / 22.4f;
+        Mat4 archT = Mat4.translation(0.0f, 0.0f, this.finishZ);
+        Mat4 archS = Mat4.scale(archScale, 1.0f, 1.0f);
+        Mat4 archM = archT.mul(archS);
+        this.drawOne(s, this.pArch, this.cArch, archM, c, shadowPass, lightVP);
+        s.setEmissive(0.0f);
+
+        int i = 0;
+        BeanRunner p0 = this.runners[0];
+        float pz = p0.z;
+        float farD = shadowPass ? 55.0f : 95.0f;
+        while (i < this.obsCount) {
+            Obstacle ob = this.obstacles[i];
+            float rel = ob.z - pz;
+            if (rel > -30.0f && rel < farD) {
+                od.drawObstacle(s, this.post.shadowProg, ob, c, shadowPass, lightVP);
+            }
+            i = i + 1;
+        }
+
+        int leaderIdx = this.findLeaderIndex();
+        i = 0;
+        while (i < this.runnerCount) {
+            BeanRunner b = this.runners[i];
+            this.drawRunner(b, i, leaderIdx, shadowPass, lightVP);
+            i = i + 1;
+        }
+    }
+
+    void render() {
+        GlesSubmit g = this.gs;
+        ComplementaryRenderer3D s = this.s3d;
+        ComplementarySky sk = this.sky;
+        Camera3D c = this.cam;
+        ComplementaryDeferred p = this.post;
+
+        s.setTimeOfDay(this.timeOfDay);
+        s.setRainFactor(this.rainFactor);
+        s.setTime(this.elapsedSec);
+
+        BeanRunner pb = this.runners[0];
+        Vec3 center = Vec3.from(pb.x, pb.y, pb.z + 8.0f);
+        Mat4 lvp = s.lightViewProj(center);
+        s.setLightVP(lvp);
+
+        p.shadowBegin();
+        this.drawWorld(true, lvp);
+
+        Vec3 sd = s.sunDirection();
+        Vec3 wp = c.pos.add(sd.mul(2000.0f));
+        Mat4 view = Mat4.lookAt(c.pos, c.target, Vec3.up());
+        Mat4 proj = Mat4.perspective(c.fov, c.aspect, c.znear, c.zfar);
+        Mat4 vp = proj.mul(view);
+
+        float sunElev = -F.cos(this.timeOfDay * 6.28318530718f);
+        float sv = F.clamp((sunElev + 0.0625f) / 0.125f, 0.0f, 1.0f);
+
+        ComplementaryGBuffer gb = this.gbuf;
+        int volTex = 0;
+        if (this.gbufOn) {
+            gb.skyBegin();
+            sk.drawLinear(this.timeOfDay, this.rainFactor, this.elapsedSec);
+            gb.skyEnd();
+
+            s.setGBuffer(1);
+            gb.geometryBegin();
+            this.drawWorld(false, lvp);
+            gb.geometryEnd();
+            s.setGBuffer(0);
+
+            Vec3 camPosL = c.pos;
+            gb.lighting(p.sceneFBO, vp, lvp,
+                        camPosL.x, camPosL.y, camPosL.z,
+                        sd.x, sd.y, sd.z,
+                        this.timeOfDay, this.rainFactor,
+                        s.fogStart, s.fogEnd, sv,
+                        p.shadowTex, 1.0f,
+                        s.specPower, s.specStrength, s.rimStrength,
+                        1 - p.hdr, this.elapsedSec);
+
+            float fdx = c.target.x - c.pos.x;
+            float fdy = c.target.y - c.pos.y;
+            float fdz = c.target.z - c.pos.z;
+            float flen = F.sqrt(fdx * fdx + fdy * fdy + fdz * fdz);
+            if (flen < 1e-5f) { fdx = 0.0f; fdy = 0.0f; fdz = -1.0f; flen = 1.0f; }
+            fdx = fdx / flen; fdy = fdy / flen; fdz = fdz / flen;
+            float rlen = F.sqrt(fdz * fdz + fdx * fdx);
+            float rxx = 0.0f; float ryy = 0.0f; float rzz = 0.0f;
+            if (rlen > 1e-5f) { rxx = -fdz / rlen; rzz = fdx / rlen; }
+            float uxx = ryy * fdz - rzz * fdy;
+            float uyy = rzz * fdx - rxx * fdz;
+            float uzz = rxx * fdy - ryy * fdx;
+            gb.volumetric(lvp,
+                          camPosL.x, camPosL.y, camPosL.z,
+                          sd.x, sd.y, sd.z,
+                          rxx, ryy, rzz, F.tan(c.fov * 0.5f),
+                          uxx, uyy, uzz, c.aspect,
+                          fdx, fdy, fdz, 150.0f,
+                          this.timeOfDay, this.rainFactor,
+                          s.fogStart, s.fogEnd, sv,
+                          p.shadowTex, 1.0f, 1 - p.hdr);
+            volTex = gb.volTex;
+        } else {
+            p.sceneBegin();
+            if (p.hdr != 0) sk.drawLinear(this.timeOfDay, this.rainFactor, this.elapsedSec);
+            else sk.draw(this.timeOfDay, this.rainFactor, this.elapsedSec);
+            this.drawWorld(false, lvp);
+            p.sceneEnd();
+        }
+
+        p.bloom();
+
+        Vec4 cp = vp.mulVec4(Vec4.from(wp.x, wp.y, wp.z, 1.0f));
+        float sunU = 0.5f;
+        float sunV = 0.5f;
+        float sunVis = 0.0f;
+        if (cp.w > 0.0001f) {
+            float nx = cp.x / cp.w;
+            float ny = cp.y / cp.w;
+            sunU = nx * 0.5f + 0.5f;
+            sunV = ny * 0.5f + 0.5f;
+            if (sunU > -0.05f && sunU < 1.05f && sunV > -0.05f && sunV < 1.05f) sunVis = 1.0f;
+        }
+        sunVis = sunVis * sv;
+
+        float rainAmt = 0.0f;
+        float snowAmt = 0.0f;
+        if (this.weatherMode == 1) rainAmt = this.rainFactor;
+        else if (this.weatherMode == 2) snowAmt = this.rainFactor;
+        p.composite(sunU, sunV, sunVis, this.elapsedSec, volTex, rainAmt, snowAmt);
+        p.fxaa();
+        Net.glBindTexUnit(0, 0);
+
+        Net.glDepthTest(0);
+        Net.glBlend(1);
+        g.begin();
+        g.bindPlain();
+        boolean shotNow = this.shotMode;
+        if (!shotNow) this.drawHud();
+        g.flush();
+
+        if (this.shotMode) {
+            if (this.frameCount == 3) {
+                g.snapPPM("build/mapshot_" + Str.fromInt(this.shotIndex) + ".ppm");
+            }
+        } else if (this.snapshots) {
+            if (this.frameCount == 0) {
+                g.snapPPM("build/kopiguys_smooth_frame0.ppm");
+            } else if (this.frameCount == 30) {
+                g.snapPPM("build/kopiguys_smooth_frame30.ppm");
+            } else if (this.frameCount == 60) {
+                g.snapPPM("build/kopiguys_smooth_frame60.ppm");
+            }
+        }
+        this.frameCount = this.frameCount + 1;
+
+        g.present();
+    }
+
+    void drawText5x7(String text, float x, float y, float scale, int color) {
+        Font5x7 f = this.font;
+        int len = text.length;
+        int i = 0;
+        while (i < len) {
+            int ch = Str.charAt(text, i);
+            long bits = f.glyph(ch);
+            float gx = x + (float)i * 6.0f * scale;
+            int row = 0;
+            while (row < 7) {
+                int col = 0;
+                while (col < 5) {
+                    int bitIdx = row * 5 + col;
+                    if (((bits >> bitIdx) & 1L) != 0L) {
+                        float px = gx + (float)col * scale;
+                        float py = y + (float)row * scale;
+                        this.drawRect2D(px, py, px + scale, py + scale, color);
+                    }
+                    col = col + 1;
+                }
+                row = row + 1;
+            }
+            i = i + 1;
+        }
+    }
+
+    void drawTextCentered(String text, float cx, float cy, float scale, int color) {
+        int len = text.length;
+        float w = ((float)len * 6.0f - 1.0f) * scale;
+        float h = 7.0f * scale;
+        this.drawText5x7(text, cx - w * 0.5f, cy - h * 0.5f, scale, color);
+    }
+
+    void drawButton(float cx, float cy, float w, float h, String label, int col, int tcol) {
+        float x0 = cx - w * 0.5f;
+        float x1 = cx + w * 0.5f;
+        float y0 = cy - h * 0.5f;
+        float y1 = cy + h * 0.5f;
+        this.drawRect2D(x0 - 5.0f, y0 + 5.0f, x1 + 5.0f, y1 + 7.0f, (int)(0x66000000));
+        this.drawRect2D(x0, y0, x1, y1, col);
+        this.drawRect2D(x0, y0, x1, y0 + h * 0.13f, (int)(0x33FFFFFF));
+        this.drawRect2D(x0, y1 - h * 0.06f, x1, y1, (int)(0x22000000));
+        float ts = F.clamp(h * 0.055f, 1.8f, 6.0f);
+        this.drawTextCentered(label, cx, cy, ts, tcol);
+    }
+
+    void drawParticles() {
+        GlesSubmit g = this.gs;
+        Camera3D c = this.cam;
+        float sw = (float)g.W;
+        float sh = (float)g.H;
+        float[] pr = new float[4];
+        float[] px = this.partX;
+        float[] py = this.partY;
+        float[] pz = this.partZ;
+        float[] plife = this.partLife;
+        int[] pcol = this.partCol;
+        int i = 0;
+        while (i < this.partCount) {
+            if (plife[i] > 0.0f) {
+                int vis = c.projectFast(px[i], py[i], pz[i], sw, sh, pr);
+                if (vis != 0) {
+                    float k = F.clamp(plife[i] / 1.5f, 0.0f, 1.0f);
+                    float s = 3.0f + 8.0f * k;
+                    g.pushDiamond(pr[0], pr[1], s, s, pcol[i]);
+                }
+            }
+            i = i + 1;
+        }
+    }
+
+    void drawMenu() {
+        GlesSubmit g = this.gs;
+        float sw = (float)g.W;
+        float sh = (float)g.H;
+        MapBanner mb = this.banner;
+        int sel = this.selectedMap;
+        int ac = MapCatalog.accent(sel);
+
+        // ── header ───────────────────────────────────────────────
+        this.drawRect2D(0.0f, 0.0f, sw, sh * 0.115f, (int)(0xCC070C1A));
+        this.drawRect2D(0.0f, sh * 0.115f, sw, sh * 0.118f, ac);
+
+        float ts = F.clamp(sh * 0.0115f, 4.0f, 9.0f);
+        this.drawText5x7("KOPI GUYS", sw * 0.042f, sh * 0.026f, ts * 0.86f, (int)(0xFFFFD166));
+        float titleW = 9.0f * 6.0f * ts * 0.86f;
+        this.drawText5x7("3D", sw * 0.042f + titleW + 14.0f, sh * 0.030f, ts * 0.60f, (int)(0xFFFFFFFF));
+        this.drawRect2D(sw * 0.042f + 4.0f, sh * 0.094f, sw * 0.042f + 132.0f, sh * 0.100f, (int)(0xFFFF5992));
+
+        String head = "KEJUARAAN " + Str.fromInt(this.champ.mapCount) + " MAP";
+        float hw = ((float)head.length * 6.0f - 1.0f) * 1.5f;
+        this.drawText5x7(head, sw * 0.958f - hw, sh * 0.044f, 1.5f, (int)(0xFF9AA6BC));
+
+        // ── banner map (kiri) ────────────────────────────────────
+        float bx0 = this.mapCardX0();
+        float by0 = this.mapCardY0();
+        float bx1 = this.mapCardX1();
+        float by1 = this.mapCardY1();
+        mb.card(g, sel, bx0, by0, bx1, by1);
+        mb.frame(g, bx0, by0, bx1, by1, ac);
+
+        // label kecil di atas gambar
+        this.drawRect2D(bx0 + 16.0f, by0 + 14.0f, bx0 + 104.0f, by0 + 40.0f, (int)(0xCC070C1A));
+        this.drawText5x7("ARENA", bx0 + 25.0f, by0 + 20.0f, 1.4f, ac);
+
+        String mcount = "MAP " + Str.fromInt(sel + 1) + "/" + Str.fromInt(this.champ.mapCount);
+        float mcw = ((float)mcount.length * 6.0f - 1.0f) * 1.4f;
+        this.drawRect2D(bx1 - mcw - 30.0f, by0 + 14.0f, bx1 - 14.0f, by0 + 40.0f, (int)(0xCC070C1A));
+        this.drawText5x7(mcount, bx1 - mcw - 22.0f, by0 + 20.0f, 1.4f, (int)(0xFFFFFFFF));
+
+        // panah ganti map
+        float amy = by0 + (by1 - by0) * 0.45f;
+        this.drawRect2D(bx0 + 8.0f, amy - 26.0f, bx0 + 52.0f, amy + 26.0f, (int)(0xAA070C1A));
+        this.drawTextCentered("<", bx0 + 30.0f, amy, 2.4f, (int)(0xFFFFFFFF));
+        this.drawRect2D(bx1 - 52.0f, amy - 26.0f, bx1 - 8.0f, amy + 26.0f, (int)(0xAA070C1A));
+        this.drawTextCentered(">", bx1 - 30.0f, amy, 2.4f, (int)(0xFFFFFFFF));
+
+        // pita judul miring
+        float ry0 = by1 - 94.0f;
+        float ry1 = by1 - 24.0f;
+        mb.ribbon(g, bx0 + 20.0f, ry0, bx1 - 58.0f, ry1, -12.0f, ac);
+        mb.ribbon(g, bx0 + 20.0f, ry0, bx0 + 34.0f, ry1, -12.0f, (int)(0x33000000));
+
+        String nm = MapCatalog.name(sel);
+        String num = Str.fromInt(sel + 1);
+        if (sel + 1 < 10) num = "0" + num;
+        this.drawText5x7(num, bx0 + 42.0f, ry0 + 22.0f, 2.8f, (int)(0xCC0A0E18));
+        this.drawText5x7(nm, bx0 + 104.0f, ry0 + 22.0f, 2.8f, (int)(0xFF0A0E18));
+        this.drawText5x7(MapCatalog.tagline(sel), bx0 + 42.0f, by1 - 20.0f, 1.4f, (int)(0xFFFFFFFF));
+
+        // ── panel kanan ──────────────────────────────────────────
+        float px0 = this.menuPanelX0();
+        float px1 = this.menuPanelX1();
+        float pcx = (px0 + px1) * 0.5f;
+        this.drawRect2D(px0 - 12.0f, sh * 0.128f, px1 + 12.0f, sh * 0.805f, (int)(0xCC070C1A));
+        this.drawRect2D(px0 - 12.0f, sh * 0.128f, px1 + 12.0f, sh * 0.133f, ac);
+
+        this.drawTextCentered("PILIH SKIN", pcx, sh * 0.166f, 2.0f, (int)(0xFFB8C0D0));
+
+        float sc = this.swatchSize();
+        float cy = this.swatchCy();
+        int i = 0;
+        while (i < this.skinCount) {
+            float cx = this.swatchX(i);
+            if (i == this.selectedSkin) {
+                this.drawRect2D(cx - sc * 0.72f, cy - sc * 0.72f, cx + sc * 0.72f, cy + sc * 0.72f, (int)(0xFFFFFFFF));
+                this.drawRect2D(cx - sc * 0.58f, cy - sc * 0.58f, cx + sc * 0.58f, cy + sc * 0.58f, (int)(0xFF1A1A2E));
+            } else {
+                this.drawRect2D(cx - sc * 0.60f, cy - sc * 0.60f, cx + sc * 0.60f, cy + sc * 0.60f, (int)(0x66000000));
+            }
+            this.drawRect2D(cx - sc * 0.46f, cy - sc * 0.46f, cx + sc * 0.46f, cy + sc * 0.46f, this.skinColor[i]);
+            i = i + 1;
+        }
+
+        float ar = sc * 0.9f;
+        float lx = this.swatchX(0) - this.swatchGap() * 0.85f;
+        float rx = this.swatchX(5) + this.swatchGap() * 0.85f;
+        this.drawTextCentered("<", lx, cy, sc * 0.16f, (int)(0xFFFFFFFF));
+        this.drawTextCentered(">", rx, cy, sc * 0.16f, (int)(0xFFFFFFFF));
+        this.drawTextCentered(this.skinName[this.selectedSkin], pcx, sh * 0.305f, 2.6f, (int)(0xFFFFFFFF));
+        this.drawTextCentered("MAP " + Str.fromInt(sel + 1) + "/" + Str.fromInt(this.champ.mapCount)
+                              + " - " + MapCatalog.name(sel), pcx, sh * 0.363f, 1.4f, ac);
+
+        float bw = this.menuBtnW();
+        float bh = this.menuBtnH();
+        this.drawButton(pcx, this.menuPlayCy(), bw, bh, "PLAY", (int)(0xFFFF5992), (int)(0xFFFFFFFF));
+        this.drawButton(pcx, this.menuMapCy(), bw, bh * 0.78f, "PILIH MAP", ac, (int)(0xFF0A0E18));
+        this.drawButton(pcx, this.menuScoreCy(), bw, bh * 0.72f, "PAPAN SKOR", (int)(0xFF2EC4B6), (int)(0xFF06222A));
+
+        if (this.bestTime > 0.0f) {
+            this.drawTextCentered("BEST " + this.fmtTime(this.bestTime), pcx, sh * 0.760f, 1.8f, (int)(0xFFFFD166));
+        } else {
+            this.drawTextCentered("BELUM ADA REKOR", pcx, sh * 0.760f, 1.6f, (int)(0xFFB8C0D0));
+        }
+
+        // ── footer ───────────────────────────────────────────────
+        this.drawRect2D(0.0f, sh * 0.915f, sw, sh, (int)(0xCC070C1A));
+        this.drawTextCentered("A/D GANTI MAP    Q/E SKIN    P PILIH MAP    ENTER MAIN",
+                              sw * 0.5f, sh * 0.952f, 1.5f, (int)(0x887F8CA8));
+    }
+
+    // ── layar pilih map ─────────────────────────────────────────
+    void drawMapSelect() {
+        GlesSubmit g = this.gs;
+        float sw = (float)g.W;
+        float sh = (float)g.H;
+        MapBanner mb = this.banner;
+        int ac = MapCatalog.accent(this.selectedMap);
+
+        this.drawRect2D(0.0f, 0.0f, sw, sh, (int)(0x99070C1A));
+        this.drawRect2D(0.0f, 0.0f, sw, sh * 0.168f, (int)(0xCC070C1A));
+        this.drawTextCentered("PILIH MAP", sw * 0.5f, sh * 0.058f, 4.4f, (int)(0xFFFFFFFF));
+        this.drawRect2D(sw * 0.5f - 120.0f, sh * 0.104f, sw * 0.5f + 120.0f, sh * 0.110f, ac);
+        this.drawTextCentered("PILIH ARENA LALU TEKAN MAIN", sw * 0.5f, sh * 0.132f, 1.5f, (int)(0xFFB8C0D0));
+
+        int i = 0;
+        while (i < this.champ.mapCount) {
+            float x0 = this.gridCardX(i);
+            float y0 = this.gridCardY(i);
+            float x1 = x0 + this.gridCardW();
+            float y1 = y0 + this.gridCardH();
+            boolean pick = false;
+            if (i == this.selectedMap) pick = true;
+            mb.card(g, i, x0, y0, x1, y1);
+            if (pick) mb.frame(g, x0, y0, x1, y1, MapCatalog.accent(i));
+            else mb.frame(g, x0, y0, x1, y1, 0);
+
+            int cac = MapCatalog.accent(i);
+            String num = Str.fromInt(i + 1);
+            if (i + 1 < 10) num = "0" + num;
+            this.drawRect2D(x0 + 8.0f, y0 + 8.0f, x0 + 48.0f, y0 + 32.0f, (int)(0xCC070C1A));
+            this.drawText5x7(num, x0 + 15.0f, y0 + 13.0f, 1.4f, cac);
+            this.drawTextCentered(MapCatalog.name(i), (x0 + x1) * 0.5f, y1 - 17.0f, 1.5f, (int)(0xFFFFFFFF));
+
+            if (pick) {
+                String tag = "DIPILIH";
+                float tw = ((float)tag.length * 6.0f - 1.0f) * 1.1f;
+                this.drawRect2D(x1 - tw - 22.0f, y0 + 8.0f, x1 - 8.0f, y0 + 28.0f, cac);
+                this.drawText5x7(tag, x1 - tw - 15.0f, y0 + 12.0f, 1.1f, (int)(0xFF0A0E18));
+            }
+            i = i + 1;
+        }
+
+        float cy = sh * 0.893f;
+        float bh = sh * 0.064f;
+        float bw = sw * 0.22f;
+        this.drawButton(sw * 0.36f, cy, bw, bh, "KEMBALI", (int)(0xFF2EC4B6), (int)(0xFF06222A));
+        this.drawButton(sw * 0.64f, cy, bw, bh, "MAIN", (int)(0xFFFF5992), (int)(0xFFFFFFFF));
+        this.drawTextCentered("A/D PILIH   W/S BARIS   ENTER MAIN   ESC KEMBALI",
+                              sw * 0.5f, sh * 0.972f, 1.3f, (int)(0x887F8CA8));
+    }
+
+    void drawPlayHud() {
+        GlesSubmit g = this.gs;
+        float sw = (float)g.W;
+        float sh = (float)g.H;
+        BeanRunner player = this.runners[0];
+
+        Camera3D c = this.cam;
+        float[] pp = new float[4];
+        int pv = c.projectFast(player.x, player.y + 2.05f, player.z, sw, sh, pp);
+        if (pv != 0) {
+            this.drawRect2D(pp[0] - 34.0f, pp[1] - 16.0f, pp[0] + 34.0f, pp[1] + 1.0f, (int)(0xAA000000));
+            this.drawTextCentered("KAMU", pp[0], pp[1] - 7.0f, 1.4f, (int)(0xFFFFD166));
+        }
+
+        this.drawRect2D(18.0f, 16.0f, 250.0f, 52.0f, (int)(0x991A1A2E));
+        this.drawText5x7("KOPI GUYS", 30.0f, 26.0f, 2.4f, (int)(0xFFFFD166));
+        if (this.weatherMode == 1) {
+            this.drawText5x7("RAIN", 208.0f, 30.0f, 1.4f, (int)(0xFF9AD1FF));
+        } else if (this.weatherMode == 2) {
+            this.drawText5x7("SNOW", 208.0f, 30.0f, 1.4f, (int)(0xFFFFFFFF));
+        }
+
+        float prog = F.clamp(player.z / this.finishZ, 0.0f, 1.0f);
+        this.drawRect2D(sw * 0.29f, 22.0f, sw * 0.71f, 44.0f, (int)(0x88000000));
+        this.drawRect2D(sw * 0.29f + 3.0f, 25.0f, sw * 0.29f + 3.0f + (sw * 0.42f - 6.0f) * prog, 41.0f,
+                        player.qualified != 0 ? (int)(0xFF2EC4B6) : (int)(0xFFFF5992));
+
+        float tsec = this.raceTime;
+        if (player.qualified != 0) tsec = player.finishTime;
+        this.drawTextCentered(this.fmtTime(tsec), sw * 0.5f, 62.0f, 3.2f, (int)(0xFFFFFFFF));
+        this.drawTextCentered(MapCatalog.name(this.champ.mapIndex), sw * 0.5f, 92.0f, 1.6f, (int)(0xFFFFD166));
+        Championship ch = this.champ;
+        this.drawTextCentered(ch.label(), sw * 0.5f, 108.0f, 1.3f, (int)(0x99FFFFFF));
+
+        int pos = 1;
+        int i = 0;
+        while (i < this.runnerCount) {
+            BeanRunner b = this.runners[i];
+            if (b.isPlayer == 0) {
+                if (b.qualified != 0) pos = pos + 1;
+                else if (player.qualified == 0 && b.z > player.z) pos = pos + 1;
+            }
+            i = i + 1;
+        }
+        if (player.qualified != 0) pos = player.rank;
+        this.drawRect2D(sw - 178.0f, 16.0f, sw - 18.0f, 52.0f, (int)(0x991A1A2E));
+        this.drawTextCentered("POS " + Str.fromInt(pos) + "/" + Str.fromInt(this.runnerCount), sw - 98.0f, 34.0f, 1.8f, (int)(0xFFFFFFFF));
+
+        if (this.hitFlash > 0.0f) {
+            int a = (int)(this.hitFlash * 68.0f);
+            this.drawRect2D(0.0f, 0.0f, sw, sh, (a << 24) | (int)(0x00FF3040));
+        }
+
+        if (player.qualified != 0) {
+            this.drawRect2D(sw * 0.34f, sh * 0.15f, sw * 0.66f, sh * 0.25f, (int)(0xCC06D6A0));
+            this.drawTextCentered("QUALIFIED #" + Str.fromInt(player.rank), sw * 0.5f, sh * 0.20f, 3.0f, (int)(0xFFFFFFFF));
+        }
+
+        float jr = this.joyR();
+        float jcx = this.joyCx();
+        float jcy = this.joyCy();
+        this.drawRect2D(jcx - jr - 5.0f, jcy - jr - 5.0f,
+                        jcx + jr + 5.0f, jcy + jr + 5.0f, (int)(0x44000000));
+        this.drawRect2D(jcx - jr, jcy - jr, jcx + jr, jcy + jr, (int)(0x33FFFFFF));
+        float ring = jr * 0.14f;
+        this.drawRect2D(jcx - ring, jcy - ring, jcx + ring, jcy + ring, (int)(0x22FFFFFF));
+        this.drawTextCentered("MOVE", jcx, jcy + jr + 22.0f, 2.0f, (int)(0xCCFFFFFF));
+        float kx = jcx + this.joyVX;
+        float ky = jcy + this.joyVY;
+        float kr = jr * 0.36f;
+        g.pushDiamond(kx, ky, kr, kr, (int)(0xE6FFFFFF));
+        g.pushDiamond(kx, ky, kr * 0.55f, kr * 0.55f, (int)(0xFFFF5992));
+
+        float bs = this.btnSize();
+        float bcx = this.btnCx();
+        float bcyJ = this.jumpCy();
+        float bcyD = this.diveCy();
+        float bh = bs * 0.5f;
+        float bts = bs * 0.023f;
+
+        int jumpDown = this.jumpHeld;
+        if (this.keys[32] != 0 || this.keys[62] != 0) jumpDown = 1;
+        int diveDown = this.diveHeld;
+        if (this.keys[16] != 0 || this.keys[33] != 0 || this.keys[69] != 0) diveDown = 1;
+
+        this.drawRect2D(bcx - bh - 5.0f, bcyJ - bh - 5.0f,
+                        bcx + bh + 5.0f, bcyJ + bh + 5.0f, (int)(0x55000000));
+        this.drawRect2D(bcx - bh, bcyJ - bh, bcx + bh, bcyJ + bh,
+                        jumpDown != 0 ? (int)(0xFFFF7AA8) : (int)(0xBBFF5992));
+        this.drawTextCentered("JUMP", bcx, bcyJ, bts, (int)(0xFFFFFFFF));
+
+        this.drawRect2D(bcx - bh - 5.0f, bcyD - bh - 5.0f,
+                        bcx + bh + 5.0f, bcyD + bh + 5.0f, (int)(0x55000000));
+        this.drawRect2D(bcx - bh, bcyD - bh, bcx + bh, bcyD + bh,
+                        diveDown != 0 ? (int)(0xFFFFD166) : (int)(0xBBFFBE0B));
+        this.drawTextCentered("DIVE", bcx, bcyD, bts, (int)(0xFF1A1A2E));
+    }
+
+    void drawResults() {
+        GlesSubmit g = this.gs;
+        float sw = (float)g.W;
+        float sh = (float)g.H;
+        BeanRunner player = this.runners[0];
+        Championship ch = this.champ;
+        boolean finalMap = ch.isFinal();
+        this.drawRect2D(0.0f, 0.0f, sw, sh, (int)(0xCC05070E));
+        float x0 = sw * 0.10f;
+        float x1 = sw * 0.90f;
+        float y0 = sh * 0.05f;
+        float y1 = sh * 0.95f;
+        this.drawRect2D(x0, y0, x1, y1, (int)(0xEE141B2E));
+        this.drawRect2D(x0, y0, x1, y0 + 5.0f, (int)(0xFFFFD166));
+        this.drawRect2D(x0, y1 - 5.0f, x1, y1, (int)(0xFFFF5992));
+
+        String title = "HASIL LOMBA";
+        if (player.qualified != 0 && finalMap) title = "JUARA KOPI GUYS!";
+        this.drawTextCentered(title, sw * 0.5f, sh * 0.105f, 4.0f, (int)(0xFFFFD166));
+        if (player.qualified != 0) {
+            this.drawTextCentered("KAMU PERINGKAT #" + Str.fromInt(player.rank), sw * 0.5f, sh * 0.165f, 2.6f, (int)(0xFF2EC4B6));
+        } else {
+            this.drawTextCentered("KAMU BELUM FINISH", sw * 0.5f, sh * 0.165f, 2.6f, (int)(0xFFFF7AA8));
+        }
+        this.drawTextCentered(MapCatalog.name(this.champ.mapIndex) + "  -  " + ch.label(), sw * 0.5f, sh * 0.205f, 1.5f, (int)(0x99FFFFFF));
+
+        float ry = sh * 0.255f;
+        float step = sh * 0.061f;
+        int i = 0;
+        while (i < this.lastCount) {
+            float rowY = ry + (float)i * step;
+            int rowCol = (i % 2 == 0) ? (int)(0x22FFFFFF) : (int)(0x11FFFFFF);
+            this.drawRect2D(x0 + 22.0f, rowY - step * 0.46f, x1 - 22.0f, rowY + step * 0.46f, rowCol);
+            if (i == this.lastPlayerRow) {
+                this.drawRect2D(x0 + 22.0f, rowY - step * 0.46f, x1 - 22.0f, rowY + step * 0.46f, (int)(0x444CC9F0));
+            }
+            String nm = this.lastNames[i];
+            String tm = this.fmtTime(this.lastTimes[i]);
+            this.drawText5x7(Str.fromInt(i + 1) + ".", x0 + 38.0f, rowY - 7.0f, 2.0f, (int)(0xFFFFD166));
+            this.drawText5x7(nm, x0 + 108.0f, rowY - 7.0f, 2.0f, (int)(0xFFFFFFFF));
+            this.drawText5x7(tm, x1 - 128.0f, rowY - 7.0f, 2.0f, (int)(0xFFB8C0D0));
+            i = i + 1;
+        }
+
+        float cy = sh * 0.865f;
+        float bh = sh * 0.072f;
+        float bw = sw * 0.27f;
+        String primary = "ULANGI";
+        if (player.qualified != 0) {
+            if (finalMap) primary = "SELESAI";
+            else primary = "LANJUT";
+        }
+        this.drawButton(sw * 0.315f, cy, bw, bh, primary, (int)(0xFFFF5992), (int)(0xFFFFFFFF));
+        this.drawButton(sw * 0.685f, cy, bw, bh, "MENU", (int)(0xFF2EC4B6), (int)(0xFF06222A));
+        this.drawTextCentered("R / SPACE = " + primary, sw * 0.5f, sh * 0.917f, 1.4f, (int)(0x887F8CA8));
+    }
+
+    void drawScores() {
+        GlesSubmit g = this.gs;
+        float sw = (float)g.W;
+        float sh = (float)g.H;
+
+        this.drawRect2D(0.0f, 0.0f, sw, sh, (int)(0xCC05070E));
+        float x0 = sw * 0.14f;
+        float x1 = sw * 0.86f;
+        float y0 = sh * 0.05f;
+        float y1 = sh * 0.95f;
+        this.drawRect2D(x0, y0, x1, y1, (int)(0xEE141B2E));
+        this.drawRect2D(x0, y0, x1, y0 + 5.0f, (int)(0xFF2EC4B6));
+        this.drawRect2D(x0, y1 - 5.0f, x1, y1, (int)(0xFFFFD166));
+
+        this.drawTextCentered("PAPAN SKOR", sw * 0.5f, sh * 0.105f, 4.0f, (int)(0xFFFFD166));
+        if (this.bestTime > 0.0f) {
+            this.drawTextCentered("BEST TIME  " + this.fmtTime(this.bestTime), sw * 0.5f, sh * 0.168f, 2.4f, (int)(0xFFFFD166));
+        } else {
+            this.drawTextCentered("BELUM ADA REKOR", sw * 0.5f, sh * 0.168f, 2.2f, (int)(0xFFB8C0D0));
+        }
+
+        if (this.lastCount <= 0) {
+            this.drawTextCentered("BELUM ADA PERLOMBAAN", sw * 0.5f, sh * 0.42f, 2.4f, (int)(0xFFB8C0D0));
+        } else {
+            this.drawTextCentered("LOMBA TERAKHIR", sw * 0.5f, sh * 0.225f, 1.8f, (int)(0xFF7F8CA8));
+            float ry = sh * 0.285f;
+            float step = sh * 0.061f;
+            int i = 0;
+            while (i < this.lastCount) {
+                float rowY = ry + (float)i * step;
+                int rowCol = (i % 2 == 0) ? (int)(0x22FFFFFF) : (int)(0x11FFFFFF);
+                this.drawRect2D(x0 + 22.0f, rowY - step * 0.46f, x1 - 22.0f, rowY + step * 0.46f, rowCol);
+                if (i == this.lastPlayerRow) {
+                    this.drawRect2D(x0 + 22.0f, rowY - step * 0.46f, x1 - 22.0f, rowY + step * 0.46f, (int)(0x444CC9F0));
+                }
+                String nm = this.lastNames[i];
+                String tm = this.fmtTime(this.lastTimes[i]);
+                this.drawText5x7(Str.fromInt(i + 1) + ".", x0 + 38.0f, rowY - 7.0f, 2.0f, (int)(0xFFFFD166));
+                this.drawText5x7(nm, x0 + 108.0f, rowY - 7.0f, 2.0f, (int)(0xFFFFFFFF));
+                this.drawText5x7(tm, x1 - 128.0f, rowY - 7.0f, 2.0f, (int)(0xFFB8C0D0));
+                i = i + 1;
+            }
+        }
+
+        this.drawButton(sw * 0.5f, sh * 0.865f, sw * 0.34f, sh * 0.072f, "KEMBALI", (int)(0xFF2EC4B6), (int)(0xFF06222A));
+        this.drawTextCentered("M / ESC = KEMBALI", sw * 0.5f, sh * 0.917f, 1.4f, (int)(0x887F8CA8));
+    }
+
+    void drawHud() {
+        if (this.state == 0) {
+            this.drawMenu();
+            this.drawParticles();
+        } else if (this.state == 1) {
+            this.drawPlayHud();
+            this.drawParticles();
+        } else if (this.state == 2) {
+            this.drawResults();
+            this.drawParticles();
+        } else if (this.state == 4) {
+            this.drawMapSelect();
+            this.drawParticles();
+        } else {
+            this.drawScores();
+            this.drawParticles();
+        }
+    }
+}
+
+class Main {
+    public static void main(String[] args) {
+        malloc<128mb> {
+            KopiGuysGame game = new KopiGuysGame();
+            if (!game.init()) {
+                System.out.println("Gagal inisialisasi OpenGL ES pada kopivm.");
+                return;
+            }
+
+            long prevMs = Net.mono();
+
+            String shot = Net.getenv("KOPI_MAPSHOT");
+            if (shot.length > 0) {
+                game.captureMapShots(Str.toIntOr(shot, 0));
+                return;
+            }
+
+            while (true) {
+                int mark = Net.memMark();
+                long nowMs = Net.mono();
+                float dt = (float)(nowMs - prevMs) / 1000.0f;
+                prevMs = nowMs;
+                if (dt > 0.05f) dt = 0.05f;
+                if (dt < 0.001f) dt = 0.016f;
+
+                game.pollInput();
+                game.update(dt);
+                game.render();
+                Net.memReset(mark);
+                Net.sleep(16);
+            }
+        }
+    }
+}

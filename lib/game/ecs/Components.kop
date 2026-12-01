@@ -1,0 +1,55 @@
+// Components.kop — registry komponen game bawaan (Fase 2 ECS).
+//
+// Kopi tidak punya static field bertipe class maupun array-of-class,
+// jadi semua kolam hidup sebagai field instance World. Components
+// hanya berisi definisi tipe komponen + helper akses SOA.
+//
+// Komponen inti (SOA, indeks = entity id * stride):
+//   Pos2    — posisi 2D      → posData[2e], posData[2e+1] = x, y
+//   Vel2    — kecepatan 2D   → velData[2e], velData[2e+1] = vx, vy
+//   SpriteComp — layer + RGBA packed + w, h → spriteData[4e..4e+3]
+//   Body2   — radius, mass, restitution, staticBody → bodyData[4e..4e+3]
+//   Health  — hp, hpMax      → healthData[2e], healthData[2e+1]
+//   Tag     — group int + nama String → tagData[e] / tagName[e]
+//   Life    — t, max         → lifeData[2e], lifeData[2e+1]
+//
+// Entity id dimulai dari 1 (0 = tidak valid).
+
+class Pos2 {
+    float x;
+    float y;
+}
+
+class Vel2 {
+    float vx;
+    float vy;
+}
+
+class SpriteComp {
+    int layer;
+    int color;      // RGBA packed (lihat Color.kop)
+    float w;
+    float h;
+}
+
+class Body2 {
+    float radius;
+    float mass;
+    float restitution;
+    int staticBody;  // 0 = dinamis, 1 = statis
+}
+
+class Health {
+    int hp;
+    int hpMax;
+}
+
+class Tag {
+    String name;
+    int group;
+}
+
+class Life {
+    float t;
+    float max;
+}

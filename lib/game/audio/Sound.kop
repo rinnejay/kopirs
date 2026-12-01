@@ -1,0 +1,96 @@
+// audio/Sound.kop — instance suara pendek (Fase 10).
+
+import AudioClip;
+import AudioListener;
+
+class Sound {
+    String name;
+    AudioClip clip;
+    int hasClip;
+    int sourceId;
+    float volume;
+    float pitch;
+    float x;
+    float y;
+    float z;
+    float minDist;
+    float maxDist;
+    boolean loop;
+    int playing;
+    int paused;
+    int group;
+
+    Sound() {
+        this.name = "";
+        this.clip = new AudioClip();
+        this.hasClip = 0;
+        this.sourceId = 0;
+        this.volume = 1.0f;
+        this.pitch = 1.0f;
+        this.x = 0.0f;
+        this.y = 0.0f;
+        this.z = 0.0f;
+        this.minDist = 1.0f;
+        this.maxDist = 50.0f;
+        this.loop = false;
+        this.playing = 0;
+        this.paused = 0;
+        this.group = 1;      // 0=master 1=sfx 2=music 3=voice
+    }
+
+    static Sound make(String n, AudioClip c) {
+        Sound s = new Sound();
+        s.name = n;
+        s.clip = c;
+        s.hasClip = 1;
+        return s;
+    }
+
+    void setSource(int id) {
+        this.sourceId = id;
+        this.playing = id > 0 ? 1 : 0;
+    }
+
+    void setVolume(float v) {
+        if (v < 0.0f) v = 0.0f;
+        this.volume = v;
+    }
+
+    void setPitch(float p) {
+        if (p <= 0.0f) p = 0.01f;
+        this.pitch = p;
+    }
+
+    void setPosition(float px, float py, float pz) {
+        this.x = px;
+        this.y = py;
+        this.z = pz;
+    }
+
+    void setRange(float mn, float mx) {
+        this.minDist = mn;
+        this.maxDist = mx;
+    }
+
+    void setLoop(boolean on) { this.loop = on; }
+    void setGroup(int g) { this.group = g; }
+    boolean isPlaying() { return this.playing != 0 && this.paused == 0; }
+    void stop() { this.playing = 0; this.paused = 0; }
+    void pause() { if (this.playing != 0) this.paused = 1; }
+    void resume() { if (this.playing != 0) this.paused = 0; }
+
+    float duration() {
+        if (this.hasClip == 0) return 0.0f;
+        AudioClip c = this.clip;
+        return c.duration();
+    }
+
+    float gainAt(AudioListener l) {
+        AudioListener li = l;
+        return li.gainAt(this.x, this.y, this.z, this.minDist, this.maxDist);
+    }
+
+    float effectiveVolume(AudioListener l) {
+        return this.volume * this.gainAt(l);
+    }
+}

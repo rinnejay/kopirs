@@ -1,0 +1,91 @@
+// physics/2d/BoxCollider2D.kop — collider kotak (OBB) (Fase 7).
+//
+// SAT dengan 2 sumbu per kotak. Penetrasi minimum menentukan normal.
+
+import Collider2D;
+import Math2D;
+
+class BoxCollider2D {
+    static Collider2D make(float halfW, float halfH) { return Collider2D.box(halfW, halfH); }
+
+    // proyeksi OBB pada sumbu (nx,ny) → out[0]=min out[1]=max
+    static void project(float px, float py, float angle, float hw, float hh,
+                        float nx, float ny, float[] out) {
+        float c = Math2D.cos(angle);
+        float s = Math2D.sin(angle);
+        float ax = c * hw;
+        float ay = s * hw;
+        float bx = 0.0f - s * hh;
+        float by = c * hh;
+        float center = px * nx + py * ny;
+        float r = Math2D.abs(ax * nx + ay * ny) + Math2D.abs(bx * nx + by * ny);
+        out[0] = center - r;
+        out[1] = center + r;
+    }
+
+    // SAT penuh dengan pose/size array agar <= 8 argumen native.
+    // pose[0..2] = x, y, angle; size[0..1] = halfW, halfH.
+    // out[0]=normalX out[1]=normalY out[2]=penetrasi
+    static boolean sat(float[] poseA, float[] sizeA, float[] poseB, float[] sizeB,
+                       float[] out) {
+        float[] pa = new float[2];
+        float[] pb = new float[2];
+        float best = 1000000.0f;
+        float bnx = 0.0f;
+        float bny = 1.0f;
+        float ax = poseA[0];
+        float ay = poseA[1];
+        float aang = poseA[2];
+        float ahw = sizeA[0];
+        float ahh = sizeA[1];
+        float bx = poseB[0];
+        float by = poseB[1];
+        float bang = poseB[2];
+        float bhw = sizeB[0];
+        float bhh = sizeB[1];
+
+        float c = Math2D.cos(aang);
+        float s = Math2D.sin(aang);
+        int k = 0;
+        while (k < 2) {
+            float nx = k == 0 ? c : 0.0f - s;
+            float ny = k == 0 ? s : c;
+            project(ax, ay, aang, ahw, ahh, nx, ny, pa);
+            project(bx, by, bang, bhw, bhh, nx, ny, pb);
+            float o = Math2D.min(pa[1], pb[1]) - Math2D.max(pa[0], pb[0]);
+            if (o <= 0.0f) return false;
+            if (o < best) { best = o; bnx = nx; bny = ny; }
+            k = k + 1;
+        }
+        c = Math2D.cos(bang);
+        s = Math2D.sin(bang);
+        k = 0;
+        while (k < 2) {
+            float nx = k == 0 ? c : 0.0f - s;
+            float ny = k == 0 ? s : c;
+            project(ax, ay, aang, ahw, ahh, nx, ny, pa);
+            project(bx, by, bang, bhw, bhh, nx, ny, pb);
+            float o = Math2D.min(pa[1], pb[1]) - Math2D.max(pa[0], pb[0]);
+            if (o <= 0.0f) return false;
+            if (o < best) { best = o; bnx = nx; bny = ny; }
+            k = k + 1;
+        }
+        float dx = bx - ax;
+        float dy = by - ay;
+        if (dx * bnx + dy * bny < 0.0f) {
+            bnx = 0.0f - bnx;
+            bny = 0.0f - bny;
+        }
+        out[0] = bnx;
+        out[1] = bny;
+        out[2] = best;
+        return true;
+    }
+
+    // titik kontak kasar: titik tengah overlap sepanjang normal
+    static void contactPoint(float ax, float ay, float bx, float by,
+                             float nx, float ny, float pen, float[] out) {
+        out[0] = (ax + bx) * 0.5f - nx * pen * 0.5f;
+        out[1] = (ay + by) * 0.5f - ny * pen * 0.5f;
+    }
+}

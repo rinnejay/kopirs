@@ -1,0 +1,157 @@
+// audio/AudioClip.kop — buffer PCM float (Fase 10).
+
+import Math2D;
+//
+// Sampel disimpan interleaved: frames * channels. Semua operasi murni
+// CPU supaya bisa diuji tanpa perangkat audio.
+
+class AudioClip {
+    String name;
+    int channels;
+    int sampleRate;
+    int frames;
+    float[] samples;
+    float volume;
+
+    AudioClip() {
+        this.name = "";
+        this.channels = 1;
+        this.sampleRate = 48000;
+        this.frames = 0;
+        this.samples = new float[1];
+        this.volume = 1.0f;
+    }
+
+    static AudioClip make(String n, int ch, int rate, int frameCount) {
+        AudioClip c = new AudioClip();
+        c.name = n;
+        if (ch < 1) ch = 1;
+        if (rate < 1) rate = 1;
+        if (frameCount < 0) frameCount = 0;
+        c.channels = ch;
+        c.sampleRate = rate;
+        c.frames = frameCount;
+        c.samples = new float[ch * frameCount + 1];
+        return c;
+    }
+
+    float duration() {
+        if (this.sampleRate <= 0) return 0.0f;
+        return (float)this.frames / (float)this.sampleRate;
+    }
+
+    int sampleCount() { return this.frames * this.channels; }
+
+    void setSample(int frame, int ch, float v) {
+        if (frame < 0 || frame >= this.frames) return;
+        if (ch < 0 || ch >= this.channels) return;
+        this.samples[frame * this.channels + ch] = v;
+    }
+
+    float sample(int frame, int ch) {
+        if (frame < 0 || frame >= this.frames) return 0.0f;
+        if (ch < 0 || ch >= this.channels) return 0.0f;
+        return this.samples[frame * this.channels + ch];
+    }
+
+    float peak() {
+        float m = 0.0f;
+        int i = 0;
+        int n = this.frames * this.channels;
+        while (i < n) {
+            float v = this.samples[i];
+            if (v < 0.0f) v = 0.0f - v;
+            if (v > m) m = v;
+            i = i + 1;
+        }
+        return m;
+    }
+
+    float rms() {
+        int n = this.frames * this.channels;
+        if (n <= 0) return 0.0f;
+        float sum = 0.0f;
+        int i = 0;
+        while (i < n) {
+            float v = this.samples[i];
+            sum = sum + v * v;
+            i = i + 1;
+        }
+        return Math2D.sqrt(sum / (float)n);
+    }
+
+    void normalize() {
+        float p = this.peak();
+        if (p <= 0.000001f) return;
+        int n = this.frames * this.channels;
+        int i = 0;
+        while (i < n) {
+            this.samples[i] = this.samples[i] / p;
+            i = i + 1;
+        }
+    }
+
+    void gain(float g) {
+        int n = this.frames * this.channels;
+        int i = 0;
+        while (i < n) {
+            this.samples[i] = this.samples[i] * g;
+            i = i + 1;
+        }
+    }
+
+    void fadeIn(float seconds) {
+        if (seconds <= 0.0f) return;
+        int n = (int)(seconds * (float)this.sampleRate);
+        if (n > this.frames) n = this.frames;
+        int f = 0;
+        while (f < n) {
+            float g = (float)f / (float)n;
+            int ch = 0;
+            while (ch < this.channels) {
+                this.setSample(f, ch, this.sample(f, ch) * g);
+                ch = ch + 1;
+            }
+            f = f + 1;
+        }
+    }
+
+    void fadeOut(float seconds) {
+        if (seconds <= 0.0f) return;
+        int n = (int)(seconds * (float)this.sampleRate);
+        if (n > this.frames) n = this.frames;
+        int f = 0;
+        while (f < n) {
+            int idx = this.frames - n + f;
+            float g = 1.0f - (float)f / (float)n;
+            int ch = 0;
+            while (ch < this.channels) {
+                this.setSample(idx, ch, this.sample(idx, ch) * g);
+                ch = ch + 1;
+            }
+            f = f + 1;
+        }
+    }
+
+    void clear() {
+        int n = this.frames * this.channels;
+        int i = 0;
+        while (i < n) {
+            this.samples[i] = 0.0f;
+            i = i + 1;
+        }
+    }
+
+    AudioClip copy() {
+        AudioClip c = AudioClip.make(this.name, this.channels,
+                                    this.sampleRate, this.frames);
+        int n = this.frames * this.channels;
+        int i = 0;
+        while (i < n) {
+            c.samples[i] = this.samples[i];
+            i = i + 1;
+        }
+        c.volume = this.volume;
+        return c;
+    }
+}

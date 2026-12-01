@@ -1,0 +1,79 @@
+// CarModel.kop — pembaca aset mobil FCM (Face-Coloured Mesh) buatan
+// tools/bake_car.py. Ringan: vertex int16 + warna per face, tanpa tekstur.
+//
+//   Mesh m = CarModel.load("models/car0_lo.fcm");
+//   if (m != null) ... draw pakai Renderer3D.draw(m, ..., -1)
+
+import File;
+import Mesh;
+
+class CarModel {
+    static int u16(uint8[] b, int o) {
+        int lo = (int)b[o] & 255;
+        int hi = (int)b[o + 1] & 255;
+        return lo | (hi << 8);
+    }
+
+    static int u32(uint8[] b, int o) {
+        int b0 = (int)b[o] & 255;
+        int b1 = (int)b[o + 1] & 255;
+        int b2 = (int)b[o + 2] & 255;
+        int b3 = (int)b[o + 3] & 255;
+        return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);
+    }
+
+    static int i16(uint8[] b, int o) {
+        int v = CarModel.u16(b, o);
+        if (v >= 32768) v = v - 65536;
+        return v;
+    }
+
+    // kembalikan null kalau gagal (pemanggil pakai mobil prosedural)
+    static Mesh load(String path) {
+        uint8[] b = File.readAllB(path);
+        if (b.length < 24) return new Mesh();
+        if (((int)b[0] & 255) != 70) return new Mesh();   // F
+        if (((int)b[1] & 255) != 67) return new Mesh();   // C
+        if (((int)b[2] & 255) != 77) return new Mesh();   // M
+        if (((int)b[3] & 255) != 49) return new Mesh();   // 1
+        int ver = CarModel.u16(b, 4);
+        if (ver != 1) return new Mesh();
+        int vCount = CarModel.u32(b, 8);
+        int fCount = CarModel.u32(b, 12);
+        int posScale = CarModel.u32(b, 16);
+        if (vCount <= 0 || fCount <= 0) return new Mesh();
+        if (posScale <= 0) posScale = 2048;
+        float inv = 1.0f / (float)posScale;
+        int o = 24;
+        if (b.length < o + vCount * 6 + fCount * 20) return new Mesh();
+        Mesh m = new Mesh();
+        int i = 0;
+        while (i < vCount) {
+            float x = (float)CarModel.i16(b, o) * inv;
+            float y = (float)CarModel.i16(b, o + 2) * inv;
+            float z = (float)CarModel.i16(b, o + 4) * inv;
+            m.addVert(x, y, z);
+            o = o + 6;
+            i = i + 1;
+        }
+        i = 0;
+        while (i < fCount) {
+            int n = (int)b[o] & 255;
+            int i0 = CarModel.u32(b, o + 4);
+            int i1 = CarModel.u32(b, o + 8);
+            int i2 = CarModel.u32(b, o + 12);
+            if (n == 3) {
+                int col = CarModel.u32(b, o + 16);
+                m.pushFaceC(i0, i1, i2, 0, col);
+                o = o + 20;
+            } else {
+                int i3 = CarModel.u32(b, o + 16);
+                int col = CarModel.u32(b, o + 20);
+                m.pushFaceC(i0, i1, i2, i3, col);
+                o = o + 24;
+            }
+            i = i + 1;
+        }
+        return m;
+    }
+}

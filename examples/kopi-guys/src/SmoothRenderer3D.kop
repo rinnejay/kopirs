@@ -1,0 +1,231 @@
+// src/SmoothRenderer3D.kop — Smooth Normal + Fall Guys Vinyl/Rim/Fog GPU 3D Renderer
+import F;
+import Net;
+import Vec3;
+import Mat4;
+import Mesh;
+import Camera3D;
+
+class SmoothRenderer3D {
+    int prog;
+    float lightX;
+    float lightY;
+    float lightZ;
+    float fogStart;
+    float fogEnd;
+    int fogColor;
+    float specPower;
+    float specStrength;
+    float rimStrength;
+
+    SmoothRenderer3D() {
+        this.prog = -1;
+        this.lightX = -0.35f;
+        this.lightY = 0.85f;
+        this.lightZ = 0.38f;
+        this.fogStart = 110.0f;
+        this.fogEnd = 280.0f;
+        this.fogColor = (int)(0xFF8CE0FF);
+        this.specPower = 28.0f;
+        this.specStrength = 0.38f;
+        this.rimStrength = 0.28f;
+    }
+
+    static String vertexShader() {
+        return "precision mediump float;\n"
+             + "attribute vec3 aPos;\n"
+             + "attribute vec3 aNormal;\n"
+             + "attribute vec2 aUV;\n"
+             + "attribute vec4 aColor;\n"
+             + "uniform mat4 uModel;\n"
+             + "uniform mat4 uView;\n"
+             + "uniform mat4 uProj;\n"
+             + "varying vec3 vWorldPos;\n"
+             + "varying vec3 vNormal;\n"
+             + "varying vec2 vUV;\n"
+             + "varying vec4 vColor;\n"
+             + "void main() {\n"
+             + "    vec4 wp = uModel * vec4(aPos, 1.0);\n"
+             + "    vWorldPos = wp.xyz;\n"
+             + "    vNormal = normalize(mat3(uModel) * aNormal);\n"
+             + "    vUV = aUV;\n"
+             + "    vColor = aColor;\n"
+             + "    gl_Position = uProj * uView * wp;\n"
+             + "}\n";
+    }
+
+    static String fragmentShader() {
+        return "precision mediump float;\n"
+             + "varying vec3 vWorldPos;\n"
+             + "varying vec3 vNormal;\n"
+             + "varying vec2 vUV;\n"
+             + "varying vec4 vColor;\n"
+             + "uniform vec4 uLightDir;\n"
+             + "uniform vec4 uCamPos;\n"
+             + "uniform vec4 uFogColor;\n"
+             + "uniform vec4 uFogRange;\n"
+             + "uniform vec4 uMatParams;\n"
+             + "void main() {\n"
+             + "    vec3 N = normalize(vNormal);\n"
+             + "    vec3 L = normalize(uLightDir.xyz);\n"
+             + "    vec3 V = normalize(uCamPos.xyz - vWorldPos);\n"
+             + "    float ndotl = dot(N, L);\n"
+             + "    float wrapDiff = clamp((ndotl + 0.55) / 1.55, 0.0, 1.0);\n"
+             + "    float softBand = mix(wrapDiff, floor(wrapDiff * 4.0 + 0.5) / 4.0, 0.15);\n"
+             + "    vec3 H = normalize(L + V);\n"
+             + "    float spec = pow(max(dot(N, H), 0.0), max(uMatParams.x, 4.0)) * uMatParams.y;\n"
+             + "    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * uMatParams.z;\n"
+             + "    vec3 skyFill = vec3(0.55, 0.84, 1.0) * 0.12;\n"
+             + "    vec3 baseCol = vColor.rgb * (0.42 + 0.72 * softBand) + skyFill;\n"
+             + "    vec3 shaded = baseCol + vec3(1.0, 0.98, 0.92) * spec + vec3(1.0) * rim;\n"
+             + "    float dist = length(uCamPos.xyz - vWorldPos);\n"
+             + "    float fogF = clamp((dist - uFogRange.x) / max(uFogRange.y - uFogRange.x, 0.001), 0.0, 0.65);\n"
+             + "    vec3 finalCol = mix(shaded, uFogColor.rgb, fogF);\n"
+             + "    gl_FragColor = vec4(finalCol, vColor.a);\n"
+             + "}\n";
+    }
+
+    boolean initProgram() {
+        if (this.prog > 0) return true;
+        String vs = SmoothRenderer3D.vertexShader();
+        String fs = SmoothRenderer3D.fragmentShader();
+        this.prog = Net.glCreateProgram(vs, fs);
+        return this.prog > 0;
+    }
+
+    void setLight(float lx, float ly, float lz) {
+        float len = F.sqrt(lx * lx + ly * ly + lz * lz);
+        if (len < 0.0001f) len = 1.0f;
+        this.lightX = lx / len;
+        this.lightY = ly / len;
+        this.lightZ = lz / len;
+    }
+
+    void setFog(float startDist, float endDist, int col) {
+        this.fogStart = startDist;
+        this.fogEnd = endDist;
+        this.fogColor = col;
+    }
+
+    void setMaterial(float shininess, float specStr, float rimStr) {
+        this.specPower = shininess;
+        this.specStrength = specStr;
+        this.rimStrength = rimStr;
+    }
+
+    int uploadMesh12(Mesh m, int baseColor, int[] outIdxCount) {
+        if (!this.initProgram() || m == null || m.vCount <= 0 || m.fCount <= 0) {
+            outIdxCount[0] = 0;
+            return -1;
+        }
+
+        int vc = m.vCount;
+        float[] nrmX = new float[vc];
+        float[] nrmY = new float[vc];
+        float[] nrmZ = new float[vc];
+
+        int f = 0;
+        while (f < m.fCount) {
+            int s = m.fStart[f];
+            int n = m.fLen[f];
+            float fx = m.fnx[f];
+            float fy = m.fny[f];
+            float fz = m.fnz[f];
+            int j = 0;
+            while (j < n) {
+                int vi = m.fIdx[s + j];
+                if (vi >= 0 && vi < vc) {
+                    nrmX[vi] = nrmX[vi] + fx;
+                    nrmY[vi] = nrmY[vi] + fy;
+                    nrmZ[vi] = nrmZ[vi] + fz;
+                }
+                j = j + 1;
+            }
+            f = f + 1;
+        }
+
+        float cr = ((baseColor >>> 16) & 255) / 255.0f;
+        float cg = ((baseColor >>> 8) & 255) / 255.0f;
+        float cb = (baseColor & 255) / 255.0f;
+        float ca = ((baseColor >>> 24) & 255) / 255.0f;
+        if ((baseColor >>> 24) == 0) ca = 1.0f;
+
+        float[] vdata = new float[vc * 12];
+        int i = 0;
+        while (i < vc) {
+            float nx = nrmX[i];
+            float ny = nrmY[i];
+            float nz = nrmZ[i];
+            float l = F.sqrt(nx * nx + ny * ny + nz * nz);
+            if (l < 0.0001f) {
+                nx = 0.0f; ny = 1.0f; nz = 0.0f;
+            } else {
+                nx = nx / l; ny = ny / l; nz = nz / l;
+            }
+
+            int o = i * 12;
+            vdata[o]      = m.vx[i];
+            vdata[o + 1]  = m.vy[i];
+            vdata[o + 2]  = m.vz[i];
+            vdata[o + 3]  = nx;
+            vdata[o + 4]  = ny;
+            vdata[o + 5]  = nz;
+            vdata[o + 6]  = (m.hasUV != 0) ? m.vu[i] : 0.0f;
+            vdata[o + 7]  = (m.hasUV != 0) ? m.vv[i] : 0.0f;
+            vdata[o + 8]  = cr;
+            vdata[o + 9]  = cg;
+            vdata[o + 10] = cb;
+            vdata[o + 11] = ca;
+            i = i + 1;
+        }
+
+        int maxTris = m.fCount * 2;
+        int[] idx = new int[maxTris * 3];
+        int ic = 0;
+        f = 0;
+        while (f < m.fCount) {
+            int s = m.fStart[f];
+            int n = m.fLen[f];
+            int a = m.fIdx[s];
+            int b = m.fIdx[s + 1];
+            int c = m.fIdx[s + 2];
+            idx[ic] = a; idx[ic + 1] = b; idx[ic + 2] = c;
+            ic = ic + 3;
+            if (n >= 4) {
+                int d = m.fIdx[s + 3];
+                idx[ic] = a; idx[ic + 1] = c; idx[ic + 2] = d;
+                ic = ic + 3;
+            }
+            f = f + 1;
+        }
+
+        int vb = Net.glCreateBuffer(0, vc * 12, vdata);
+        int ib = Net.glCreateIndexBuffer(ic, idx);
+        outIdxCount[0] = ic;
+        if (vb <= 0 || ib <= 0) return -1;
+        return (vb << 16) | (ib & 65535);
+    }
+
+    void drawPacked(int packedBuf, int idxCount, Mat4 model, Camera3D cam, int texId) {
+        if (this.prog <= 0 || packedBuf <= 0 || idxCount <= 0) return;
+        int vb = (packedBuf >> 16) & 65535;
+        int ib = packedBuf & 65535;
+
+        Mat4 view = Mat4.lookAt(cam.pos, cam.target, Vec3.up());
+        Mat4 proj = Mat4.perspective(cam.fov, cam.aspect, cam.znear, cam.zfar);
+
+        float fr = ((this.fogColor >> 16) & 255) / 255.0f;
+        float fg = ((this.fogColor >> 8) & 255) / 255.0f;
+        float fb = (this.fogColor & 255) / 255.0f;
+
+        Net.glUniformMat4(this.prog, "uModel", model.m);
+        Net.glUniformMat4(this.prog, "uView", view.m);
+        Net.glUniformMat4(this.prog, "uProj", proj.m);
+        Net.glUniform4f(this.prog, "uLightDir", this.lightX, this.lightY, this.lightZ, 0.0f);
+        Net.glUniform4f(this.prog, "uCamPos", cam.pos.x, cam.pos.y, cam.pos.z, 0.0f);
+        Net.glUniform4f(this.prog, "uFogColor", fr, fg, fb, 1.0f);
+        Net.glUniform4f(this.prog, "uFogRange", this.fogStart, this.fogEnd, 0.0f, 0.0f);
+        Net.glUniform4f(this.prog, "uMatParams", this.specPower, this.specStrength, this.rimStrength, 0.0f);
+        Net.glDrawMesh3D(this.prog, vb, ib, idxCount, texId);
+    }
+}

@@ -1,0 +1,152 @@
+// ui/Theme.kop — palet warna + font (Fase 8).
+//
+// Theme tidak menyimpan widget; `apply` menelusuri pohon dan mengisi
+// warna sesuai jenis widget. Warna disimpan sebagai int RGBA.
+
+import Widget;
+import Color;
+
+class Theme {
+    static int DARK() { return 0; }
+    static int LIGHT() { return 1; }
+    static int CUSTOM() { return 2; }
+
+    int mode;
+    int bg;
+    int panel;
+    int text;
+    int textDim;
+    int accent;
+    int accentText;
+    int border;
+    int buttonBg;
+    int buttonHover;
+    int inputBg;
+    int track;
+    int fill;
+    int scrollbar;
+    float fontSize;
+    float smallFont;
+    float titleFont;
+
+    Theme() {
+        this.mode = 0;
+        this.bg = Color.rgb(16, 18, 22);
+        this.panel = Color.rgb(30, 33, 39);
+        this.text = Color.rgb(235, 235, 235);
+        this.textDim = Color.rgb(160, 166, 176);
+        this.accent = Color.rgb(70, 140, 240);
+        this.accentText = Color.rgb(255, 255, 255);
+        this.border = Color.rgb(80, 86, 96);
+        this.buttonBg = Color.rgb(44, 48, 56);
+        this.buttonHover = Color.rgb(58, 64, 74);
+        this.inputBg = Color.rgb(22, 24, 29);
+        this.track = Color.rgb(50, 54, 62);
+        this.fill = Color.rgb(70, 140, 240);
+        this.scrollbar = Color.rgb(90, 96, 108);
+        this.fontSize = 12.0f;
+        this.smallFont = 10.0f;
+        this.titleFont = 18.0f;
+    }
+
+    static Theme dark() {
+        Theme t = new Theme();
+        return t;
+    }
+
+    static Theme light() {
+        Theme t = new Theme();
+        t.mode = 1;
+        t.bg = Color.rgb(245, 246, 248);
+        t.panel = Color.rgb(255, 255, 255);
+        t.text = Color.rgb(28, 30, 34);
+        t.textDim = Color.rgb(96, 102, 112);
+        t.accent = Color.rgb(40, 110, 220);
+        t.accentText = Color.rgb(255, 255, 255);
+        t.border = Color.rgb(200, 205, 212);
+        t.buttonBg = Color.rgb(232, 235, 240);
+        t.buttonHover = Color.rgb(218, 222, 230);
+        t.inputBg = Color.rgb(250, 250, 252);
+        t.track = Color.rgb(210, 214, 220);
+        t.fill = Color.rgb(40, 110, 220);
+        t.scrollbar = Color.rgb(160, 166, 176);
+        return t;
+    }
+
+    void setAccent(int c) {
+        this.accent = c;
+        this.fill = c;
+    }
+
+    void setFonts(float normal, float small, float title) {
+        this.fontSize = normal;
+        this.smallFont = small;
+        this.titleFont = title;
+    }
+
+    // gaya satu widget menurut jenisnya
+    void style(Widget w) {
+        int k = w.kind;
+        if (k == Widget.PANEL()) {
+            if (w.bgColor == 0) w.bgColor = this.panel;
+            w.textColor = this.text;
+            w.borderColor = this.border;
+            w.fontSize = this.fontSize;
+        } else if (k == Widget.BUTTON()) {
+            w.bgColor = this.buttonBg;
+            w.textColor = this.text;
+            w.borderColor = this.border;
+            w.fontSize = this.fontSize;
+        } else if (k == Widget.TEXT()) {
+            if (w.textColor == -1) w.textColor = this.text;
+            w.fontSize = this.fontSize;
+        } else if (k == Widget.IMAGE()) {
+            w.bgColor = this.panel;
+            w.borderColor = this.border;
+        } else if (k == Widget.INPUT()) {
+            w.bgColor = this.inputBg;
+            w.textColor = this.text;
+            w.borderColor = w.focused ? this.accent : this.border;
+            w.fontSize = this.fontSize;
+        } else if (k == Widget.SCROLL()) {
+            w.bgColor = this.panel;
+            w.borderColor = this.border;
+            w.textColor = this.text;
+        } else if (k == Widget.LIST()) {
+            w.bgColor = this.panel;
+            w.borderColor = this.border;
+            w.textColor = this.text;
+        } else if (k == Widget.SLIDER()) {
+            w.bgColor = this.track;
+            w.textColor = this.fill;
+            w.borderColor = this.border;
+        } else if (k == Widget.TOGGLE()) {
+            w.bgColor = w.checked != 0 ? this.accent : this.track;
+            w.textColor = this.text;
+            w.borderColor = this.border;
+        } else if (k == Widget.TOOLTIP()) {
+            w.bgColor = this.panel;
+            w.textColor = this.text;
+            w.borderColor = this.border;
+            w.fontSize = this.smallFont;
+        }
+    }
+
+    void apply(Widget w) {
+        this.style(w);
+        Widget c = w.firstChild;
+        while (c != w) {
+            this.apply(c);
+            c = c.nextSibling;
+        }
+    }
+
+    int colorFor(int kind) {
+        if (kind == Widget.BUTTON()) return this.buttonBg;
+        if (kind == Widget.PANEL()) return this.panel;
+        if (kind == Widget.INPUT()) return this.inputBg;
+        if (kind == Widget.SLIDER()) return this.track;
+        if (kind == Widget.TOGGLE()) return this.track;
+        return this.bg;
+    }
+}

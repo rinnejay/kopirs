@@ -1,0 +1,78 @@
+// render/3d/Camera3D.kop — kamera perspektif (lookAt + projection).
+//
+// viewProj = perspektif * lookAt, column-major sesuai Mat4.
+// project() memetakan titik dunia → layar (y ke bawah) + kedalaman.
+
+import Vec3;
+import Vec4;
+import Mat4;
+import F;
+
+class Camera3D {
+    Vec3 pos;
+    Vec3 target;
+    float fov;        // radian
+    float aspect;     // w / h
+    float znear;
+    float zfar;
+    Mat4 viewProj;
+
+    Camera3D() {
+        this.pos = Vec3.from(0.0f, 0.0f, 5.0f);
+        this.target = Vec3.from(0.0f, 0.0f, 0.0f);
+        this.fov = 1.05f;
+        this.aspect = 720.0f / 1280.0f;
+        this.znear = 0.1f;
+        this.zfar = 100.0f;
+        this.viewProj = Mat4.identity();
+    }
+
+    void setViewport(float w, float h) {
+        if (h > 0.0f) this.aspect = w / h;
+    }
+
+    void update() {
+        Mat4 view = Mat4.lookAt(this.pos, this.target, Vec3.up());
+        Mat4 proj = Mat4.perspective(this.fov, this.aspect, this.znear, this.zfar);
+        this.viewProj = proj.mul(view);
+    }
+
+    // getter for view matrix (lookAt)
+    Mat4 getView() {
+        return Mat4.lookAt(this.pos, this.target, Vec3.up());
+    }
+
+    // getter for projection matrix (perspective)
+    Mat4 getProj() {
+        return Mat4.perspective(this.fov, this.aspect, this.znear, this.zfar);
+    }
+
+    // titik dunia → layar (sw x sh). hasil: out[0]=sx, out[1]=sy
+    // (y ke bawah), out[2]=ndc-z (untuk sort), out[3]=w klip.
+    // return 1 kalau terlihat (di depan near & dalam frustum longgar).
+    int projectTo(float wx, float wy, float wz, float sw, float sh, float[] out) {
+        // delegasi ke varian bebas-alokasi (perilaku identik)
+        return this.projectFast(wx, wy, wz, sw, sh, out);
+    }
+
+    // varian TANPA alokasi — sama persis dengan projectTo, tapi kali
+    // matriks langsung di local (tanpa Vec4). Dipakai loop vertex
+    // panas (terrain) agar tidak membuat ±40 ribu objek per frame.
+    int projectFast(float wx, float wy, float wz, float sw, float sh, float[] out) {
+        Mat4 vp = this.viewProj;
+        float[] vm = vp.m;
+        float w = vm[3] * wx + vm[7] * wy + vm[11] * wz + vm[15];
+        if (w < 0.02f) return 0;
+        float px = vm[0] * wx + vm[4] * wy + vm[8] * wz + vm[12];
+        float py = vm[1] * wx + vm[5] * wy + vm[9] * wz + vm[13];
+        float pz = vm[2] * wx + vm[6] * wy + vm[10] * wz + vm[14];
+        float ndcX = px / w;
+        float ndcY = py / w;
+        if (ndcX < -3.0f || ndcX > 3.0f || ndcY < -3.0f || ndcY > 3.0f) return 0;
+        out[0] = (ndcX * 0.5f + 0.5f) * sw;
+        out[1] = (0.5f - ndcY * 0.5f) * sh;
+        out[2] = pz / w;
+        out[3] = w;
+        return 1;
+    }
+}

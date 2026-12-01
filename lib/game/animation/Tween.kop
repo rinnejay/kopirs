@@ -1,0 +1,233 @@
+// animation/Tween.kop — animasi properti float + easing (Fase 9).
+//
+// Kopi tidak punya callback/fungsi-sebagai-nilai, jadi penyelesaian
+// di-poll lewat isDone()/current(); rantai tween memakai `next`.
+
+import Math2D;
+
+class Tween {
+    static int LINEAR() { return 0; }
+    static int IN_QUAD() { return 1; }
+    static int OUT_QUAD() { return 2; }
+    static int IN_OUT_QUAD() { return 3; }
+    static int IN_CUBIC() { return 4; }
+    static int OUT_CUBIC() { return 5; }
+    static int IN_OUT_CUBIC() { return 6; }
+    static int IN_SINE() { return 7; }
+    static int OUT_SINE() { return 8; }
+    static int IN_OUT_SINE() { return 9; }
+    static int OUT_BACK() { return 10; }
+    static int OUT_BOUNCE() { return 11; }
+    static int OUT_ELASTIC() { return 12; }
+
+    float from;
+    float to;
+    float duration;
+    float elapsed;
+    float delay;
+    float value;
+    int easing;
+    boolean loop;
+    boolean pingPong;
+    int dir;
+    int playing;
+    int done;
+    int started;
+    int loopCount;
+    Tween next;
+
+    Tween() {
+        this.from = 0.0f;
+        this.to = 1.0f;
+        this.duration = 1.0f;
+        this.elapsed = 0.0f;
+        this.delay = 0.0f;
+        this.value = 0.0f;
+        this.easing = 0;
+        this.loop = false;
+        this.pingPong = false;
+        this.dir = 1;
+        this.playing = 0;
+        this.done = 0;
+        this.started = 0;
+        this.loopCount = 0;
+        this.next = this;
+    }
+
+    static Tween make(float from, float to, float duration) {
+        Tween t = new Tween();
+        t.from = from;
+        t.to = to;
+        t.duration = duration;
+        t.value = from;
+        t.playing = 1;
+        return t;
+    }
+
+    static Tween fromTo(float from, float to, float duration) {
+        return Tween.make(from, to, duration);
+    }
+
+    void setEasing(int e) { this.easing = e; }
+    void setDelay(float d) {
+        if (d < 0.0f) d = 0.0f;
+        this.delay = d;
+    }
+    void setLoop(boolean on) { this.loop = on; }
+    void setPingPong(boolean on) { this.pingPong = on; }
+
+    void chain(Tween t) {
+        this.next = t;
+        t.playing = 0;
+    }
+
+    void reset() {
+        this.elapsed = 0.0f;
+        this.value = this.from;
+        this.playing = 1;
+        this.done = 0;
+        this.started = 0;
+        this.dir = 1;
+        this.loopCount = 0;
+    }
+
+    float current() { return this.value; }
+    float progress() {
+        if (this.duration <= 0.0f) return 1.0f;
+        float p = this.elapsed / this.duration;
+        if (p < 0.0f) p = 0.0f;
+        if (p > 1.0f) p = 1.0f;
+        return p;
+    }
+    boolean isDone() { return this.done != 0; }
+    int getLoopCount() { return this.loopCount; }
+
+    void update(float dt) {
+        if (this.playing == 0) {
+            // rantai: tween berikutnya baru mulai setelah yang ini selesai
+            if (this.next != this && this.next.playing != 0) {
+                Tween n = this.next;
+                n.update(dt);
+            }
+            return;
+        }
+        if (this.started == 0) {
+            this.started = 1;
+            this.value = this.from;
+        }
+        if (this.delay > 0.0f) {
+            this.delay = this.delay - dt;
+            if (this.delay > 0.0f) return;
+            dt = 0.0f - this.delay;
+        }
+        this.elapsed = this.elapsed + dt;
+        if (this.duration <= 0.0f) {
+            this.value = this.to;
+            this.finish();
+            return;
+        }
+        if (this.elapsed >= this.duration) {
+            if (this.loop) {
+                while (this.elapsed >= this.duration) {
+                    this.elapsed = this.elapsed - this.duration;
+                    this.loopCount = this.loopCount + 1;
+                    if (this.pingPong) this.dir = 0 - this.dir;
+                }
+            } else {
+                this.elapsed = this.duration;
+                this.value = this.to;
+                this.finish();
+                return;
+            }
+        }
+        float u = this.elapsed / this.duration;
+        float e = Tween.ease(this.easing, u);
+        if (this.dir > 0) {
+            this.value = this.from + (this.to - this.from) * e;
+        } else {
+            this.value = this.to + (this.from - this.to) * e;
+        }
+    }
+
+    void finish() {
+        this.done = 1;
+        this.playing = 0;
+        if (this.next != this) {
+            Tween n = this.next;
+            n.playing = 1;
+            n.started = 0;
+        }
+    }
+
+    static float ease(int kind, float t) {
+        float u = t;
+        if (u < 0.0f) u = 0.0f;
+        if (u > 1.0f) u = 1.0f;
+        if (kind == 0) return u;
+        if (kind == 1) return u * u;
+        if (kind == 2) return u * (2.0f - u);
+        if (kind == 3) {
+            if (u < 0.5f) return 2.0f * u * u;
+            return 0.0f - 1.0f + (4.0f - 2.0f * u) * u;
+        }
+        if (kind == 4) return u * u * u;
+        if (kind == 5) {
+            float f = u - 1.0f;
+            return f * f * f + 1.0f;
+        }
+        if (kind == 6) {
+            if (u < 0.5f) return 4.0f * u * u * u;
+            float f = 2.0f * u - 2.0f;
+            return 0.5f * f * f * f + 1.0f;
+        }
+        if (kind == 7) return 1.0f - Math2D.cos(u * 1.5707963f);
+        if (kind == 8) return Math2D.sin(u * 1.5707963f);
+        if (kind == 9) return 0.5f - 0.5f * Math2D.cos(u * 3.1415927f);
+        if (kind == 10) {
+            float c = 1.70158f;
+            float f = u - 1.0f;
+            return 1.0f + (c + 1.0f) * f * f * f + c * f * f;
+        }
+        if (kind == 11) {
+            if (u < 0.36363637f) return 7.5625f * u * u;
+            if (u < 0.72727275f) {
+                float f = u - 0.54545456f;
+                return 7.5625f * f * f + 0.75f;
+            }
+            if (u < 0.90909094f) {
+                float f = u - 0.8181818f;
+                return 7.5625f * f * f + 0.9375f;
+            }
+            float f = u - 0.95454544f;
+            return 7.5625f * f * f + 0.984375f;
+        }
+        if (kind == 12) {
+            if (u <= 0.0f) return 0.0f;
+            if (u >= 1.0f) return 1.0f;
+            float p = 0.3f;
+            float s = p / 4.0f;
+            float f = u - 1.0f;
+            return Tween.pow2(10.0f * f) * Math2D.sin((f - s) * 6.2831855f / p) + 1.0f;
+        }
+        return u;
+    }
+
+    static float exp(float x) {
+        // e^x = (e^(x/8))^8, Taylor untuk argumen kecil
+        float t = x / 8.0f;
+        float y = 1.0f;
+        float term = 1.0f;
+        int i = 1;
+        while (i < 10) {
+            term = term * t / (float)i;
+            y = y + term;
+            i = i + 1;
+        }
+        y = y * y;
+        y = y * y;
+        y = y * y;
+        return y;
+    }
+
+    static float pow2(float x) { return Tween.exp(x * 0.6931472f); }
+}

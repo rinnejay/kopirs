@@ -1,0 +1,562 @@
+// parser.kop — recursive-descent parser .kshader -> ShaderProgram.
+//
+// Tata bahasa v0.1 (lihat SPEC.md):
+//   shader Ident { deklarasi* stage+ }
+//   deklarasi := uniform Type Ident [@binding(Int,Int)] ;
+//              | in  Type Ident @location(Int) ;
+//              | out Type Ident @location(Int) ;
+//   stage     := stage (vertex|fragment) { statement* }
+//   statement := Type Ident = Expr ;
+//              | target = Expr ;
+//   Expr      := additive dengan + - * /, unary -, literal, identifier,
+//                member/swizzle, dan pemanggilan konstruktor.
+//
+// Catatan implementasi: kopicc tidak mengizinkan `return null` untuk
+// tipe objek/String, jadi kegagalan ditandai this.failed() dan fungsi
+// mengembalikan nilai dummy yang aman.
+
+import Str;
+import "ast.kop";
+import "lexer.kop";
+
+class Parser {
+    Token[] toks;
+    int pos;
+    Diag diag;
+
+    Parser(Token[] toksIn, Diag diagIn) {
+        this.toks = toksIn;
+        this.pos = 0;
+        this.diag = diagIn;
+    }
+
+    boolean failed() {
+        Diag d = this.diag;
+        return d.hasFailed();
+    }
+
+    void failAt(String kind, int line, int col, String msg) {
+        Diag d = this.diag;
+        d.failAt(kind, line, col, msg);
+    }
+
+    Token peek() { return this.toks[this.pos]; }
+
+    Token peekAt(int n) {
+        int i = this.pos + n;
+        if (i < 0) i = 0;
+        if (i >= this.toks.length) i = this.toks.length - 1;
+        return this.toks[i];
+    }
+
+    boolean check(int kind) {
+        Token t = this.peek();
+        return t.kind == kind;
+    }
+
+    boolean checkKw(String w) {
+        Token t = this.peek();
+        return t.kind == Lexer.T_IDENT && Str.eq(t.text, w);
+    }
+
+    Token advance() {
+        Token t = this.peek();
+        if (this.pos < this.toks.length - 1) this.pos = this.pos + 1;
+        return t;
+    }
+
+    boolean atEof() {
+        Token t = this.peek();
+        return t.kind == Lexer.T_EOF;
+    }
+
+    void err(Token t, String msg) {
+        String shown = t.text;
+        if (t.kind == Lexer.T_EOF) shown = "<EOF>";
+        this.failAt("ParseError", t.line, t.col, msg + " (found '" + shown + "')");
+    }
+
+    Token expect(int kind, String what) {
+        if (this.check(kind)) return this.advance();
+        this.err(this.peek(), "Expected " + what);
+        return this.peek();
+    }
+
+    Token expectKw(String w, String what) {
+        if (this.checkKw(w)) return this.advance();
+        this.err(this.peek(), "Expected " + what);
+        return this.peek();
+    }
+
+    int expectInt(String what) {
+        Token t = this.peek();
+        if (t.kind != Lexer.T_INT) {
+            this.err(t, "Expected " + what);
+            return -1;
+        }
+        this.advance();
+        return Str.toInt(t.text);
+    }
+
+    Expr badExpr() {
+        Expr e = new Expr();
+        e.kind = ExprKind.NUM;
+        e.text = "0";
+        e.line = 1;
+        e.col = 1;
+        return e;
+    }
+
+    Stmt badStmt() {
+        Stmt s = new Stmt();
+        s.kind = StmtKind.ASSIGN;
+        s.target = this.badExpr();
+        s.value = this.badExpr();
+        s.line = 1;
+        s.col = 1;
+        return s;
+    }
+
+    UniformDecl badUniform() {
+        UniformDecl u = new UniformDecl();
+        u.type = "";
+        u.name = "";
+        u.line = 1;
+        u.col = 1;
+        return u;
+    }
+
+    IoDecl badIo() {
+        IoDecl d = new IoDecl();
+        d.dir = "in";
+        d.type = "";
+        d.name = "";
+        d.line = 1;
+        d.col = 1;
+        return d;
+    }
+
+    StageBlock badStage() {
+        StageBlock s = new StageBlock();
+        s.kind = StageKind.VERTEX;
+        s.line = 1;
+        s.col = 1;
+        return s;
+    }
+
+    ShaderProgram badProgram() {
+        return new ShaderProgram();
+    }
+
+    boolean globalNameUsed(ShaderProgram p, String name) {
+        for (int i = 0; i < p.uniformCount; i++) {
+            UniformDecl u = p.uniforms[i];
+            if (Str.eq(u.name, name)) return true;
+        }
+        for (int i = 0; i < p.inCount; i++) {
+            IoDecl d = p.ins[i];
+            if (Str.eq(d.name, name)) return true;
+        }
+        for (int i = 0; i < p.outCount; i++) {
+            IoDecl d = p.outs[i];
+            if (Str.eq(d.name, name)) return true;
+        }
+        return false;
+    }
+
+    void addGlobalName(ShaderProgram p, String name, int line, int col) {
+        if (this.globalNameUsed(p, name)) {
+            this.failAt("ParseError", line, col, "Duplicate identifier '" + name + "'");
+        }
+    }
+
+    ShaderProgram parseProgram() {
+        Token kw = this.expectKw("shader", "'shader'");
+        if (this.failed()) return this.badProgram();
+
+        Token nameTok = this.expect(Lexer.T_IDENT, "shader name");
+        if (this.failed()) return this.badProgram();
+
+        ShaderProgram p = new ShaderProgram();
+        p.name = nameTok.text;
+        p.line = kw.line;
+        p.col = kw.col;
+
+        this.expect(Lexer.T_LBRACE, "'{' after shader name");
+        if (this.failed()) return this.badProgram();
+
+        while (!this.check(Lexer.T_RBRACE) && !this.atEof()) {
+            if (this.checkKw("uniform")) {
+                UniformDecl u = this.parseUniform();
+                if (this.failed()) return this.badProgram();
+                this.addGlobalName(p, u.name, u.line, u.col);
+                if (this.failed()) return this.badProgram();
+                p.uniforms = Ast.pushUniform(p.uniforms, p.uniformCount, u);
+                p.uniformCount = p.uniformCount + 1;
+            } else if (this.checkKw("in") || this.checkKw("out")) {
+                IoDecl d = this.parseIo();
+                if (this.failed()) return this.badProgram();
+                this.addGlobalName(p, d.name, d.line, d.col);
+                if (this.failed()) return this.badProgram();
+                if (Str.eq(d.dir, "in")) {
+                    p.ins = Ast.pushIo(p.ins, p.inCount, d);
+                    p.inCount = p.inCount + 1;
+                } else {
+                    p.outs = Ast.pushIo(p.outs, p.outCount, d);
+                    p.outCount = p.outCount + 1;
+                }
+            } else if (this.checkKw("stage")) {
+                StageBlock s = this.parseStage();
+                if (this.failed()) return this.badProgram();
+                p.stages = Ast.pushStage(p.stages, p.stageCount, s);
+                p.stageCount = p.stageCount + 1;
+            } else {
+                this.err(this.peek(), "Expected top-level 'uniform', 'in', 'out', or 'stage'");
+                return this.badProgram();
+            }
+        }
+
+        if (!this.check(Lexer.T_RBRACE)) {
+            this.err(this.peek(), "Expected '}' at end of shader");
+            return this.badProgram();
+        }
+        this.advance();
+
+        if (!this.atEof()) {
+            this.err(this.peek(), "Unexpected token after shader body");
+            return this.badProgram();
+        }
+        return p;
+    }
+
+    UniformDecl parseUniform() {
+        this.advance(); // uniform
+        Token ty = this.expect(Lexer.T_IDENT, "uniform type");
+        if (this.failed()) return this.badUniform();
+        Token nm = this.expect(Lexer.T_IDENT, "uniform name");
+        if (this.failed()) return this.badUniform();
+
+        UniformDecl u = new UniformDecl();
+        u.type = ty.text;
+        u.name = nm.text;
+        u.line = nm.line;
+        u.col = nm.col;
+        u.hasBinding = false;
+        u.setNo = 0;
+        u.binding = 0;
+
+        if (this.check(Lexer.T_AT)) {
+            this.advance();
+            this.expectKw("binding", "'binding' after '@'");
+            if (this.failed()) return this.badUniform();
+            this.expect(Lexer.T_LPAREN, "'(' after @binding");
+            if (this.failed()) return this.badUniform();
+            int s = this.expectInt("set number");
+            if (this.failed()) return this.badUniform();
+            this.expect(Lexer.T_COMMA, "',' between set and binding");
+            if (this.failed()) return this.badUniform();
+            int b = this.expectInt("binding number");
+            if (this.failed()) return this.badUniform();
+            this.expect(Lexer.T_RPAREN, "')' after @binding");
+            if (this.failed()) return this.badUniform();
+            if (s < 0 || b < 0) {
+                this.failAt("ParseError", nm.line, nm.col,
+                                  "@binding set/binding must be non-negative");
+                return this.badUniform();
+            }
+            u.hasBinding = true;
+            u.setNo = s;
+            u.binding = b;
+        }
+
+        this.expect(Lexer.T_SEMI, "';' after uniform declaration");
+        if (this.failed()) return this.badUniform();
+        return u;
+    }
+
+    IoDecl parseIo() {
+        Token dirTok = this.advance(); // in / out
+        Token ty = this.expect(Lexer.T_IDENT, "type after '" + dirTok.text + "'");
+        if (this.failed()) return this.badIo();
+        Token nm = this.expect(Lexer.T_IDENT, "identifier after type");
+        if (this.failed()) return this.badIo();
+
+        IoDecl d = new IoDecl();
+        d.dir = dirTok.text;
+        d.type = ty.text;
+        d.name = nm.text;
+        d.line = nm.line;
+        d.col = nm.col;
+        d.hasLocation = false;
+        d.location = 0;
+
+        this.expect(Lexer.T_AT, "'@location(...)' after " + dirTok.text + " declaration");
+        if (this.failed()) return this.badIo();
+        this.expectKw("location", "'location' after '@'");
+        if (this.failed()) return this.badIo();
+        this.expect(Lexer.T_LPAREN, "'(' after @location");
+        if (this.failed()) return this.badIo();
+        int loc = this.expectInt("location number");
+        if (this.failed()) return this.badIo();
+        this.expect(Lexer.T_RPAREN, "')' after @location");
+        if (this.failed()) return this.badIo();
+        if (loc < 0) {
+            this.failAt("ParseError", nm.line, nm.col, "@location must be non-negative");
+            return this.badIo();
+        }
+        d.hasLocation = true;
+        d.location = loc;
+
+        this.expect(Lexer.T_SEMI, "';' after " + dirTok.text + " declaration");
+        if (this.failed()) return this.badIo();
+        return d;
+    }
+
+    StageBlock parseStage() {
+        Token kw = this.advance(); // stage
+        Token kindTok = this.expect(Lexer.T_IDENT, "'vertex' or 'fragment'");
+        if (this.failed()) return this.badStage();
+
+        StageBlock s = new StageBlock();
+        s.line = kw.line;
+        s.col = kw.col;
+        if (Str.eq(kindTok.text, "vertex")) {
+            s.kind = StageKind.VERTEX;
+        } else if (Str.eq(kindTok.text, "fragment")) {
+            s.kind = StageKind.FRAGMENT;
+        } else {
+            this.failAt("ParseError", kindTok.line, kindTok.col,
+                              "Unknown stage '" + kindTok.text + "' (expected 'vertex' or 'fragment')");
+            return this.badStage();
+        }
+
+        this.expect(Lexer.T_LBRACE, "'{' after stage name");
+        if (this.failed()) return this.badStage();
+
+        while (!this.check(Lexer.T_RBRACE) && !this.atEof()) {
+            Stmt st = this.parseStmt();
+            if (this.failed()) return this.badStage();
+            s.stmts = Ast.pushStmt(s.stmts, s.stmtCount, st);
+            s.stmtCount = s.stmtCount + 1;
+        }
+        if (!this.check(Lexer.T_RBRACE)) {
+            this.err(this.peek(), "Expected '}' at end of stage");
+            return this.badStage();
+        }
+        this.advance();
+        return s;
+    }
+
+    Stmt parseStmt() {
+        Token nxt = this.peekAt(1);
+        if (this.check(Lexer.T_IDENT) && nxt.kind == Lexer.T_IDENT) {
+            // deklarasi lokal: Type Ident = Expr ;
+            Token ty = this.advance();
+            Token nm = this.advance();
+            Stmt st = new Stmt();
+            st.kind = StmtKind.DECL;
+            st.type = ty.text;
+            st.name = nm.text;
+            st.line = nm.line;
+            st.col = nm.col;
+            this.expect(Lexer.T_ASSIGN, "'=' in variable declaration");
+            if (this.failed()) return this.badStmt();
+            st.value = this.parseExpr();
+            if (this.failed()) return this.badStmt();
+            this.expect(Lexer.T_SEMI, "';' after variable declaration");
+            if (this.failed()) return this.badStmt();
+            return st;
+        }
+
+        // assignment: target = Expr ;
+        Expr target = this.parseTarget();
+        if (this.failed()) return this.badStmt();
+        Token eq = this.expect(Lexer.T_ASSIGN, "'=' in assignment");
+        if (this.failed()) return this.badStmt();
+        Stmt st = new Stmt();
+        st.kind = StmtKind.ASSIGN;
+        st.target = target;
+        st.line = eq.line;
+        st.col = eq.col;
+        st.value = this.parseExpr();
+        if (this.failed()) return this.badStmt();
+        this.expect(Lexer.T_SEMI, "';' after assignment");
+        if (this.failed()) return this.badStmt();
+        return st;
+    }
+
+    Expr parseTarget() {
+        if (!this.check(Lexer.T_IDENT)) {
+            this.err(this.peek(), "Expected assignment target (identifier)");
+            return this.badExpr();
+        }
+        Token id = this.advance();
+        Expr e = new Expr();
+        e.kind = ExprKind.IDENT;
+        e.text = id.text;
+        e.line = id.line;
+        e.col = id.col;
+
+        while (this.check(Lexer.T_DOT)) {
+            this.advance();
+            Token mem = this.expect(Lexer.T_IDENT, "member/swizzle name after '.'");
+            if (this.failed()) return this.badExpr();
+            Expr m = new Expr();
+            m.kind = ExprKind.MEMBER;
+            m.text = mem.text;
+            m.left = e;
+            m.line = mem.line;
+            m.col = mem.col;
+            e = m;
+        }
+        return e;
+    }
+
+    Expr parseExpr() {
+        return this.parseAdd();
+    }
+
+    Expr parseAdd() {
+        Expr left = this.parseMul();
+        if (this.failed()) return this.badExpr();
+        while (this.check(Lexer.T_PLUS) || this.check(Lexer.T_MINUS)) {
+            Token op = this.advance();
+            Expr right = this.parseMul();
+            if (this.failed()) return this.badExpr();
+            Expr e = new Expr();
+            e.kind = ExprKind.BIN;
+            e.text = op.text;
+            e.left = left;
+            e.right = right;
+            e.line = op.line;
+            e.col = op.col;
+            left = e;
+        }
+        return left;
+    }
+
+    Expr parseMul() {
+        Expr left = this.parseUnary();
+        if (this.failed()) return this.badExpr();
+        while (this.check(Lexer.T_STAR) || this.check(Lexer.T_SLASH)) {
+            Token op = this.advance();
+            Expr right = this.parseUnary();
+            if (this.failed()) return this.badExpr();
+            Expr e = new Expr();
+            e.kind = ExprKind.BIN;
+            e.text = op.text;
+            e.left = left;
+            e.right = right;
+            e.line = op.line;
+            e.col = op.col;
+            left = e;
+        }
+        return left;
+    }
+
+    Expr parseUnary() {
+        if (this.check(Lexer.T_MINUS)) {
+            Token op = this.advance();
+            Expr inner = this.parseUnary();
+            if (this.failed()) return this.badExpr();
+            Expr e = new Expr();
+            e.kind = ExprKind.NEG;
+            e.left = inner;
+            e.line = op.line;
+            e.col = op.col;
+            return e;
+        }
+        if (this.check(Lexer.T_PLUS)) {
+            this.advance();
+            return this.parseUnary();
+        }
+        return this.parsePostfix();
+    }
+
+    Expr parsePostfix() {
+        Expr base = this.parsePrimary();
+        if (this.failed()) return this.badExpr();
+
+        while (true) {
+            if (this.check(Lexer.T_LPAREN)) {
+                if (base.kind != ExprKind.IDENT) {
+                    this.err(this.peek(), "Only a type constructor may be called");
+                    return this.badExpr();
+                }
+                this.advance();
+                Expr[] args = new Expr[0];
+                int argc = 0;
+                if (!this.check(Lexer.T_RPAREN)) {
+                    while (true) {
+                        Expr a = this.parseExpr();
+                        if (this.failed()) return this.badExpr();
+                        args = Ast.pushExpr(args, argc, a);
+                        argc = argc + 1;
+                        if (this.check(Lexer.T_COMMA)) {
+                            this.advance();
+                            continue;
+                        }
+                        break;
+                    }
+                }
+                this.expect(Lexer.T_RPAREN, "')' after constructor arguments");
+                if (this.failed()) return this.badExpr();
+                Expr[] exact = new Expr[argc];
+                for (int k = 0; k < argc; k++) exact[k] = args[k];
+                Expr call = new Expr();
+                call.kind = ExprKind.CALL;
+                call.text = base.text;
+                call.args = exact;
+                call.line = base.line;
+                call.col = base.col;
+                base = call;
+            } else if (this.check(Lexer.T_DOT)) {
+                this.advance();
+                Token mem = this.expect(Lexer.T_IDENT, "member/swizzle name after '.'");
+                if (this.failed()) return this.badExpr();
+                Expr m = new Expr();
+                m.kind = ExprKind.MEMBER;
+                m.text = mem.text;
+                m.left = base;
+                m.line = mem.line;
+                m.col = mem.col;
+                base = m;
+            } else {
+                break;
+            }
+        }
+        return base;
+    }
+
+    Expr parsePrimary() {
+        Token t = this.peek();
+        if (t.kind == Lexer.T_INT || t.kind == Lexer.T_FLOAT) {
+            this.advance();
+            Expr e = new Expr();
+            e.kind = ExprKind.NUM;
+            e.text = t.text;
+            e.line = t.line;
+            e.col = t.col;
+            return e;
+        }
+        if (t.kind == Lexer.T_IDENT) {
+            this.advance();
+            Expr e = new Expr();
+            e.kind = ExprKind.IDENT;
+            e.text = t.text;
+            e.line = t.line;
+            e.col = t.col;
+            return e;
+        }
+        if (t.kind == Lexer.T_LPAREN) {
+            this.advance();
+            Expr inner = this.parseExpr();
+            if (this.failed()) return this.badExpr();
+            this.expect(Lexer.T_RPAREN, "')' after expression");
+            if (this.failed()) return this.badExpr();
+            return inner;
+        }
+        this.err(t, "Expected expression");
+        return this.badExpr();
+    }
+}

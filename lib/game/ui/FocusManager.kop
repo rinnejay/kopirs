@@ -1,0 +1,242 @@
+// ui/FocusManager.kop — fokus keyboard/gamepad (Fase 8).
+//
+// Pohon UI adalah linked list (sentinel parent==diri sendiri), jadi
+// urutan fokus dihitung dengan traversal pre-order, bukan array widget.
+
+import Widget;
+import Gamepad;
+
+class FocusManager {
+    static int TAB() { return 9; }
+    static int ENTER() { return 13; }
+    static int ESC() { return 27; }
+    static int LEFT() { return 37; }
+    static int UP() { return 38; }
+    static int RIGHT() { return 39; }
+    static int DOWN() { return 40; }
+
+    static int DIR_UP() { return 0; }
+    static int DIR_RIGHT() { return 1; }
+    static int DIR_DOWN() { return 2; }
+    static int DIR_LEFT() { return 3; }
+
+    Widget root;
+    Widget current;
+    Widget miss;
+    int tabCount;
+
+    FocusManager() {
+        this.miss = new Widget();
+        this.root = this.miss;
+        this.current = this.miss;
+        this.tabCount = 0;
+    }
+
+    void setRoot(Widget r) {
+        this.root = r;
+        this.current = this.miss;
+        this.tabCount = 0;
+    }
+
+    Widget sentinel() { return this.miss; }
+    Widget focused() { return this.current; }
+    boolean hasFocus() { return this.current != this.miss; }
+
+    void clearFocus() {
+        Widget c = this.current;
+        if (c != this.miss) c.focused = false;
+        this.current = this.miss;
+    }
+
+    boolean focus(Widget w) {
+        if (w == this.miss) return false;
+        if (!w.canFocus()) return false;
+        Widget c = this.current;
+        if (c != this.miss) c.focused = false;
+        w.focused = true;
+        this.current = w;
+        return true;
+    }
+
+    // ── traversal ───────────────────────────────────────────────
+
+    // pre-order successor; root = penanda selesai
+    static Widget nextOf(Widget root, Widget n) {
+        if (n.firstChild != n) return n.firstChild;
+        Widget cur = n;
+        while (cur != root) {
+            Widget s = cur.nextSibling;
+            Widget p = cur.parent;
+            if (s != p) return s;
+            cur = p;
+        }
+        return root;
+    }
+
+    static int countFocus(Widget root) {
+        int k = 0;
+        Widget w = root;
+        while (true) {
+            if (w.canFocus()) k = k + 1;
+            Widget nx = FocusManager.nextOf(root, w);
+            if (nx == root) break;
+            w = nx;
+        }
+        return k;
+    }
+
+    static Widget nthFocus(Widget root, int idx, Widget miss) {
+        int k = 0;
+        Widget w = root;
+        while (true) {
+            if (w.canFocus()) {
+                if (k == idx) return w;
+                k = k + 1;
+            }
+            Widget nx = FocusManager.nextOf(root, w);
+            if (nx == root) break;
+            w = nx;
+        }
+        return miss;
+    }
+
+    static int indexOfFocus(Widget root, Widget target) {
+        int k = 0;
+        Widget w = root;
+        while (true) {
+            if (w.canFocus()) {
+                if (w == target) return k;
+                k = k + 1;
+            }
+            Widget nx = FocusManager.nextOf(root, w);
+            if (nx == root) break;
+            w = nx;
+        }
+        return -1;
+    }
+
+    int count() {
+        if (this.root == this.miss) return 0;
+        return FocusManager.countFocus(this.root);
+    }
+
+    Widget first() {
+        if (this.root == this.miss) return this.miss;
+        return FocusManager.nthFocus(this.root, 0, this.miss);
+    }
+
+    Widget next() {
+        int n = this.count();
+        if (n == 0) return this.miss;
+        int i = FocusManager.indexOfFocus(this.root, this.current);
+        int j = 0;
+        if (i >= 0) j = (i + 1) % n;
+        return FocusManager.nthFocus(this.root, j, this.miss);
+    }
+
+    Widget prev() {
+        int n = this.count();
+        if (n == 0) return this.miss;
+        int i = FocusManager.indexOfFocus(this.root, this.current);
+        int j = n - 1;
+        if (i >= 0) {
+            j = i - 1;
+            if (j < 0) j = n - 1;
+        }
+        return FocusManager.nthFocus(this.root, j, this.miss);
+    }
+
+    // navigasi spasial: kandidat terdekat pada arah tertentu
+    Widget findDir(int dir) {
+        if (this.root == this.miss) return this.miss;
+        if (this.current == this.miss) return this.first();
+        Widget from = this.current;
+        float fx = from.centerX();
+        float fy = from.centerY();
+        Widget best = this.miss;
+        float bestScore = 1000000000.0f;
+        Widget w = this.root;
+        while (true) {
+            if (w != from && w.canFocus()) {
+                float dx = w.centerX() - fx;
+                float dy = w.centerY() - fy;
+                float primary = 0.0f;
+                float secondary = 0.0f;
+                boolean ok = false;
+                if (dir == 1) {
+                    ok = dx > 1.0f;
+                    primary = dx;
+                    secondary = dy < 0.0f ? 0.0f - dy : dy;
+                } else if (dir == 3) {
+                    ok = dx < -1.0f;
+                    primary = 0.0f - dx;
+                    secondary = dy < 0.0f ? 0.0f - dy : dy;
+                } else if (dir == 2) {
+                    ok = dy > 1.0f;
+                    primary = dy;
+                    secondary = dx < 0.0f ? 0.0f - dx : dx;
+                } else {
+                    ok = dy < -1.0f;
+                    primary = 0.0f - dy;
+                    secondary = dx < 0.0f ? 0.0f - dx : dx;
+                }
+                if (ok) {
+                    float score = primary + secondary * 2.0f;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = w;
+                    }
+                }
+            }
+            Widget nx = FocusManager.nextOf(this.root, w);
+            if (nx == this.root) break;
+            w = nx;
+        }
+        return best;
+    }
+
+    // ── input ───────────────────────────────────────────────────
+
+    boolean handleKey(int key) {
+        if (key == 9) {
+            Widget n = this.next();
+            if (n == this.miss) return false;
+            this.focus(n);
+            return true;
+        }
+        if (key == 13) {
+            if (this.current == this.miss) return false;
+            Widget c = this.current;
+            c.clicked = 1;
+            c.clickCount = c.clickCount + 1;
+            return true;
+        }
+        if (key == 27) {
+            if (this.current == this.miss) return false;
+            this.clearFocus();
+            return true;
+        }
+        if (key == 37 || key == 38 || key == 39 || key == 40) {
+            int dir = 0;
+            if (key == 39) dir = 1;
+            else if (key == 40) dir = 2;
+            else if (key == 37) dir = 3;
+            Widget n = this.findDir(dir);
+            if (n == this.miss) return false;
+            this.focus(n);
+            return true;
+        }
+        return false;
+    }
+
+    // dpad: 12=atas 13=bawah 14=kiri 15=kanan, A(0)=aktifkan
+    boolean handleGamepad(Gamepad gp) {
+        Gamepad g = gp;
+        if (g.buttonPressed(12)) return this.handleKey(38);
+        if (g.buttonPressed(13)) return this.handleKey(40);
+        if (g.buttonPressed(14)) return this.handleKey(37);
+        if (g.buttonPressed(15)) return this.handleKey(39);
+        if (g.buttonPressed(0)) return this.handleKey(13);
+        return false;
+    }
+}

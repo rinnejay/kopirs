@@ -1,0 +1,48 @@
+// ComponentPool.kop — kolam komponen per tipe (Fase 2 ECS).
+//
+// Satu kolam per kelas komponen:
+//   T[] data   — elemen data (data[e] = komponen entity e)
+//   int[] live — live[e] != 0 berarti entity e punya komponen ini
+//   int  count — jumlah entity aktif (untuk statistik)
+// Kapasitas tumbuh otomatis (kelipatan 2) saat entity melebihi cap.
+// Semua kolam dikelola Components; entity id dimulai dari 1 (0 = tidak valid).
+
+class ComponentPool {
+    int[] live;
+    int count;
+    int cap;
+
+    ComponentPool(int cap) {
+        this.cap = cap;
+        this.live = new int[cap];
+        this.count = 0;
+    }
+
+    void ensure(int e) {
+        if (e < this.cap) return;
+        int nc = this.cap;
+        while (nc <= e) nc = nc * 2;
+        int[] nl = new int[nc];
+        int i = 0;
+        while (i < this.cap) { nl[i] = this.live[i]; i = i + 1; }
+        this.live = nl;
+        this.cap = nc;
+    }
+
+    boolean has(int e) {
+        if (e < 0 || e >= this.cap) return false;
+        return this.live[e] != 0;
+    }
+
+    void mark(int e) {
+        this.ensure(e);
+        if (this.live[e] == 0) this.count = this.count + 1;
+        this.live[e] = 1;
+    }
+
+    void unmark(int e) {
+        if (e < 0 || e >= this.cap) return;
+        if (this.live[e] != 0) this.count = this.count - 1;
+        this.live[e] = 0;
+    }
+}

@@ -1,0 +1,70 @@
+// lib/game/obj/MtlMaterial.kop — satu material dari file .mtl.
+// Warna Ka/Kd/Ks, alpha (d/Tr), Ns (shininess), illum, dan tekstur
+// (texKd/texKs/texBump di-upload oleh MtlLibrary saat parse).
+
+import F;
+import Mesh;
+
+class MtlMaterial {
+    String name;
+    float kaR; float kaG; float kaB;     // ambient
+    float r; float g; float b;           // diffuse (Kd)
+    float ksR; float ksG; float ksB;     // specular
+    float alpha;                         // d / Tr (1.0 = opak)
+    float shininess;                     // Ns / 100 (0..1)
+    int illum;
+    int texKd;                           // texture id (0 = tidak ada)
+    int texKs;
+    int texBump;
+    String texKdName;                    // original map_Kd filename (e.g., "tex/name.png")
+
+    MtlMaterial() {
+        this.name = "default";
+        this.kaR = 0.2f; this.kaG = 0.2f; this.kaB = 0.2f;
+        this.r = 1.0f; this.g = 1.0f; this.b = 1.0f;
+        this.ksR = 0.0f; this.ksG = 0.0f; this.ksB = 0.0f;
+        this.alpha = 1.0f;
+        this.shininess = 0.0f;
+        this.illum = 2;
+        this.texKd = 0;
+        this.texKs = 0;
+        this.texBump = 0;
+        this.texKdName = "";
+    }
+
+    int clampByte(float v) {
+        int iv = (int)(v * 255.0f + 0.5f);
+        if (iv < 0) iv = 0;
+        if (iv > 255) iv = 255;
+        return iv;
+    }
+
+    // warna diffuse dikemas ARGB (alpha byte = d)
+    int packedDiffuseARGB() {
+        int a = this.clampByte(this.alpha);
+        int r2 = this.clampByte(this.r);
+        int g2 = this.clampByte(this.g);
+        int b2 = this.clampByte(this.b);
+        return (a << 24) | (r2 << 16) | (g2 << 8) | b2;
+    }
+
+    // kekuatan specular untuk Renderer3D.setSpec (0..1)
+    float specularStrength() {
+        float s = this.ksR + this.ksG + this.ksB;
+        s = s / 3.0f;
+        if (s > 1.0f) s = 1.0f;
+        return s;
+    }
+
+    // eksponen specular (power) untuk Renderer3D.setSpec
+    int specularPower() {
+        int p = (int)this.shininess;
+        if (p < 1) p = 1;
+        if (p > 256) p = 256;
+        return p;
+    }
+
+    int isTransparent() {
+        return this.alpha < 0.99f ? 1 : 0;
+    }
+}

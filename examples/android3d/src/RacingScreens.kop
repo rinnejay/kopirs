@@ -1,0 +1,707 @@
+// RacingScreens.kop — pembangun tata letak tiap layar (HOME, CAREER,
+// GARAGE, STORE, MULTIPLAYER, SETTINGS, RACE HUD, RESULTS).
+// Semua method static dan menerima RacingUi supaya file UI utama tetap ringkas.
+import Str;
+import F;
+import Color;
+import Widget;
+import Button;
+import TextWidget;
+import UIManager;
+import Anim;
+import Toggle;
+import Slider;
+import RacingTheme;
+import RacingState;
+import RacingUi;
+
+class RacingScreens {
+    static void buildHome(RacingUi v) {
+        Widget sc = v.screen();
+        v.home = sc;
+        float rw = v.w / v.s;
+        float rh = v.h / v.s;
+
+        v.glow(sc, rw * 0.74f, 178.0f, 340.0f, 0, 150, 255, 40);
+        v.glow(sc, rw * 0.58f, 236.0f, 230.0f, 0, 220, 255, 26);
+        v.glow(sc, 92.0f, 320.0f, 220.0f, 255, 52, 140, 20);
+        v.glow(sc, rw - 40.0f, 300.0f, 180.0f, 0, 120, 255, 18);
+
+        v.box(sc, 0.0f, 70.0f, rw, 0.5f, Pal.line(), 0, 0.0f, 0, 0.0f);
+
+        // logo
+        v.box(sc, 18.0f, 18.0f, 3.0f, 26.0f, Pal.orange(), 0,
+                 0.0f, 0, 0.0f);
+        v.logoA = v.bold(sc, "KOPI", 28.0f, 14.0f, 24.0f, Pal.text());
+        v.bold(sc, "RACING", 122.0f, 14.0f, 24.0f, Pal.cyan());
+        v.text(sc, "SEASON 7  -  NEON CIRCUIT", 28.0f, 48.0f, 7.0f,
+                  Pal.dim());
+
+        // pemain
+        float px = rw - 392.0f;
+        Widget av = v.circle(sc, px + 18.0f, 34.0f, 36.0f, Pal.panel2());
+        av.setBorder(1.5f * v.s, Pal.cyan());
+        Widget avt = v.textBox(sc, "R", px + 4.0f, 22.0f, 28.0f, 14.0f,
+                                  Pal.cyan(), 1);
+        v.bold(sc, "RENN", px + 44.0f, 20.0f, 10.0f, Pal.text());
+        v.levelLabel = v.text(sc, "LEVEL 12  -  640 XP",
+                                    px + 44.0f, 35.0f, 6.5f, Pal.dim());
+        v.bar(sc, px + 44.0f, 49.0f, 92.0f, 3.0f,
+                 Color.rgba(60, 110, 170, 90), Pal.cyan(), 0.55f);
+
+        // mata uang
+        Widget cp = v.box(sc, rw - 252.0f, 20.0f, 104.0f, 28.0f,
+                             Pal.panel(), 0, 14.0f, Pal.line(), 0.0f);
+        v.circle(cp, 14.0f, 14.0f, 16.0f, Pal.gold());
+        Widget cpi = v.circle(cp, 14.0f, 14.0f, 8.0f, Pal.dark());
+        v.creditsLabel = v.textBox(cp, "12,450", 27.0f, 7.0f, 68.0f,
+                                         7.5f, Pal.text(), 1);
+
+        Widget tp = v.box(sc, rw - 140.0f, 20.0f, 82.0f, 28.0f,
+                             Pal.panel(), 0, 14.0f, Pal.line(), 0.0f);
+        v.circle(tp, 14.0f, 14.0f, 15.0f, Pal.cyan());
+        v.tokensLabel = v.textBox(tp, "320", 26.0f, 7.0f, 50.0f,
+                                        7.5f, Pal.text(), 1);
+
+        v.btnGear = v.button(sc, "III", rw - 46.0f, 20.0f, 30.0f,
+                                   28.0f, 7.0f, Pal.panel(), 0, Pal.dim(),
+                                   Pal.line(), 6.0f);
+
+        // kartu ranked
+        Widget rk = v.box(sc, rw - 236.0f, 92.0f, 210.0f, 76.0f,
+                             Pal.panel(), Pal.panel2(), 7.0f, Pal.line(), 0.5f);
+        v.text(rk, "RANKED SEASON", 12.0f, 9.0f, 6.0f, Pal.dim());
+        v.text(rk, "GOLD II", 12.0f, 22.0f, 12.0f, Pal.gold());
+        v.bar(rk, 12.0f, 46.0f, 150.0f, 5.0f,
+                 Color.rgba(60, 110, 170, 90), Pal.gold(), 0.64f);
+        v.text(rk, "2,140 / 3,000", 12.0f, 56.0f, 6.0f, Pal.dim());
+        v.text(rk, "TOP 8%", 150.0f, 9.0f, 6.0f, Pal.cyan());
+        v.textBox(rk, ">", 178.0f, 54.0f, 20.0f, 9.0f, Pal.cyan(), 1);
+
+        // navigasi kiri
+        String[] names = new String[4];
+        names[0] = "01   CAREER";
+        names[1] = "02   MULTIPLAYER";
+        names[2] = "03   MY GARAGE";
+        names[3] = "04   STORE";
+        int i = 0;
+        while (i < 4) {
+            float ny = 96.0f + (float)i * 42.0f;
+            Widget nb = v.button(sc, names[i], 24.0f, ny, 186.0f, 36.0f,
+                                    9.0f, Pal.panel(), 0, Pal.dim(),
+                                    Color.rgba(48, 92, 140, 90), 5.0f);
+            nb.textAlign = 0;
+            nb.paddingL = 16.0f * v.s;
+            v.navs[i] = nb;
+            Widget mark = v.box(sc, 17.0f, ny + 6.0f, 3.0f, 24.0f,
+                                   Pal.cyan(), 0, 0.0f, 0, 0.0f);
+            mark.hide();
+            v.navBars[i] = mark;
+            i = i + 1;
+        }
+
+        // info mobil di home
+        Widget chip = v.box(sc, 252.0f, 146.0f, 62.0f, 18.0f,
+                               Color.rgba(20, 38, 60, 220), 0, 4.0f,
+                               Pal.gold(), 0.5f);
+        v.textBox(chip, "CLASS A", 0.0f, 3.5f, 62.0f, 6.5f, Pal.gold(), 1);
+        v.homeCarName = v.bold(sc, "VANTAGE GT", 252.0f, 166.0f,
+                                     21.0f, Pal.text());
+        v.homeCarRank = v.text(sc, "PERFORMANCE  1,240", 252.0f,
+                                     192.0f, 7.0f, Pal.dim());
+        v.text(sc, "TOP SPEED  342 KM/H", 252.0f, 207.0f, 7.0f, Pal.cyan());
+
+        // kartu event harian
+        Widget ev = v.box(sc, 24.0f, rh - 96.0f, 230.0f, 82.0f,
+                             Pal.panel(), Pal.panel2(), 7.0f, Pal.line(), 0.5f);
+        v.box(ev, 0.0f, 0.0f, 4.0f, 82.0f, Pal.orange(), 0,
+                 0.0f, 0, 0.0f);
+        v.text(ev, "DAILY EVENT", 14.0f, 9.0f, 6.0f, Pal.orange());
+        v.bold(ev, "NEON RUSH", 14.0f, 21.0f, 13.0f, Pal.text());
+        v.text(ev, "ENDS IN  05:42:18", 14.0f, 42.0f, 6.5f, Pal.dim());
+        v.text(ev, "3 LAPS  -  TOKYO", 14.0f, 54.0f, 6.0f, Pal.far());
+        v.btnEvent = v.button(ev, "ENTER", 152.0f, 52.0f, 64.0f,
+                                    22.0f, 6.5f, Pal.orange(),
+                                    Color.rgba(255, 120, 20, 255),
+                                    Pal.dark(), 0, 4.0f);
+
+        // tombol main
+        v.btnQuick = v.button(sc, "QUICK RACE", rw - 286.0f,
+                                    rh - 138.0f, 128.0f, 28.0f, 6.5f,
+                                    Pal.panel(), 0, Pal.dim(), Pal.line(),
+                                    5.0f);
+        v.btnPlay = v.button(sc, "RACE", rw - 286.0f, rh - 104.0f,
+                                   256.0f, 80.0f, 25.0f,
+                                   Pal.cyan(), Color.rgb(0, 120, 220),
+                                   Pal.dark(), 0, 8.0f);
+        Widget playSub = v.textBox(sc, "TOKYO  -  NIGHT RUN",
+                                      rw - 286.0f, rh - 46.0f, 256.0f,
+                                      7.0f, Color.rgba(6, 20, 40, 210), 1);
+
+        v.showHomeIntro();
+    }
+
+    static void buildCareer(RacingUi v) {
+        Widget sc = v.screen();
+        v.career = sc;
+        v.backdrop(sc);
+        float rw = v.w / v.s;
+        float rh = v.h / v.s;
+
+        v.glow(sc, rw * 0.80f, 110.0f, 260.0f, 0, 140, 255, 24);
+        v.careerBack = v.button(sc, "<", 24.0f, 18.0f, 34.0f, 30.0f,
+                                      12.0f, Pal.panel(), 0, Pal.text(),
+                                      Pal.line(), 5.0f);
+        v.bold(sc, "CAREER", 70.0f, 16.0f, 18.0f, Pal.text());
+        v.text(sc, "SEASON 7  -  NEON CIRCUIT", 70.0f, 40.0f, 6.5f,
+                  Pal.dim());
+        v.careerStars = v.textBox(sc, "42 / 60 STARS", rw - 140.0f,
+                                        24.0f, 116.0f, 7.0f, Pal.gold(), 2);
+
+        String[] ch = new String[3];
+        ch[0] = "01   NEON CITY\n3 RACES  -  11 STARS";
+        ch[1] = "02   DESERT STORM\n3 RACES  -  8 STARS";
+        ch[2] = "03   ALPINE RUSH\nLOCKED  -  0 STARS";
+        int i = 0;
+        while (i < 3) {
+            Widget cb = v.buttonML(sc, ch[i], 24.0f,
+                                      88.0f + (float)i * 64.0f,
+                                      196.0f, 56.0f, 7.0f, 2,
+                                      Pal.panel(), 0, Pal.dim(),
+                                      Color.rgba(48, 92, 140, 90), 6.0f);
+            cb.textAlign = 0;
+            cb.paddingL = 14.0f * v.s;
+            v.chapterBtns[i] = cb;
+            i = i + 1;
+        }
+
+        Widget main = v.box(sc, 236.0f, 88.0f, rw - 260.0f, 196.0f,
+                               Pal.panel(), Pal.panel2(), 8.0f, Pal.line(),
+                               0.5f);
+        v.careerTitle = v.bold(main, "CHAPTER 1  -  NEON CITY",
+                                     14.0f, 12.0f, 13.0f, Pal.text());
+        v.careerSub = v.text(main, "Tokyo Expressway  -  Night",
+                                   14.0f, 32.0f, 7.0f, Pal.dim());
+        v.careerProg = v.textBox(main, "64%", rw - 364.0f, 12.0f,
+                                       90.0f, 8.0f, Pal.cyan(), 2);
+        v.careerProgW = 140.0f * v.s;
+        v.careerProgFill = v.bar(main, 14.0f, 48.0f, 140.0f, 5.0f,
+                                       Color.rgba(60, 110, 170, 90),
+                                       Pal.cyan(), 0.64f);
+
+        String[] races = new String[6];
+        races[0] = "01   NIGHT SPRINT\n2 LAPS  -  * * *";
+        races[1] = "02   HARBOR RUN\n2 LAPS  -  * * *";
+        races[2] = "03   SKYLINE\n3 LAPS  -  * *";
+        races[3] = "04   TOLL GATE\n2 LAPS  -  *";
+        races[4] = "05   DOWNTOWN\n3 LAPS  -  * *";
+        races[5] = "BOSS  NEON KING\n3 LAPS  -  LOCKED";
+        i = 0;
+        while (i < 6) {
+            int col = i % 3;
+            int row = i / 3;
+            float cx = 14.0f + (float)col * 124.0f;
+            float cy = 64.0f + (float)row * 62.0f;
+            Widget rc = v.buttonML(main, races[i], cx, cy, 116.0f, 50.0f,
+                                      6.3f, 2, Color.rgba(14, 30, 52, 235),
+                                      0, Pal.dim(),
+                                      Color.rgba(48, 92, 140, 80), 5.0f);
+            rc.textAlign = 0;
+            rc.paddingL = 10.0f * v.s;
+            v.raceCards[i] = rc;
+            i = i + 1;
+        }
+
+        v.btnCareerGo = v.button(sc, "START RACE", rw - 250.0f,
+                                       rh - 64.0f, 226.0f, 46.0f, 12.0f,
+                                       Pal.cyan(), Color.rgb(0, 120, 220),
+                                       Pal.dark(), 0, 7.0f);
+        v.text(sc, "PICK A RACE NODE, THEN START",
+                  24.0f, rh - 54.0f, 6.0f, Pal.far());
+        v.refreshCareer(0, 0);
+    }
+
+    static void buildGarage(RacingUi v) {
+        Widget sc = v.screen();
+        v.garage = sc;
+        float rw = v.w / v.s;
+        float rh = v.h / v.s;
+
+        v.glow(sc, rw * 0.60f, 190.0f, 320.0f, 0, 150, 255, 34);
+        v.garageStage = v.box(sc, 0.0f, 0.0f, rw, rh, 0, 0,
+                                    0.0f, 0, 0.0f);
+        Widget gst = v.garageStage;
+        gst.setClampInParent(0);
+
+        v.garageBack = v.button(sc, "<", 24.0f, 18.0f, 34.0f, 30.0f,
+                                      12.0f, Pal.panel(), 0, Pal.text(),
+                                      Pal.line(), 5.0f);
+        v.bold(sc, "MY GARAGE", 70.0f, 16.0f, 18.0f, Pal.text());
+        v.text(sc, "3 CARS  -  1,240 TOP RATING", 70.0f, 40.0f, 6.5f,
+                  Pal.dim());
+        v.textBox(sc, "12,450 CR   -   320 TOKEN", rw - 230.0f, 24.0f,
+                     206.0f, 7.0f, Pal.dim(), 2);
+
+        String[] cars = new String[3];
+        cars[0] = "VANTAGE GT\nCLASS A  -  1240";
+        cars[1] = "NEON RS\nCLASS B  -  980";
+        cars[2] = "TITAN X\nCLASS S  -  1520";
+        int i = 0;
+        while (i < 3) {
+            Widget cb = v.buttonML(sc, cars[i], 24.0f,
+                                      88.0f + (float)i * 64.0f,
+                                      168.0f, 56.0f, 7.5f, 2,
+                                      Pal.panel(), 0, Pal.dim(),
+                                      Color.rgba(48, 92, 140, 90), 6.0f);
+            cb.textAlign = 0;
+            cb.paddingL = 14.0f * v.s;
+            v.carBtns[i] = cb;
+            i = i + 1;
+        }
+
+        Widget info = v.box(sc, rw - 292.0f, 84.0f, 268.0f, 212.0f,
+                               Pal.panel(), Pal.panel2(), 8.0f, Pal.line(),
+                               0.5f);
+        Widget chip = v.box(info, 14.0f, 12.0f, 56.0f, 18.0f,
+                               Color.rgba(20, 38, 60, 220), 0, 4.0f,
+                               Pal.gold(), 0.5f);
+        v.gClass = v.textBox(chip, "CLASS A", 0.0f, 3.5f, 56.0f,
+                                   6.2f, Pal.gold(), 1);
+        v.gName = v.bold(info, "VANTAGE GT", 14.0f, 34.0f, 15.0f,
+                               Pal.text());
+        v.gRank = v.text(info, "PERFORMANCE  1,240", 14.0f, 56.0f,
+                               6.5f, Pal.gold());
+
+        v.gTop = v.statRow(info, 76.0f, "TOP SPEED", "342 KM/H", 0);
+        v.gAcc = v.statRow(info, 106.0f, "ACCELERATION", "78", 1);
+        v.gHand = v.statRow(info, 136.0f, "HANDLING", "81", 2);
+        v.gNitro = v.statRow(info, 166.0f, "NITRO", "74", 3);
+
+        v.btnTabUpgrade = v.button(info, "UPGRADE", 14.0f, 186.0f,
+                                         78.0f, 20.0f, 6.2f,
+                                         Color.rgba(0, 110, 170, 120), 0,
+                                         Pal.text(), Pal.cyan(), 4.0f);
+        v.btnTabPaint = v.button(info, "PAINT", 98.0f, 186.0f,
+                                       78.0f, 20.0f, 6.2f, Pal.glass(), 0,
+                                       Pal.dim(), Pal.soft(), 4.0f);
+        v.btnTabCustom = v.button(info, "CUSTOM", 182.0f, 186.0f,
+                                        78.0f, 20.0f, 6.2f, Pal.glass(), 0,
+                                        Pal.dim(), Pal.soft(), 4.0f);
+
+        v.text(sc, "PAINT", 24.0f, rh - 80.0f, 6.5f, Pal.dim());
+        String[] pcols = new String[5];
+        int[] pcol = new int[5];
+        pcol[0] = Pal.cyan();
+        pcol[1] = Pal.orange();
+        pcol[2] = Pal.magenta();
+        pcol[3] = Pal.green();
+        pcol[4] = Pal.text();
+        i = 0;
+        while (i < 5) {
+            Widget sw = Widget.make(Widget.BUTTON());
+            sw.setSize(22.0f * v.s, 22.0f * v.s);
+            sw.setPos((24.0f + (float)i * 30.0f) * v.s,
+                      (rh - 72.0f) * v.s);
+            sw.setRadius(11.0f * v.s);
+            sw.bgColor = pcol[i];
+            sw.setBorder(2.0f * v.s, Color.rgba(255, 255, 255, 50));
+            sw.setShadow(0.0f, 0.0f, 0.0f, 0);
+            sc.addChild(sw);
+            v.paints[i] = sw;
+            i = i + 1;
+        }
+
+        v.btnUpgrade = v.button(sc, "UPGRADE  -  4,500 CR",
+                                      rw - 436.0f, rh - 56.0f, 200.0f,
+                                      42.0f, 8.5f, Pal.panel(), 0,
+                                      Pal.text(), Pal.line(), 6.0f);
+        v.btnTest = v.button(sc, "TEST DRIVE", rw - 226.0f,
+                                   rh - 56.0f, 202.0f, 42.0f, 10.0f,
+                                   Pal.cyan(), Color.rgb(0, 120, 220),
+                                   Pal.dark(), 0, 6.0f);
+        v.text(sc, "DRAG TO ROTATE  -  TAP A CAR TO SELECT",
+                  24.0f, rh - 38.0f, 6.0f, Pal.far());
+        v.applyCar(0);
+    }
+
+    static void buildStore(RacingUi v) {
+        Widget sc = v.screen();
+        v.store = sc;
+        v.backdrop(sc);
+        float rw = v.w / v.s;
+        float rh = v.h / v.s;
+
+        v.glow(sc, rw * 0.50f, 140.0f, 420.0f, 255, 140, 20, 22);
+        v.storeBack = v.button(sc, "<", 24.0f, 18.0f, 34.0f, 30.0f,
+                                     12.0f, Pal.panel(), 0, Pal.text(),
+                                     Pal.line(), 5.0f);
+        v.bold(sc, "STORE", 70.0f, 16.0f, 18.0f, Pal.text());
+        v.text(sc, "FRESH DROPS  -  SEASON 7", 70.0f, 40.0f, 6.5f,
+                  Pal.dim());
+        v.textBox(sc, "12,450 CR   -   320 TOKEN", rw - 230.0f, 24.0f,
+                     206.0f, 7.0f, Pal.dim(), 2);
+
+        v.text(sc, "FEATURED OFFERS", 30.0f, 68.0f, 7.0f, Pal.orange());
+        String[] offers = new String[3];
+        offers[0] = "NEON CRATE\n\n8 ITEMS\n1 RARE CAR\n\n320 TOKENS";
+        offers[1] = "TOKEN PACK\n\n2,400 TOKENS\nBONUS +10%\n\n$ 4.99";
+        offers[2] = "STARTER KIT\n\nCAR + PAINT\n5,000 CREDITS\n\n1,200 CR";
+        float sx0 = (rw - 580.0f) * 0.5f;
+        if (sx0 < 24.0f) sx0 = 24.0f;
+        int i = 0;
+        while (i < 3) {
+            Widget oc = v.buttonML(sc, offers[i], sx0 + (float)i * 198.0f,
+                                      92.0f, 184.0f, 210.0f, 8.5f, 8,
+                                      Color.rgba(14, 30, 54, 240),
+                                      Color.rgba(28, 52, 90, 240),
+                                      Pal.text(), Pal.line(), 8.0f);
+            oc.textAlign = 0;
+            oc.paddingL = 18.0f * v.s;
+            if (i == 0) oc.setColors(Pal.text(), Color.rgba(0, 78, 120, 220),
+                                     Pal.cyan());
+            v.shopBtns[i] = oc;
+            i = i + 1;
+        }
+        i = 0;
+        while (i < 3) {
+            float cx = sx0 + 18.0f + (float)i * 198.0f;
+            Widget cta = v.box(sc, cx, 236.0f, 148.0f, 26.0f,
+                                  Color.rgba(0, 145, 215, 235), 0,
+                                  13.0f, 0, 0.0f);
+            v.textBox(cta, "PURCHASE", 0.0f, 6.0f, 148.0f, 7.5f,
+                         Pal.dark(), 1);
+            i = i + 1;
+        }
+        v.textBox(sc, "OFFER ENDS IN 23:59:41", 30.0f, rh - 36.0f, 300.0f,
+                     6.5f, Pal.orange(), 0);
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // MULTIPLAYER
+    // ══════════════════════════════════════════════════════════
+
+    static void buildMulti(RacingUi v) {
+        Widget sc = v.screen();
+        v.multi = sc;
+        v.backdrop(sc);
+        float rw = v.w / v.s;
+        float rh = v.h / v.s;
+
+        v.glow(sc, rw * 0.28f, 200.0f, 300.0f, 0, 140, 255, 26);
+        v.multiBack = v.button(sc, "<", 24.0f, 18.0f, 34.0f, 30.0f,
+                                     12.0f, Pal.panel(), 0, Pal.text(),
+                                     Pal.line(), 5.0f);
+        v.bold(sc, "MULTIPLAYER", 70.0f, 16.0f, 18.0f, Pal.text());
+        v.text(sc, "RANKED  -  GOLD II", 70.0f, 40.0f, 6.5f, Pal.dim());
+
+        Widget rank = v.box(sc, 24.0f, 88.0f, 220.0f, 190.0f,
+                               Pal.panel(), Pal.panel2(), 8.0f, Pal.line(),
+                               0.5f);
+        v.text(rank, "YOUR RANK", 14.0f, 12.0f, 6.2f, Pal.dim());
+        v.bold(rank, "GOLD II", 14.0f, 26.0f, 20.0f, Pal.gold());
+        v.multiPts = v.text(rank, "2,140 / 3,000 PTS", 14.0f, 56.0f,
+                                  7.0f, Pal.dim());
+        v.bar(rank, 14.0f, 74.0f, 190.0f, 6.0f,
+                 Color.rgba(60, 110, 170, 90), Pal.gold(), 0.64f);
+        v.text(rank, "WIN STREAK", 14.0f, 96.0f, 6.0f, Pal.dim());
+        v.text(rank, "3", 14.0f, 108.0f, 16.0f, Pal.cyan());
+        v.text(rank, "RACES", 76.0f, 96.0f, 6.0f, Pal.dim());
+        v.text(rank, "148", 76.0f, 108.0f, 16.0f, Pal.text());
+        v.text(rank, "WIN RATE", 148.0f, 96.0f, 6.0f, Pal.dim());
+        v.text(rank, "41%", 148.0f, 108.0f, 16.0f, Pal.green());
+        v.text(rank, "NEXT TIER  -  PLATINUM I", 14.0f, 142.0f, 6.0f,
+                  Pal.far());
+        v.bar(rank, 14.0f, 158.0f, 190.0f, 5.0f,
+                 Color.rgba(60, 110, 170, 90), Pal.cyan(), 0.71f);
+        v.text(rank, "860 PTS TO GO", 14.0f, 168.0f, 5.5f, Pal.dim());
+
+        Widget lb = v.box(sc, 266.0f, 88.0f, rw - 290.0f, 190.0f,
+                             Pal.panel(), 0, 8.0f, Pal.line(), 0.5f);
+        v.text(lb, "GLOBAL LEADERBOARD", 14.0f, 12.0f, 6.5f, Pal.dim());
+        v.textBox(lb, "SEASON", rw - 410.0f, 12.0f, 90.0f, 6.0f,
+                     Pal.far(), 2);
+        String[] who = new String[5];
+        who[0] = "1   APEX_07        12,480";
+        who[1] = "2   NOVA_GT         11,920";
+        who[2] = "3   KAZE            11,340";
+        who[3] = "4   RENN             2,140";
+        who[4] = "5   BLITZ            1,980";
+        int i = 0;
+        while (i < 5) {
+            Widget row = v.box(lb, 12.0f, 34.0f + (float)i * 29.0f,
+                                  rw - 314.0f, 24.0f,
+                                  Color.rgba(16, 32, 56, 200), 0, 4.0f,
+                                  0, 0.0f);
+            v.textBox(row, who[i], 10.0f, 6.0f, 240.0f, 7.0f,
+                         i == 3 ? Pal.cyan() : Pal.dim(), 0);
+            i = i + 1;
+        }
+
+        v.btnMatch = v.button(sc, "QUICK MATCH", rw - 250.0f,
+                                    rh - 64.0f, 226.0f, 46.0f, 12.0f,
+                                    Pal.magenta(), Color.rgb(180, 20, 100),
+                                    Pal.text(), 0, 7.0f);
+        v.text(sc, "8 PLAYERS  -  TOKYO NIGHT RUN",
+                  rw - 250.0f, rh - 78.0f, 6.0f, Pal.far());
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // SETTINGS
+    // ══════════════════════════════════════════════════════════
+
+    static void buildSettings(RacingUi v) {
+        Widget sc = v.screen();
+        v.settings = sc;
+        v.backdrop(sc);
+        float rw = v.w / v.s;
+        float rh = v.h / v.s;
+
+        v.settingsBack = v.button(sc, "<", 24.0f, 18.0f, 34.0f, 30.0f,
+                                        12.0f, Pal.panel(), 0, Pal.text(),
+                                        Pal.line(), 5.0f);
+        v.bold(sc, "SETTINGS", 70.0f, 16.0f, 18.0f, Pal.text());
+        v.text(sc, "GRAPHICS  -  AUDIO  -  CONTROLS", 70.0f, 40.0f, 6.5f,
+                  Pal.dim());
+
+        float px = rw * 0.5f - 230.0f;
+        Widget panel = v.box(sc, px, 84.0f, 460.0f, 236.0f,
+                                Pal.panel(), Pal.panel2(), 8.0f, Pal.line(),
+                                0.5f);
+        String[] labels = new String[6];
+        labels[0] = "GRAPHICS QUALITY";
+        labels[1] = "MUSIC";
+        labels[2] = "SOUND EFFECTS";
+        labels[3] = "HAPTICS";
+        labels[4] = "TILT STEERING";
+        labels[5] = "CAMERA SHAKE";
+        int[] on = new int[6];
+        on[0] = 1;
+        on[1] = 1;
+        on[2] = 1;
+        on[3] = 1;
+        on[4] = 0;
+        on[5] = 1;
+        int i = 0;
+        while (i < 6) {
+            v.text(panel, labels[i], 18.0f, 14.0f + (float)i * 31.0f,
+                      7.5f, i == 4 ? Pal.dim() : Pal.text());
+            Widget tg = Toggle.make("", on[i] != 0);
+            tg.setSize(46.0f * v.s, 22.0f * v.s);
+            tg.setPos(376.0f * v.s, (10.0f + (float)i * 31.0f) * v.s);
+            tg.bgColor = Color.rgba(28, 52, 84, 230);
+            tg.borderColor = Pal.soft();
+            tg.textColor = Pal.cyan();
+            tg.setRadius(11.0f * v.s);
+            tg.setShadow(0.0f, 0.0f, 0.0f, 0);
+            panel.addChild(tg);
+            v.settingToggles[i] = tg;
+            i = i + 1;
+        }
+
+        v.text(panel, "MASTER VOLUME", 18.0f, 198.0f, 7.5f, Pal.text());
+        Widget vol = Slider.make(0.0f, 1.0f, 0.72f);
+        vol.setSize(180.0f * v.s, 24.0f * v.s);
+        vol.setPos(170.0f * v.s, 194.0f * v.s);
+        vol.bgColor = Color.rgba(30, 56, 90, 230);
+        vol.textColor = Pal.cyan();
+        panel.addChild(vol);
+        v.volumeSlider = vol;
+
+        v.btnDone = v.button(sc, "DONE", rw - 226.0f, rh - 42.0f,
+                                   202.0f, 32.0f, 9.0f, Pal.panel(), 0,
+                                   Pal.text(), Pal.line(), 6.0f);
+        v.text(sc, "CHANGES APPLY INSTANTLY",
+                  24.0f, rh - 24.0f, 6.0f, Pal.far());
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // RACE HUD
+    // ══════════════════════════════════════════════════════════
+
+    static void buildRace(RacingUi v) {
+        Widget sc = v.screen();
+        v.race = sc;
+        sc.setColors(0, 0, 0);
+        float rw = v.w / v.s;
+        float rh = v.h / v.s;
+
+        // kabut horizon + bulan (di atas 3D, di bawah HUD)
+        Widget hz = v.box(sc, 0.0f, rh * 0.24f, rw, 128.0f,
+                             Color.rgba(0, 90, 170, 0), 0, 0.0f, 0, 0.0f);
+        hz.setGradient(Color.rgba(0, 120, 205, 66), 1);
+        hz.setClampInParent(0);
+        v.glow(sc, rw * 0.83f, 58.0f, 84.0f, 160, 210, 255, 46);
+        Widget moon = v.circle(sc, rw * 0.83f, 58.0f, 26.0f,
+                                  Color.rgb(210, 232, 255));
+        moon.setShadow(8.0f * v.s, 0.0f, 0.0f,
+                       Color.rgba(150, 205, 255, 80));
+
+        // vignar atas/bawah supaya HUD terbaca di atas 3D
+        Widget topfade = v.box(sc, 0.0f, 0.0f, rw, 74.0f,
+                                  Color.rgba(3, 8, 18, 150), 0, 0.0f, 0, 0.0f);
+        topfade.setGradient(Color.rgba(3, 8, 18, 0), 1);
+        topfade.setClampInParent(0);
+        Widget botfade = v.box(sc, 0.0f, rh - 108.0f, rw, 108.0f,
+                                  Color.rgba(3, 8, 18, 0), 0, 0.0f, 0, 0.0f);
+        botfade.setGradient(Color.rgba(3, 8, 18, 165), 1);
+        botfade.setClampInParent(0);
+
+        // posisi
+        Widget posP = v.box(sc, 18.0f, 16.0f, 96.0f, 52.0f,
+                               Color.rgba(6, 14, 28, 205), 0, 7.0f,
+                               Pal.cyan(), 1.0f);
+        v.pPos = v.bold(posP, "5", 10.0f, 4.0f, 30.0f, Pal.text());
+        v.pSuffix = v.text(posP, "TH", 56.0f, 22.0f, 11.0f, Pal.cyan());
+        v.text(posP, "POSITION", 10.0f, 40.0f, 5.5f, Pal.dim());
+        v.pLap = v.textBox(sc, "LAP 1 / 3", 18.0f, 72.0f, 96.0f,
+                                 6.5f, Pal.dim(), 1);
+
+        // waktu
+        Widget tp = v.box(sc, rw * 0.5f - 70.0f, 14.0f, 140.0f, 38.0f,
+                             Color.rgba(6, 14, 28, 195), 0, 7.0f,
+                             Color.rgba(48, 92, 140, 110), 0.5f);
+        v.text(tp, "RACE TIME", 0.0f, 6.0f, 5.0f, Pal.far());
+        v.pTime = v.textBox(tp, "00:00.000", 10.0f, 15.0f, 120.0f,
+                                  11.0f, Pal.text(), 1);
+
+        // pause
+        v.btnPause = v.button(sc, "II", rw - 56.0f, 18.0f, 38.0f,
+                                    34.0f, 10.0f, Color.rgba(6, 14, 28, 210),
+                                    0, Pal.text(), Pal.line(), 7.0f);
+
+        // kecepatan
+        Widget sp = v.box(sc, 18.0f, rh - 96.0f, 128.0f, 74.0f,
+                             Color.rgba(6, 14, 28, 200), 0, 8.0f,
+                             Color.rgba(48, 92, 140, 100), 0.5f);
+        v.pSpeed = v.bold(sp, "0", 12.0f, 0.0f, 40.0f, Pal.text());
+        v.text(sp, "KM/H", 12.0f, 44.0f, 7.0f, Pal.cyan());
+        v.pGear = v.textBox(sp, "N", 68.0f, 44.0f, 48.0f, 9.0f,
+                                  Pal.dim(), 2);
+        v.speedW = 104.0f * v.s;
+        v.speedFill = v.bar(sp, 12.0f, 62.0f, 104.0f, 4.0f,
+                                  Color.rgba(45, 80, 125, 120),
+                                  Pal.cyan(), 0.0f);
+
+        // nitro
+        Widget np = v.box(sc, rw * 0.5f - 120.0f, rh - 32.0f, 240.0f,
+                             18.0f, Color.rgba(6, 14, 28, 190), 0, 9.0f,
+                             Color.rgba(48, 92, 140, 90), 0.0f);
+        v.text(np, "NITRO", 10.0f, 5.0f, 5.5f, Pal.far());
+        v.nitroW = 120.0f * v.s;
+        v.nitroFill = v.bar(np, 48.0f, 6.0f, 120.0f, 6.0f,
+                                  Color.rgba(45, 80, 125, 120),
+                                  Pal.cyan(), 0.42f);
+        v.pNitroPct = v.textBox(np, "42%", 172.0f, 5.0f, 58.0f,
+                                      6.0f, Pal.cyan(), 2);
+
+        // drift + boost
+        v.btnDrift = v.button(sc, "DRIFT", rw - 198.0f, rh - 78.0f,
+                                    62.0f, 62.0f, 8.0f,
+                                    Color.rgba(12, 26, 48, 210), 0,
+                                    Pal.text(), Pal.soft(), 31.0f);
+        v.btnBoost = v.button(sc, "BOOST", rw - 116.0f, rh - 96.0f,
+                                    84.0f, 84.0f, 10.0f,
+                                    Color.rgba(0, 70, 110, 215),
+                                    Color.rgba(0, 150, 210, 215),
+                                    Pal.text(), Pal.cyan(), 42.0f);
+        Widget bbst = v.btnBoost;
+        bbst.setShadow(4.0f * v.s, 0.0f, 0.0f,
+                       Color.rgba(0, 180, 255, 60));
+
+        // countdown
+        v.countdown = v.bold(sc, "3", rw * 0.5f - 40.0f,
+                                   rh * 0.5f - 54.0f, 78.0f, Pal.text());
+        v.countdown.textAlign = 1;
+        v.countdown.width = 80.0f * v.s;
+        v.countdown.lw = v.countdown.width;
+        Widget cd0 = v.countdown;
+        cd0.hide();
+
+        // tint boost
+        v.boostTint = v.box(sc, 0.0f, 0.0f, rw, rh,
+                                  Color.rgba(0, 180, 255, 0), 0, 0.0f,
+                                  0, 0.0f);
+        Widget bt0 = v.boostTint;
+        bt0.setClampInParent(0);
+        bt0.hide();
+
+        v.buildPause(sc);
+    }
+
+    static void buildResults(RacingUi v) {
+        Widget sc = v.screen();
+        v.results = sc;
+        v.backdrop(sc);
+        float rw = v.w / v.s;
+        float rh = v.h / v.s;
+
+        v.glow(sc, rw * 0.5f, 130.0f, 460.0f, 0, 160, 255, 46);
+        v.glow(sc, rw * 0.5f, 90.0f, 240.0f, 255, 190, 60, 22);
+        v.textBox(sc, "RACE COMPLETE", 0.0f, 26.0f, rw, 9.0f,
+                     Pal.dim(), 1);
+        v.resPos = v.bold(sc, "1", rw * 0.5f - 70.0f, 42.0f,
+                                64.0f, Pal.gold());
+        v.resPos.textAlign = 2;
+        v.resPos.width = 70.0f * v.s;
+        v.resPos.lw = v.resPos.width;
+        v.resSuffix = v.text(sc, "ST", rw * 0.5f + 4.0f, 76.0f,
+                                   20.0f, Pal.gold());
+        v.resTrack = v.textBox(sc, "TOKYO  -  NIGHT RUN", 0.0f,
+                                     124.0f, rw, 8.0f, Pal.cyan(), 1);
+        v.resStars = v.textBox(sc, "* * *", 0.0f, 140.0f, rw, 17.0f,
+                                     Pal.gold(), 1);
+
+        float py = 172.0f;
+        Widget stats = v.box(sc, rw * 0.5f - 250.0f, py, 244.0f, 122.0f,
+                                Pal.panel(), Pal.panel2(), 8.0f, Pal.line(),
+                                0.5f);
+        v.text(stats, "RACE TIME", 14.0f, 12.0f, 6.0f, Pal.dim());
+        v.resTime = v.textBox(stats, "00:00.000", 106.0f, 10.0f,
+                                    124.0f, 8.5f, Pal.text(), 2);
+        v.text(stats, "TOP SPEED", 14.0f, 32.0f, 6.0f, Pal.dim());
+        v.resSpeed = v.textBox(stats, "0 KM/H", 106.0f, 30.0f,
+                                     124.0f, 8.5f, Pal.text(), 2);
+        v.text(stats, "NITRO USED", 14.0f, 52.0f, 6.0f, Pal.dim());
+        v.resNitro = v.textBox(stats, "0%", 106.0f, 50.0f, 124.0f,
+                                     8.5f, Pal.cyan(), 2);
+        v.text(stats, "POSITION", 14.0f, 72.0f, 6.0f, Pal.dim());
+        v.textBox(stats, "OUT OF 5", 106.0f, 70.0f, 124.0f, 8.5f,
+                     Pal.dim(), 2);
+        v.resCar = v.text(stats, "VANTAGE GT", 14.0f, 94.0f, 9.0f,
+                                Pal.text());
+
+        Widget rew = v.box(sc, rw * 0.5f + 6.0f, py, 244.0f, 122.0f,
+                              Pal.panel(), Pal.panel2(), 8.0f, Pal.line(),
+                              0.5f);
+        v.text(rew, "REWARDS", 14.0f, 10.0f, 6.0f, Pal.dim());
+        v.resReward = v.textBox(rew, "+1,200 CR", 14.0f, 26.0f,
+                                      210.0f, 12.0f, Pal.gold(), 0);
+        v.text(rew, "+25 TOKENS", 14.0f, 48.0f, 8.0f, Pal.cyan());
+        v.text(rew, "+180 XP", 14.0f, 62.0f, 8.0f, Pal.green());
+        v.text(rew, "LEVEL 12", 14.0f, 84.0f, 6.0f, Pal.dim());
+        v.resXpW = 160.0f * v.s;
+        v.resXpFill = v.bar(rew, 14.0f, 100.0f, 160.0f, 6.0f,
+                                  Color.rgba(45, 80, 125, 120),
+                                  Pal.green(), 0.55f);
+        v.textBox(rew, "640 / 1200", 176.0f, 97.0f, 56.0f, 5.5f,
+                     Pal.far(), 2);
+
+        v.btnRematch = v.button(sc, "REMATCH", rw - 420.0f,
+                                      rh - 54.0f, 128.0f, 36.0f, 8.5f,
+                                      Pal.cyan(), Color.rgb(0, 120, 220),
+                                      Pal.dark(), 0, 6.0f);
+        v.btnToGarage = v.button(sc, "GARAGE", rw - 284.0f,
+                                       rh - 54.0f, 124.0f, 36.0f, 8.5f,
+                                       Pal.panel(), 0, Pal.text(), Pal.line(),
+                                       6.0f);
+        v.btnContinue = v.button(sc, "CONTINUE", rw - 152.0f,
+                                       rh - 54.0f, 130.0f, 36.0f, 8.5f,
+                                       Color.rgba(10, 26, 44, 235), 0,
+                                       Pal.text(), Pal.cyan(), 6.0f);
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // navigasi
+    // ══════════════════════════════════════════════════════════
+
+}

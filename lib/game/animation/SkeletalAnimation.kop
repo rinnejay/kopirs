@@ -1,0 +1,250 @@
+// animation/SkeletalAnimation.kop — animasi rangka 2D (Fase 9).
+//
+// Bone disimpan SOA; parent selalu berindeks lebih kecil sehingga
+// transform dunia bisa dihitung sekali jalan O(n).
+
+import Math2D;
+
+class SkeletalAnimation {
+    int boneCount;
+    int boneCap;
+    int[] parent;
+    float[] bx;
+    float[] by;
+    float[] baseRot;
+    float[] rot;
+    float[] wx;
+    float[] wy;
+    float[] wrot;
+
+    int keyCount;
+    int keyCap;
+    int[] keyBone;
+    float[] keyTime;
+    float[] keyRot;
+    int[] boneKeyStart;
+    int[] boneKeyN;
+
+    float time;
+    float speed;
+    float duration;
+    boolean loop;
+    int frameCount;
+
+    SkeletalAnimation() {
+        this.boneCount = 0;
+        this.boneCap = 8;
+        this.parent = new int[this.boneCap + 1];
+        this.bx = new float[this.boneCap + 1];
+        this.by = new float[this.boneCap + 1];
+        this.baseRot = new float[this.boneCap + 1];
+        this.rot = new float[this.boneCap + 1];
+        this.wx = new float[this.boneCap + 1];
+        this.wy = new float[this.boneCap + 1];
+        this.wrot = new float[this.boneCap + 1];
+        this.keyCap = 32;
+        this.keyCount = 0;
+        this.keyBone = new int[this.keyCap + 1];
+        this.keyTime = new float[this.keyCap + 1];
+        this.keyRot = new float[this.keyCap + 1];
+        this.boneKeyStart = new int[this.boneCap + 1];
+        this.boneKeyN = new int[this.boneCap + 1];
+        this.time = 0.0f;
+        this.speed = 1.0f;
+        this.duration = 1.0f;
+        this.loop = true;
+        this.frameCount = 0;
+    }
+
+    static SkeletalAnimation make(int bones) {
+        SkeletalAnimation s = new SkeletalAnimation();
+        int i = 0;
+        while (i < bones) {
+            s.addBone(i == 0 ? -1 : i - 1);
+            i = i + 1;
+        }
+        return s;
+    }
+
+    void growBones() {
+        int nc = this.boneCap * 2;
+        int[] np = new int[nc + 1];
+        float[] nbx = new float[nc + 1];
+        float[] nby = new float[nc + 1];
+        float[] nbr = new float[nc + 1];
+        float[] nr = new float[nc + 1];
+        float[] nx = new float[nc + 1];
+        float[] ny = new float[nc + 1];
+        float[] nw = new float[nc + 1];
+        int[] nks = new int[nc + 1];
+        int[] nkn = new int[nc + 1];
+        int i = 0;
+        while (i <= this.boneCap) {
+            np[i] = this.parent[i];
+            nbx[i] = this.bx[i];
+            nby[i] = this.by[i];
+            nbr[i] = this.baseRot[i];
+            nr[i] = this.rot[i];
+            nx[i] = this.wx[i];
+            ny[i] = this.wy[i];
+            nw[i] = this.wrot[i];
+            nks[i] = this.boneKeyStart[i];
+            nkn[i] = this.boneKeyN[i];
+            i = i + 1;
+        }
+        this.boneCap = nc;
+        this.parent = np;
+        this.bx = nbx;
+        this.by = nby;
+        this.baseRot = nbr;
+        this.rot = nr;
+        this.wx = nx;
+        this.wy = ny;
+        this.wrot = nw;
+        this.boneKeyStart = nks;
+        this.boneKeyN = nkn;
+    }
+
+    int addBone(int p) {
+        if (this.boneCount >= this.boneCap) this.growBones();
+        int i = this.boneCount;
+        this.parent[i] = p;
+        this.bx[i] = 1.0f;
+        this.by[i] = 0.0f;
+        this.baseRot[i] = 0.0f;
+        this.rot[i] = 0.0f;
+        this.wx[i] = 0.0f;
+        this.wy[i] = 0.0f;
+        this.wrot[i] = 0.0f;
+        this.boneKeyStart[i] = this.keyCount;
+        this.boneKeyN[i] = 0;
+        this.boneCount = i + 1;
+        return i;
+    }
+
+    int getBoneCount() { return this.boneCount; }
+    int getFrameCount() { return this.frameCount; }
+
+    void setBoneOffset(int bone, float x, float y) {
+        if (bone < 0 || bone >= this.boneCount) return;
+        this.bx[bone] = x;
+        this.by[bone] = y;
+    }
+
+    void setBoneRotation(int bone, float a) {
+        if (bone < 0 || bone >= this.boneCount) return;
+        this.baseRot[bone] = a;
+    }
+
+    void growKeys() {
+        int nc = this.keyCap * 2;
+        int[] nb = new int[nc + 1];
+        float[] nt = new float[nc + 1];
+        float[] nr = new float[nc + 1];
+        int i = 0;
+        while (i <= this.keyCap) {
+            nb[i] = this.keyBone[i];
+            nt[i] = this.keyTime[i];
+            nr[i] = this.keyRot[i];
+            i = i + 1;
+        }
+        this.keyCap = nc;
+        this.keyBone = nb;
+        this.keyTime = nt;
+        this.keyRot = nr;
+    }
+
+    void addKey(int bone, float t, float angle) {
+        if (bone < 0 || bone >= this.boneCount) return;
+        if (this.keyCount >= this.keyCap) this.growKeys();
+        int at = this.boneKeyStart[bone] + this.boneKeyN[bone];
+        int i = this.keyCount;
+        while (i > at) {
+            this.keyBone[i] = this.keyBone[i - 1];
+            this.keyTime[i] = this.keyTime[i - 1];
+            this.keyRot[i] = this.keyRot[i - 1];
+            i = i - 1;
+        }
+        this.keyBone[at] = bone;
+        this.keyTime[at] = t;
+        this.keyRot[at] = angle;
+        this.keyCount = this.keyCount + 1;
+        this.boneKeyN[bone] = this.boneKeyN[bone] + 1;
+        int b = bone + 1;
+        while (b < this.boneCount) {
+            this.boneKeyStart[b] = this.boneKeyStart[b] + 1;
+            b = b + 1;
+        }
+    }
+
+    float sampleBone(int bone, float t) {
+        if (bone < 0 || bone >= this.boneCount) return 0.0f;
+        int n = this.boneKeyN[bone];
+        float base = this.baseRot[bone];
+        if (n == 0) return base;
+        int s = this.boneKeyStart[bone];
+        if (n == 1) return base + this.keyRot[s];
+        if (t <= this.keyTime[s]) return base + this.keyRot[s];
+        int last = s + n - 1;
+        if (t >= this.keyTime[last]) return base + this.keyRot[last];
+        int i = s;
+        while (i < last) {
+            float t0 = this.keyTime[i];
+            float t1 = this.keyTime[i + 1];
+            if (t >= t0 && t <= t1) {
+                float span = t1 - t0;
+                if (span <= 0.0f) return base + this.keyRot[i + 1];
+                float u = (t - t0) / span;
+                return base + this.keyRot[i] +
+                       (this.keyRot[i + 1] - this.keyRot[i]) * u;
+            }
+            i = i + 1;
+        }
+        return base + this.keyRot[last];
+    }
+
+    void applyPose() {
+        float t = this.time;
+        int i = 0;
+        while (i < this.boneCount) {
+            this.rot[i] = this.sampleBone(i, t);
+            i = i + 1;
+        }
+        i = 0;
+        while (i < this.boneCount) {
+            int p = this.parent[i];
+            float pr = 0.0f;
+            float pwx = 0.0f;
+            float pwy = 0.0f;
+            if (p >= 0) {
+                pr = this.wrot[p];
+                pwx = this.wx[p];
+                pwy = this.wy[p];
+            }
+            float c = Math2D.cos(pr);
+            float s = Math2D.sin(pr);
+            this.wx[i] = pwx + this.bx[i] * c - this.by[i] * s;
+            this.wy[i] = pwy + this.bx[i] * s + this.by[i] * c;
+            this.wrot[i] = pr + this.rot[i];
+            i = i + 1;
+        }
+    }
+
+    void update(float dt) {
+        this.time = this.time + dt * this.speed;
+        if (this.duration > 0.0f) {
+            if (this.loop) {
+                while (this.time >= this.duration) this.time = this.time - this.duration;
+                while (this.time < 0.0f) this.time = this.time + this.duration;
+            } else {
+                if (this.time > this.duration) this.time = this.duration;
+            }
+        }
+        this.applyPose();
+        this.frameCount = this.frameCount + 1;
+    }
+
+    float boneWorldX(int i) { return this.wx[i]; }
+    float boneWorldY(int i) { return this.wy[i]; }
+    float boneWorldRot(int i) { return this.wrot[i]; }
+}

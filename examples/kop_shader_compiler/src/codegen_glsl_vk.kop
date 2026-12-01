@@ -1,0 +1,163 @@
+// codegen_glsl_vk.kop - hasilkan GLSL #version 450 untuk Vulkan.
+//
+// Uniform tanpa @binding mendapat binding deterministik pada set 0:
+// binding eksplisit dipertahankan, lalu slot kosong terkecil dipakai.
+
+import Str;
+import "ast.kop";
+
+class CodegenGlslVk {
+    static boolean hasInt(int[] a, int n, int v) {
+        for (int i = 0; i < n; i++) {
+            if (a[i] == v) return true;
+        }
+        return false;
+    }
+
+    static String emitUniforms(ShaderProgram p) {
+        int[] used = new int[0];
+        int un = 0;
+        for (int i = 0; i < p.uniformCount; i++) {
+            UniformDecl u = p.uniforms[i];
+            if (u.hasBinding && u.setNo == 0) {
+                used = Ast.pushInt(used, un, u.binding);
+                un = un + 1;
+            }
+        }
+
+        String out = "";
+        for (int i = 0; i < p.uniformCount; i++) {
+            UniformDecl u = p.uniforms[i];
+            int setNo = u.setNo;
+            int bind = u.binding;
+            if (u.hasBinding == false) {
+                setNo = 0;
+                bind = 0;
+                while (hasInt(used, un, bind)) bind = bind + 1;
+                used = Ast.pushInt(used, un, bind);
+                un = un + 1;
+            }
+            // Vulkan tidak mengizinkan uniform non-opaque di luar block.
+            // Setiap uniform mendapat block sendiri agar @binding tetap 1:1
+            // dan nama anggota dapat dipakai langsung tanpa prefix instance.
+            if (Str.eq(u.type, "sampler2D")) {
+                out = out + "layout(set = " + Str.fromInt(setNo) + ", binding = " +
+                      Str.fromInt(bind) + ") uniform sampler2D " + u.name + ";\n";
+            } else {
+                out = out + "layout(set = " + Str.fromInt(setNo) + ", binding = " +
+                      Str.fromInt(bind) + ") uniform _kopi_ubo_" + u.name +
+                      " { " + u.type + " " + u.name + "; };\n";
+            }
+        }
+        return out;
+    }
+
+    static String emitVertexInputs(ShaderProgram p) {
+        String out = "";
+        for (int i = 0; i < p.inCount; i++) {
+            IoDecl d = p.ins[i];
+            out = out + "layout(location = " + Str.fromInt(d.location) + ") in " +
+                  d.type + " " + d.name + ";\n";
+        }
+        return out;
+    }
+
+    static String emitVertexOutputs(ShaderProgram p) {
+        String out = "";
+        for (int i = 0; i < p.outCount; i++) {
+            IoDecl d = p.outs[i];
+            out = out + "layout(location = " + Str.fromInt(d.location) + ") out " +
+                  d.type + " " + d.name + ";\n";
+        }
+        return out;
+    }
+
+    static String emitFragmentInputs(ShaderProgram p) {
+        String out = "";
+        for (int i = 0; i < p.outCount; i++) {
+            IoDecl d = p.outs[i];
+            out = out + "layout(location = " + Str.fromInt(d.location) + ") in " +
+                  d.type + " " + d.name + ";\n";
+        }
+        return out;
+    }
+
+    static String mapName(String n) {
+        if (Str.eq(n, "position")) return "gl_Position";
+        if (Str.eq(n, "color")) return "_kopi_fragColor";
+        return n;
+    }
+
+    static String emitExpr(Expr e) {
+        if (e.kind == ExprKind.NUM) return e.text;
+        if (e.kind == ExprKind.IDENT) return mapName(e.text);
+        if (e.kind == ExprKind.MEMBER) {
+            return "(" + emitExpr(e.left) + "." + e.text + ")";
+        }
+        if (e.kind == ExprKind.CALL) {
+            String out = e.text + "(";
+            for (int i = 0; i < e.args.length; i++) {
+                if (i > 0) out = out + ", ";
+                out = out + emitExpr(e.args[i]);
+            }
+            return out + ")";
+        }
+        if (e.kind == ExprKind.BIN) {
+            return "(" + emitExpr(e.left) + " " + e.text + " " + emitExpr(e.right) + ")";
+        }
+        if (e.kind == ExprKind.NEG) {
+            return "(-" + emitExpr(e.left) + ")";
+        }
+        return "/*?*/";
+    }
+
+    static String emitStmts(StageBlock s) {
+        String out = "";
+        for (int i = 0; i < s.stmtCount; i++) {
+            Stmt st = s.stmts[i];
+            if (st.kind == StmtKind.DECL) {
+                out = out + "    " + st.type + " " + st.name + " = " + emitExpr(st.value) + ";\n";
+            } else {
+                out = out + "    " + emitExpr(st.target) + " = " + emitExpr(st.value) + ";\n";
+            }
+        }
+        return out;
+    }
+
+    static StageBlock stage(ShaderProgram p, int kind) {
+        for (int i = 0; i < p.stageCount; i++) {
+            StageBlock s = p.stages[i];
+            if (s.kind == kind) return s;
+        }
+        StageBlock empty = new StageBlock();
+        return empty;
+    }
+
+    static String genVertex(ShaderProgram p) {
+        StageBlock s = stage(p, StageKind.VERTEX);
+        String out = "#version 450\n";
+        out = out + "// generated by kopi shader compiler (target: vk)\n";
+        out = out + "// shader " + p.name + " - vertex\n\n";
+        out = out + emitUniforms(p);
+        out = out + emitVertexInputs(p);
+        out = out + emitVertexOutputs(p);
+        out = out + "\nvoid main() {\n";
+        if (s != null) out = out + emitStmts(s);
+        out = out + "}\n";
+        return out;
+    }
+
+    static String genFragment(ShaderProgram p) {
+        StageBlock s = stage(p, StageKind.FRAGMENT);
+        String out = "#version 450\n";
+        out = out + "// generated by kopi shader compiler (target: vk)\n";
+        out = out + "// shader " + p.name + " - fragment\n\n";
+        out = out + emitUniforms(p);
+        out = out + emitFragmentInputs(p);
+        out = out + "layout(location = 0) out vec4 _kopi_fragColor;\n";
+        out = out + "\nvoid main() {\n";
+        if (s != null) out = out + emitStmts(s);
+        out = out + "}\n";
+        return out;
+    }
+}

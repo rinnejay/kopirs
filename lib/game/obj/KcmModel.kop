@@ -1,0 +1,383 @@
+// lib/game/obj/KcmModel.kop — pembaca aset model KCM (Kopi Compiled Model).
+//
+// Satu file .kcm berisi geometri terkuantisasi, material siap pakai, dan
+// tekstur RGBA8 mentah — tanpa teks OBJ/MTL dan tanpa header PNG. Loader
+// tidak perlu mem-parse teks atau men-dekode zlib; hasilnya langsung
+// mengisi Mesh dan di-upload ke GL.
+//
+// Format ditulis oleh tools/pack_kcm.py (KCM v1). Semua little-endian.
+//   Header 64 B, diikuti tabel part (32 B), material (32 B),
+//   tekstur (16 B), blob nama, vertex int16[5], indeks u32, piksel RGBA8.
+//
+// Pemakaian:
+//   ObjModel m = KcmModel.load("assets/kcm/ganghous01_lax.kcm");
+//   if (m != null) m.draw(r3d, model, cam, g, sw, sh);
+
+import File;
+import Net;
+import Str;
+import ObjModel;
+import ObjPart;
+import MtlMaterial;
+import MtlLibrary;
+import Mesh;
+
+class KcmModel {
+    static int u16(uint8[] b, int o) {
+        int lo = (int)b[o] & 255;
+        int hi = (int)b[o + 1] & 255;
+        return lo | (hi << 8);
+    }
+
+    static int u32(uint8[] b, int o) {
+        int b0 = (int)b[o] & 255;
+        int b1 = (int)b[o + 1] & 255;
+        int b2 = (int)b[o + 2] & 255;
+        int b3 = (int)b[o + 3] & 255;
+        int v = b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);
+        return v;
+    }
+
+    static int i16(uint8[] b, int o) {
+        int v = u16(b, o);
+        if (v >= 32768) v = v - 65536;
+        return v;
+    }
+
+    // salin `len` byte dari blob nama menjadi String
+    static String nameAt(uint8[] b, int base, int off, int len) {
+        if (len <= 0) return "";
+        int[] tmp = new int[len];
+        int i = 0;
+        int o = base + off;
+        while (i < len) {
+            tmp[i] = (int)b[o + i] & 255;
+            i = i + 1;
+        }
+        return Net.mkstr(tmp);
+    }
+
+    static boolean tagOk(uint8[] b) {
+        if (b.length < 64) return false;
+        if (((int)b[0] & 255) != 75) return false;   // K
+        if (((int)b[1] & 255) != 67) return false;   // C
+        if (((int)b[2] & 255) != 77) return false;   // M
+        if (((int)b[3] & 255) != 49) return false;   // 1
+        return true;
+    }
+
+    static ObjModel load(String path) {
+        return loadEx(path, 1);
+    }
+
+    // verbose = 0 → tidak mencetak kegagalan (dipakai saat mencoba
+    // beberapa kemungkinan path sebelum fallback).
+    static ObjModel loadEx(String path, int verbose) {
+        uint8[] b = File.readAllB(path);
+        if (tagOk(b) == false) {
+            if (verbose != 0) System.out.println("[KCM] bukan KCM / rusak: " + path);
+            return new ObjModel();      // kosong: partCount == 0
+        }
+        int ver = u16(b, 4);
+        if (ver != 1) {
+            if (verbose != 0) System.out.println("[KCM] versi tidak didukung: " + Str.fromInt(ver));
+            return new ObjModel();
+        }
+        int flags = u16(b, 6);
+        int partCount = u32(b, 8);
+        int matCount = u32(b, 12);
+        int texCount = u32(b, 16);
+        int totalVerts = u32(b, 20);
+        int totalIdx = u32(b, 24);
+        int posScale = u32(b, 28);
+        int uvScale = u32(b, 32);
+        int partOff = u32(b, 36);
+        int matOff = u32(b, 40);
+        int texOff = u32(b, 44);
+        int nameOff = u32(b, 48);
+        int nameLen = u32(b, 52);
+        int vertOff = u32(b, 56);
+        int idxOff = u32(b, 60);
+
+        if (posScale < 1) posScale = 1;
+        if (uvScale < 1) uvScale = 1;
+        float invP = 1.0f / (float)posScale;
+        float invU = 1.0f / (float)uvScale;
+        // flags bit1 = geometri sudah Y-up (dibakar packer baru). File lama
+        // masih Z-up dengan winding/V apa adanya → dikonversi di sini.
+        int legacy = 0;
+        if ((flags & 2) == 0) legacy = 1;
+        // bit2 = geometri sudah unit-box + meta face (normal/pusat/radius)
+        int preNorm = 0;
+        if ((flags & 4) != 0) preNorm = 1;
+        int faceOff = idxOff + totalIdx * 4;
+
+        // ── tekstur: upload RGBA8 mentah, simpan id GL per indeks ──
+        int[] texId = new int[texCount];
+        int ti = 0;
+        while (ti < texCount) {
+            int tb = texOff + ti * 16;
+            int w = u16(b, tb + 8);
+            int h = u16(b, tb + 10);
+            int dataOff = u32(b, tb + 12);
+            // upload langsung dari buffer packed — tanpa int[] per piksel
+            int id = 0;
+            if (w > 0 && h > 0)
+                id = Net.glCreateTexture8(w, h, 0, b, dataOff);
+            if (id > 0) Net.glTexParams(id, 2, 1);
+            texId[ti] = id;
+            ti = ti + 1;
+        }
+
+        // ── material ──
+        MtlMaterial[] mats = new MtlMaterial[matCount];
+        int mi = 0;
+        while (mi < matCount) {
+            int mb = matOff + mi * 32;
+            int nmOff = u32(b, mb);
+            int nmLen = u32(b, mb + 4);
+            MtlMaterial mat = new MtlMaterial();
+            mat.name = nameAt(b, nameOff, nmOff, nmLen);
+            mat.r = (float)((int)b[mb + 8] & 255) / 255.0f;
+            mat.g = (float)((int)b[mb + 9] & 255) / 255.0f;
+            mat.b = (float)((int)b[mb + 10] & 255) / 255.0f;
+            mat.alpha = (float)((int)b[mb + 11] & 255) / 255.0f;
+            mat.kaR = (float)((int)b[mb + 12] & 255) / 255.0f;
+            mat.kaG = (float)((int)b[mb + 13] & 255) / 255.0f;
+            mat.kaB = (float)((int)b[mb + 14] & 255) / 255.0f;
+            mat.ksR = (float)((int)b[mb + 16] & 255) / 255.0f;
+            mat.ksG = (float)((int)b[mb + 17] & 255) / 255.0f;
+            mat.ksB = (float)((int)b[mb + 18] & 255) / 255.0f;
+            mat.shininess = (float)((int)b[mb + 19] & 255) / 100.0f;
+            mat.illum = (int)b[mb + 20] & 255;
+            int hasTex = (int)b[mb + 21] & 255;
+            int texIdx = u16(b, mb + 22);
+            if (hasTex != 0 && texIdx < texCount) {
+                mat.texKd = texId[texIdx];
+                mat.texKdName = "tex/" + Str.fromInt(texIdx) + ".rgba8";
+            }
+            mats[mi] = mat;
+            mi = mi + 1;
+        }
+
+        // ── part / mesh ──
+        ObjModel mdl = new ObjModel();
+        int pi = 0;
+        int facesTotal = 0;
+        while (pi < partCount) {
+            int pb = partOff + pi * 32;
+            int nmOff = u32(b, pb);
+            int nmLen = u32(b, pb + 4);
+            int firstV = u32(b, pb + 8);
+            int vc = u32(b, pb + 12);
+            int firstI = u32(b, pb + 16);
+            int ic = u32(b, pb + 20);
+            int matIndex = u16(b, pb + 24);
+            String pname = nameAt(b, nameOff, nmOff, nmLen);
+
+            Mesh mesh = new Mesh();
+            mesh.vCap = vc > 0 ? vc : 1;
+            mesh.vCount = vc;
+            mesh.vx = new float[mesh.vCap];
+            mesh.vy = new float[mesh.vCap];
+            mesh.vz = new float[mesh.vCap];
+            mesh.vu = new float[mesh.vCap];
+            mesh.vv = new float[mesh.vCap];
+            mesh.hasUV = flags & 1;
+
+            float mnx = 0.0f; float mny = 0.0f; float mnz = 0.0f;
+            float mxx = 0.0f; float mxy = 0.0f; float mxz = 0.0f;
+            int vi = 0;
+            while (vi < vc) {
+                int o = vertOff + (firstV + vi) * 10;
+                // baca i16 inline: helper per-vertex terlalu mahal di VM
+                int q0 = ((int)b[o] & 255) | (((int)b[o + 1] & 255) << 8);
+                int q1 = ((int)b[o + 2] & 255) | (((int)b[o + 3] & 255) << 8);
+                int q2 = ((int)b[o + 4] & 255) | (((int)b[o + 5] & 255) << 8);
+                int q3 = ((int)b[o + 6] & 255) | (((int)b[o + 7] & 255) << 8);
+                int q4 = ((int)b[o + 8] & 255) | (((int)b[o + 9] & 255) << 8);
+                if (q0 >= 32768) q0 = q0 - 65536;
+                if (q1 >= 32768) q1 = q1 - 65536;
+                if (q2 >= 32768) q2 = q2 - 65536;
+                if (q3 >= 32768) q3 = q3 - 65536;
+                if (q4 >= 32768) q4 = q4 - 65536;
+                float x = (float)q0 * invP;
+                float y = (float)q1 * invP;
+                float z = (float)q2 * invP;
+                float u = (float)q3 * invU;
+                float v = (float)q4 * invU;
+                if (legacy == 1) {
+                    // Z-up -> Y-up + balik V (konvensi ObjReader)
+                    float ry = z;
+                    z = 0.0f - y;
+                    y = ry;
+                    v = 1.0f - v;
+                }
+                mesh.vx[vi] = x;
+                mesh.vy[vi] = y;
+                mesh.vz[vi] = z;
+                mesh.vu[vi] = u;
+                mesh.vv[vi] = v;
+                if (vi == 0) {
+                    mnx = x; mxx = x;
+                    mny = y; mxy = y;
+                    mnz = z; mxz = z;
+                } else {
+                    if (x < mnx) mnx = x;
+                    if (x > mxx) mxx = x;
+                    if (y < mny) mny = y;
+                    if (y > mxy) mxy = y;
+                    if (z < mnz) mnz = z;
+                    if (z > mxz) mxz = z;
+                }
+                vi = vi + 1;
+            }
+            mesh.bMinX = mnx; mesh.bMinY = mny; mesh.bMinZ = mnz;
+            mesh.bMaxX = mxx; mesh.bMaxY = mxy; mesh.bMaxZ = mxz;
+            mesh.boundsInit = 1;
+
+            int fc = ic / 3;
+            mesh.fCap = fc > 0 ? fc : 1;
+            mesh.fCount = fc;
+            mesh.fIdx = new int[ic > 0 ? ic : 1];
+            mesh.fStart = new int[mesh.fCap];
+            mesh.fLen = new int[mesh.fCap];
+            mesh.fnx = new float[mesh.fCap];
+            mesh.fny = new float[mesh.fCap];
+            mesh.fnz = new float[mesh.fCap];
+            mesh.fcx = new float[mesh.fCap];
+            mesh.fcy = new float[mesh.fCap];
+            mesh.fcz = new float[mesh.fCap];
+            mesh.frad2 = new float[mesh.fCap];
+
+            int k = 0;
+            if (legacy == 1) {
+                // balik winding (a,b,c) -> (a,c,b)
+                while (k + 2 < ic) {
+                    int oa = idxOff + (firstI + k) * 4;
+                    int ob = oa + 8;
+                    int ia = ((int)b[oa] & 255) | (((int)b[oa + 1] & 255) << 8)
+                        | (((int)b[oa + 2] & 255) << 16)
+                        | (((int)b[oa + 3] & 255) << 24);
+                    int ib = ((int)b[oa + 4] & 255) | (((int)b[oa + 5] & 255) << 8)
+                        | (((int)b[oa + 6] & 255) << 16)
+                        | (((int)b[oa + 7] & 255) << 24);
+                    int ic2 = ((int)b[ob] & 255) | (((int)b[ob + 1] & 255) << 8)
+                        | (((int)b[ob + 2] & 255) << 16)
+                        | (((int)b[ob + 3] & 255) << 24);
+                    mesh.fIdx[k] = ia;
+                    mesh.fIdx[k + 1] = ic2;
+                    mesh.fIdx[k + 2] = ib;
+                    k = k + 3;
+                }
+            } else {
+                while (k < ic) {
+                    int o = idxOff + (firstI + k) * 4;
+                    mesh.fIdx[k] = ((int)b[o] & 255) | (((int)b[o + 1] & 255) << 8)
+                        | (((int)b[o + 2] & 255) << 16)
+                        | (((int)b[o + 3] & 255) << 24);
+                    k = k + 1;
+                }
+            }
+            int f = 0;
+            while (f < fc) {
+                mesh.fStart[f] = f * 3;
+                mesh.fLen[f] = 3;
+                f = f + 1;
+            }
+            f = 0;
+            if (preNorm != 0) {
+                int mfo = faceOff + (firstI / 3) * 20;
+                while (f < fc) {
+                    int mo = mfo + f * 20;
+                    int a0 = ((int)b[mo] & 255) | (((int)b[mo + 1] & 255) << 8);
+                    int a1 = ((int)b[mo + 2] & 255) | (((int)b[mo + 3] & 255) << 8);
+                    int a2 = ((int)b[mo + 4] & 255) | (((int)b[mo + 5] & 255) << 8);
+                    int a3 = ((int)b[mo + 6] & 255) | (((int)b[mo + 7] & 255) << 8);
+                    int a4 = ((int)b[mo + 8] & 255) | (((int)b[mo + 9] & 255) << 8);
+                    int a5 = ((int)b[mo + 10] & 255) | (((int)b[mo + 11] & 255) << 8);
+                    if (a0 >= 32768) a0 = a0 - 65536;
+                    if (a1 >= 32768) a1 = a1 - 65536;
+                    if (a2 >= 32768) a2 = a2 - 65536;
+                    if (a3 >= 32768) a3 = a3 - 65536;
+                    if (a4 >= 32768) a4 = a4 - 65536;
+                    if (a5 >= 32768) a5 = a5 - 65536;
+                    int r2q = ((int)b[mo + 12] & 255)
+                        | (((int)b[mo + 13] & 255) << 8)
+                        | (((int)b[mo + 14] & 255) << 16)
+                        | (((int)b[mo + 15] & 255) << 24);
+                    mesh.fnx[f] = (float)a0 / 32767.0f;
+                    mesh.fny[f] = (float)a1 / 32767.0f;
+                    mesh.fnz[f] = (float)a2 / 32767.0f;
+                    mesh.fcx[f] = (float)a3 / 16384.0f;
+                    mesh.fcy[f] = (float)a4 / 16384.0f;
+                    mesh.fcz[f] = (float)a5 / 16384.0f;
+                    mesh.frad2[f] = (float)r2q / 100000.0f;
+                    f = f + 1;
+                }
+            } else {
+                while (f < fc) {
+                    mesh.computeNormal(f);
+                    mesh.computeBounds(f);
+                    f = f + 1;
+                }
+            }
+            mesh.buildZBuckets();
+
+            MtlLibrary lib = mdl.materials;
+            MtlMaterial pmat = lib.defaultMat;
+            if (matIndex < matCount) pmat = mats[matIndex];
+
+            ObjPart part = new ObjPart(pname, "", pmat.name, pmat);
+            part.mesh = mesh;
+            part.next = mdl.head;
+            ObjPart tail = mdl.tail;
+            tail.next = part;
+            mdl.tail = part;
+            mdl.partCount = mdl.partCount + 1;
+            facesTotal = facesTotal + fc;
+            pi = pi + 1;
+        }
+
+        mdl.totalVertices = totalVerts;
+        mdl.totalFaces = facesTotal;
+        mdl.hasTexCoords = flags & 1;
+        // normal sudah dihitung (meta atau loop) → jangan ulang Newell
+        mdl.normalsReady = 1;
+        if (preNorm != 0) mdl.preNorm = 1;
+        mdl.recomputeBounds();
+        System.out.println("[KCM] " + path + ": " + Str.fromInt(partCount)
+            + " part, " + Str.fromInt(facesTotal) + " face, "
+            + Str.fromInt(texCount) + " tekstur");
+        return mdl;
+    }
+
+    // Gabungkan seluruh part `src` ke ujung `dst`. Dipakai mode "1 KCM =
+    // 1 part": tiap file hanya berisi satu part, lalu runtime menyatukannya
+    // kembali menjadi satu model (tanpa offset indeks — tiap part punya
+    // Mesh sendiri, jadi cukup menyambung linked list).
+    static void merge(ObjModel dst, ObjModel src) {
+        if (dst == null || src == null) return;
+        if (src.partCount == 0) return;
+        ObjPart p = src.head.next;
+        while (p != src.head) {
+            ObjPart pn = p.next;
+            p.next = dst.head;
+            ObjPart tail = dst.tail;
+            tail.next = p;
+            dst.tail = p;
+            dst.partCount = dst.partCount + 1;
+            p = pn;
+        }
+        dst.totalVertices = dst.totalVertices + src.totalVertices;
+        dst.totalFaces = dst.totalFaces + src.totalFaces;
+        if (src.hasTexCoords != 0) dst.hasTexCoords = 1;
+        if (src.hasVertexNormals != 0) dst.hasVertexNormals = 1;
+        if (src.hasVertexColors != 0) dst.hasVertexColors = 1;
+        // kosongkan src supaya part tidak dimiliki dua model
+        src.head.next = src.head;
+        src.tail = src.head;
+        src.partCount = 0;
+        dst.recomputeBounds();
+    }
+}

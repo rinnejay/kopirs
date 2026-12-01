@@ -1,0 +1,17 @@
+// audio/Audio.kop — re-export modul audio (Fase 10).
+
+import AudioEngine;
+import AudioClip;
+import Sound;
+import Music;
+import AudioListener;
+import AudioSource;
+import Mixer;
+import AudioBackend;
+import NullAudioBackend;
+import OpenSLBackend;
+import OpenALBackend;
+
+class Audio {
+    static int VERSION() { return 1; }
+}

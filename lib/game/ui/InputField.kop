@@ -1,0 +1,54 @@
+// ui/InputField.kop — kolom teks (Fase 8).
+//
+// Penyuntingan ASCII: karakter dipetakan lewat tabel agar tidak butuh
+// konversi int→String (tidak ada di Kopi).
+
+import Widget;
+import Str;
+import Color;
+
+class InputField {
+    static String chars() {
+        return " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+    }
+
+    static Widget make(String placeholder, int maxLen) {
+        Widget w = Widget.make(Widget.INPUT());
+        w.text = "";
+        w.tooltip = placeholder;
+        w.maxLen = maxLen;
+        w.width = 180.0f;
+        w.height = 30.0f;
+        w.bgColor = Color.rgb(24, 26, 31);
+        w.textColor = Color.rgb(235, 235, 235);
+        w.borderColor = Color.rgb(90, 96, 108);
+        w.focusable = true;
+        return w;
+    }
+
+    static void focus(Widget w) { w.focused = true; }
+    static void blur(Widget w) { w.focused = false; }
+
+    static boolean typeChar(Widget w, int c) {
+        if (w.focused == false) return false;
+        if (c < 32 || c > 126) return false;
+        int maxLen = w.maxLen;
+        if (w.text.length >= maxLen) return false;
+        String tbl = InputField.chars();
+        String add = Str.sub(tbl, c - 32, 1);
+        w.text = w.text + add;
+        return true;
+    }
+
+    static boolean backspace(Widget w) {
+        if (w.focused == false) return false;
+        if (w.text.length == 0) return false;
+        w.text = Str.sub(w.text, 0, w.text.length - 1);
+        return true;
+    }
+
+    static void clear(Widget w) { w.text = ""; }
+    static void submit(Widget w) { w.clicked = 1; }
+    static boolean submitted(Widget w) { return w.clicked != 0; }
+    static int length(Widget w) { return w.text.length; }
+}

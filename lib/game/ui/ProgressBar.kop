@@ -1,0 +1,47 @@
+// ui/ProgressBar.kop — batang progres read-only (Fase 8).
+
+import Widget;
+import Color;
+
+class ProgressBar {
+    static float clampf(float v, float lo, float hi) {
+        if (v < lo) return lo;
+        if (v > hi) return hi;
+        return v;
+    }
+
+    static Widget make(float lo, float hi, float initial) {
+        Widget w = Widget.make(Widget.PROGRESS());
+        if (hi <= lo) hi = lo + 0.0001f;
+        w.minValue = lo;
+        w.maxValue = hi;
+        w.value = ProgressBar.clampf(initial, lo, hi);
+        w.width = 160.0f;
+        w.height = 8.0f;
+        w.bgColor = Color.rgb(50, 54, 62);
+        w.textColor = Color.rgb(70, 140, 240);
+        w.borderColor = 0;
+        w.focusable = false;
+        return w;
+    }
+
+    static void setRange(Widget w, float lo, float hi) {
+        if (hi <= lo) hi = lo + 0.0001f;
+        w.minValue = lo;
+        w.maxValue = hi;
+        w.value = ProgressBar.clampf(w.value, lo, hi);
+    }
+
+    static void setValue(Widget w, float v) {
+        w.value = ProgressBar.clampf(v, w.minValue, w.maxValue);
+    }
+
+    static float value(Widget w) { return w.value; }
+
+    // 0..1 untuk lebar isi
+    static float progress(Widget w) {
+        float span = w.maxValue - w.minValue;
+        if (span <= 0.0f) return 0.0f;
+        return (w.value - w.minValue) / span;
+    }
+}

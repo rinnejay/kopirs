@@ -1,0 +1,66 @@
+// physics/2d/Contact2D.kop — satu kontak hasil narrow phase (Fase 7).
+//
+// Kontak disimpan SOA di PhysicsWorld2D; objek ini dipakai NarrowPhase
+// untuk mengisi hasil (normal, penetrasi, titik) lalu disalin ke world.
+
+class Contact2D {
+    int a;
+    int b;
+    float normalX;
+    float normalY;
+    float penetration;
+    float pointX;
+    float pointY;
+    float restitution;
+    float friction;
+    float normalImpulse;
+    float tangentImpulse;
+    float relVX;
+    float relVY;
+    int touching;
+
+    Contact2D() {
+        this.a = -1;
+        this.b = -1;
+        this.normalX = 0.0f;
+        this.normalY = 1.0f;
+        this.penetration = 0.0f;
+        this.pointX = 0.0f;
+        this.pointY = 0.0f;
+        this.restitution = 0.0f;
+        this.friction = 0.6f;
+        this.normalImpulse = 0.0f;
+        this.tangentImpulse = 0.0f;
+        this.relVX = 0.0f;
+        this.relVY = 0.0f;
+        this.touching = 0;
+    }
+
+    void reset() {
+        this.a = -1;
+        this.b = -1;
+        this.normalX = 0.0f;
+        this.normalY = 1.0f;
+        this.penetration = 0.0f;
+        this.pointX = 0.0f;
+        this.pointY = 0.0f;
+        this.normalImpulse = 0.0f;
+        this.tangentImpulse = 0.0f;
+        this.touching = 0;
+    }
+
+    void setBodies(int ia, int ib) { this.a = ia; this.b = ib; }
+    void setNormal(float nx, float ny) { this.normalX = nx; this.normalY = ny; }
+    void setPoint(float px, float py) { this.pointX = px; this.pointY = py; }
+    void setPenetration(float p) { this.penetration = p; }
+    void setTouching(int t) { this.touching = t; }
+
+    boolean isTouching() { return this.touching != 0; }
+
+    // kecepatan relatif titik kontak terhadap normal
+    float normalVelocity(float vax, float vay, float vbx, float vby) {
+        float rx = vbx - vax;
+        float ry = vby - vay;
+        return rx * this.normalX + ry * this.normalY;
+    }
+}

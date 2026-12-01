@@ -1,0 +1,1117 @@
+// physics/2d/PhysicsWorld2D.kop — dunia fisika 2D (Fase 7).
+//
+// Pipeline per step:
+//   1. integrasi gaya (gravitasi + force/torque + damping)
+//   2. broad phase SAP → pasangan AABB
+//   3. narrow phase SAT/lingkaran → kontak
+//   4. solver sequential impulse (normal + gesekan, N iterasi)
+//   5. integrasi posisi
+//   6. koreksi posisi (Baumgarte)
+//   7. joint (distance/revolute/prismatic/motor)
+//   8. tidur (sleep) untuk body lambat
+//
+// Semua state body disimpan SOA (Kopi tanpa array-of-class) sehingga
+// deterministik dan tanpa alokasi per step.
+
+import Vec2;
+import Rect;
+import Math2D;
+import Body2D;
+import Contact2D;
+import BroadPhase;
+import NarrowPhase;
+import Shape2D;
+import Solver2D;
+import Joint2D;
+import JointType;
+
+class PhysicsWorld2D {
+    Vec2 gravity;
+    Solver2D solver;
+    BroadPhase broad;
+    Contact2D scratch;
+    Shape2D sa;
+    Shape2D sb;
+    int velocityIterations;
+    int positionIterations;
+    int subStepping;
+    int seed;
+
+    int cap;
+    int slotCount;
+    int liveCount;
+    int[] alive;
+    int[] freeList;
+    int freeCount;
+
+    int[] btype;
+    float[] bpx;
+    float[] bpy;
+    float[] brota;
+    float[] bvx;
+    float[] bvy;
+    float[] bav;
+    float[] bfx;
+    float[] bfy;
+    float[] btorque;
+    float[] bmass;
+    float[] binvmass;
+    float[] binertia;
+    float[] binvinertia;
+    float[] bld;
+    float[] bad;
+    float[] bgs;
+    float[] brest;
+    float[] bfric;
+    int[] bshape;
+    float[] brad;
+    float[] bhw;
+    float[] bhh;
+    float[] bpolyX;
+    float[] bpolyY;
+    int[] bpolyN;
+    int[] bbullet;
+    int[] bsleep;
+    float[] bsleepT;
+    int[] bgroup;
+    int[] bmask;
+
+    // scratch
+    float[] aminX;
+    float[] aminY;
+    float[] amaxX;
+    float[] amaxY;
+    int[] compactId;
+    int[] compactGroup;
+    int[] compactMask;
+    float[] camX;
+    float[] camY;
+    float[] caxX;
+    float[] caxY;
+    int compactN;
+    float[] pvx;
+    float[] pvy;
+
+    // kontak (SOA)
+    int contactCount;
+    int contactCap;
+    int[] cA;
+    int[] cB;
+    float[] cnx;
+    float[] cny;
+    float[] cpen;
+    float[] cpx;
+    float[] cpy;
+    float[] cjn;
+    float[] cjt;
+    float[] crest;
+    float[] cfric;
+    float[] cbias;
+
+    // joint (SOA)
+    int jointCount;
+    int jointCap;
+    int[] jType;
+    int[] jA;
+    int[] jB;
+    float[] jAnchAX;
+    float[] jAnchAY;
+    float[] jAnchBX;
+    float[] jAnchBY;
+    float[] jRest;
+    float[] jStiff;
+    float[] jDamp;
+    float[] jAxisX;
+    float[] jAxisY;
+    float[] jMotorSpeed;
+    float[] jMaxForce;
+    int[] jEnableMotor;
+
+    int steps;
+    int pairsTested;
+    int contactsFound;
+    int sleepingCount;
+    int jointSolved;
+
+    PhysicsWorld2D() {
+        this.gravity = Vec2.from(0.0f, -9.81f);
+        this.solver = new Solver2D();
+        this.broad = new BroadPhase(256);
+        this.scratch = new Contact2D();
+        this.sa = new Shape2D();
+        this.sb = new Shape2D();
+        this.velocityIterations = 8;
+        this.positionIterations = 3;
+        this.subStepping = 0;
+        this.seed = 0;
+        this.cap = 256;
+        this.slotCount = 0;
+        this.liveCount = 0;
+        this.alive = new int[this.cap + 1];
+        this.freeList = new int[this.cap + 1];
+        this.freeCount = 0;
+        this.btype = new int[this.cap + 1];
+        this.bpx = new float[this.cap + 1];
+        this.bpy = new float[this.cap + 1];
+        this.brota = new float[this.cap + 1];
+        this.bvx = new float[this.cap + 1];
+        this.bvy = new float[this.cap + 1];
+        this.bav = new float[this.cap + 1];
+        this.bfx = new float[this.cap + 1];
+        this.bfy = new float[this.cap + 1];
+        this.btorque = new float[this.cap + 1];
+        this.bmass = new float[this.cap + 1];
+        this.binvmass = new float[this.cap + 1];
+        this.binertia = new float[this.cap + 1];
+        this.binvinertia = new float[this.cap + 1];
+        this.bld = new float[this.cap + 1];
+        this.bad = new float[this.cap + 1];
+        this.bgs = new float[this.cap + 1];
+        this.brest = new float[this.cap + 1];
+        this.bfric = new float[this.cap + 1];
+        this.bshape = new int[this.cap + 1];
+        this.brad = new float[this.cap + 1];
+        this.bhw = new float[this.cap + 1];
+        this.bhh = new float[this.cap + 1];
+        this.bpolyX = new float[(this.cap + 1) * 8];
+        this.bpolyY = new float[(this.cap + 1) * 8];
+        this.bpolyN = new int[this.cap + 1];
+        this.bbullet = new int[this.cap + 1];
+        this.bsleep = new int[this.cap + 1];
+        this.bsleepT = new float[this.cap + 1];
+        this.bgroup = new int[this.cap + 1];
+        this.bmask = new int[this.cap + 1];
+        this.aminX = new float[this.cap + 1];
+        this.aminY = new float[this.cap + 1];
+        this.amaxX = new float[this.cap + 1];
+        this.amaxY = new float[this.cap + 1];
+        this.compactId = new int[this.cap + 1];
+        this.compactGroup = new int[this.cap + 1];
+        this.compactMask = new int[this.cap + 1];
+        this.camX = new float[this.cap + 1];
+        this.camY = new float[this.cap + 1];
+        this.caxX = new float[this.cap + 1];
+        this.caxY = new float[this.cap + 1];
+        this.compactN = 0;
+        this.pvx = new float[16];
+        this.pvy = new float[16];
+        this.contactCap = 512;
+        this.contactCount = 0;
+        this.cA = new int[512];
+        this.cB = new int[512];
+        this.cnx = new float[512];
+        this.cny = new float[512];
+        this.cpen = new float[512];
+        this.cpx = new float[512];
+        this.cpy = new float[512];
+        this.cjn = new float[512];
+        this.cjt = new float[512];
+        this.crest = new float[512];
+        this.cfric = new float[512];
+        this.cbias = new float[512];
+        this.jointCap = 64;
+        this.jointCount = 0;
+        this.jType = new int[64];
+        this.jA = new int[64];
+        this.jB = new int[64];
+        this.jAnchAX = new float[64];
+        this.jAnchAY = new float[64];
+        this.jAnchBX = new float[64];
+        this.jAnchBY = new float[64];
+        this.jRest = new float[64];
+        this.jStiff = new float[64];
+        this.jDamp = new float[64];
+        this.jAxisX = new float[64];
+        this.jAxisY = new float[64];
+        this.jMotorSpeed = new float[64];
+        this.jMaxForce = new float[64];
+        this.jEnableMotor = new int[64];
+        this.steps = 0;
+        this.contactsFound = 0;
+        this.sleepingCount = 0;
+        this.jointSolved = 0;
+    }
+
+    // ── konfigurasi ──────────────────────────────────────────────
+
+    void setGravity(float gx, float gy) { this.gravity = Vec2.from(gx, gy); }
+    void setIterations(int vel, int pos) {
+        if (vel > 0) this.velocityIterations = vel;
+        if (pos > 0) this.positionIterations = pos;
+        Solver2D s = this.solver;
+        s.setIterations(vel, pos);
+    }
+    void setSeed(int s) { this.seed = s; }
+    int getSeed() { return this.seed; }
+    void setSubStepping(int on) { this.subStepping = on != 0 ? 1 : 0; }
+
+    // ── kelola body ──────────────────────────────────────────────
+
+    void grow() {
+        int nc = this.cap * 2;
+        this.alive = this.growI(this.alive, nc);
+        this.freeList = this.growI(this.freeList, nc);
+        this.btype = this.growI(this.btype, nc);
+        this.bshape = this.growI(this.bshape, nc);
+        this.bpolyN = this.growI(this.bpolyN, nc);
+        this.bbullet = this.growI(this.bbullet, nc);
+        this.bsleep = this.growI(this.bsleep, nc);
+        this.bgroup = this.growI(this.bgroup, nc);
+        this.bmask = this.growI(this.bmask, nc);
+        this.compactId = this.growI(this.compactId, nc);
+        this.compactGroup = this.growI(this.compactGroup, nc);
+        this.compactMask = this.growI(this.compactMask, nc);
+        this.camX = this.growF(this.camX, nc);
+        this.camY = this.growF(this.camY, nc);
+        this.caxX = this.growF(this.caxX, nc);
+        this.caxY = this.growF(this.caxY, nc);
+        this.bpx = this.growF(this.bpx, nc);
+        this.bpy = this.growF(this.bpy, nc);
+        this.brota = this.growF(this.brota, nc);
+        this.bvx = this.growF(this.bvx, nc);
+        this.bvy = this.growF(this.bvy, nc);
+        this.bav = this.growF(this.bav, nc);
+        this.bfx = this.growF(this.bfx, nc);
+        this.bfy = this.growF(this.bfy, nc);
+        this.btorque = this.growF(this.btorque, nc);
+        this.bmass = this.growF(this.bmass, nc);
+        this.binvmass = this.growF(this.binvmass, nc);
+        this.binertia = this.growF(this.binertia, nc);
+        this.binvinertia = this.growF(this.binvinertia, nc);
+        this.bld = this.growF(this.bld, nc);
+        this.bad = this.growF(this.bad, nc);
+        this.bgs = this.growF(this.bgs, nc);
+        this.brest = this.growF(this.brest, nc);
+        this.bfric = this.growF(this.bfric, nc);
+        this.brad = this.growF(this.brad, nc);
+        this.bhw = this.growF(this.bhw, nc);
+        this.bhh = this.growF(this.bhh, nc);
+        this.bsleepT = this.growF(this.bsleepT, nc);
+        this.aminX = this.growF(this.aminX, nc);
+        this.aminY = this.growF(this.aminY, nc);
+        this.amaxX = this.growF(this.amaxX, nc);
+        this.amaxY = this.growF(this.amaxY, nc);
+        float[] nx = new float[nc * 8];
+        float[] ny = new float[nc * 8];
+        int i = 0;
+        while (i < this.cap * 8) { nx[i] = this.bpolyX[i]; ny[i] = this.bpolyY[i]; i = i + 1; }
+        this.bpolyX = nx;
+        this.bpolyY = ny;
+        this.cap = nc;
+    }
+
+    int[] growI(int[] a, int nc) {
+        int[] n = new int[nc + 1];
+        int i = 0;
+        while (i < a.length) { n[i] = a[i]; i = i + 1; }
+        return n;
+    }
+
+    float[] growF(float[] a, int nc) {
+        float[] n = new float[nc + 1];
+        int i = 0;
+        while (i < a.length) { n[i] = a[i]; i = i + 1; }
+        return n;
+    }
+
+    int allocSlot() {
+        if (this.freeCount > 0) {
+            this.freeCount = this.freeCount - 1;
+            return this.freeList[this.freeCount];
+        }
+        if (this.slotCount >= this.cap) this.grow();
+        this.slotCount = this.slotCount + 1;
+        return this.slotCount;
+    }
+
+    // tambah body dari deskriptor; return id (>=1)
+    int addBody(Body2D b) {
+        int id = this.allocSlot();
+        this.alive[id] = 1;
+        this.liveCount = this.liveCount + 1;
+        this.btype[id] = b.type;
+        this.bpx[id] = b.position.x;
+        this.bpy[id] = b.position.y;
+        this.brota[id] = b.rotation;
+        this.bvx[id] = b.velocity.x;
+        this.bvy[id] = b.velocity.y;
+        this.bav[id] = b.angularVelocity;
+        this.bfx[id] = 0.0f;
+        this.bfy[id] = 0.0f;
+        this.btorque[id] = 0.0f;
+        this.bmass[id] = b.mass;
+        this.binvmass[id] = b.type == 0 ? 0.0f : b.invMass;
+        this.binertia[id] = b.inertia;
+        this.binvinertia[id] = b.type == 0 ? 0.0f : b.invInertia;
+        this.bld[id] = b.linearDamping;
+        this.bad[id] = b.angularDamping;
+        this.bgs[id] = b.gravityScale;
+        this.brest[id] = b.restitution;
+        this.bfric[id] = b.friction;
+        this.bshape[id] = b.shape;
+        this.brad[id] = b.radius;
+        this.bhw[id] = b.halfW;
+        this.bhh[id] = b.halfH;
+        this.bpolyN[id] = b.polyCount;
+        int base = id * 8;
+        int i = 0;
+        while (i < b.polyCount && i < 8) {
+            this.bpolyX[base + i] = b.polyX[i];
+            this.bpolyY[base + i] = b.polyY[i];
+            i = i + 1;
+        }
+        this.bbullet[id] = b.isBullet;
+        this.bsleep[id] = 0;
+        this.bsleepT[id] = 0.0f;
+        this.bgroup[id] = b.group;
+        this.bmask[id] = b.mask;
+        return id;
+    }
+
+    int addCircle(float x, float y, float r, float mass) {
+        Body2D b = Body2D.circle(x, y, r, mass);
+        if (mass <= 0.0f) b.setStatic();
+        return this.addBody(b);
+    }
+
+    int addBox(float x, float y, float hw, float hh, float mass) {
+        Body2D b = Body2D.box(x, y, hw, hh, mass);
+        if (mass <= 0.0f) b.setStatic();
+        return this.addBody(b);
+    }
+
+    int addStaticBox(float x, float y, float hw, float hh) {
+        Body2D b = Body2D.box(x, y, hw, hh, 0.0f);
+        b.setStatic();
+        return this.addBody(b);
+    }
+
+    int addPolygon(float x, float y, float[] vx, float[] vy, int n, float mass) {
+        Body2D b = Body2D.polygon(x, y, vx, vy, n, mass);
+        return this.addBody(b);
+    }
+
+    // hapus body (slot ditandai mati, id tidak dipakai ulang sampai ada add)
+    int removeBody(int id) {
+        if (id < 1 || id > this.slotCount || this.alive[id] == 0) return -1;
+        this.alive[id] = 0;
+        this.liveCount = this.liveCount - 1;
+        this.freeList[this.freeCount] = id;
+        this.freeCount = this.freeCount + 1;
+        return 0;
+    }
+
+    boolean aliveAt(int id) { return id >= 1 && id <= this.slotCount && this.alive[id] != 0; }
+    int bodyCount() { return this.liveCount; }
+    int slotCapacity() { return this.cap; }
+    int slotCountNow() { return this.slotCount; }
+
+    // sinkronkan hasil fisika ke deskriptor (untuk dibaca pemanggil)
+    void syncBody(Body2D b, int id) {
+        if (!this.aliveAt(id)) return;
+        b.type = this.btype[id];
+        b.position = Vec2.from(this.bpx[id], this.bpy[id]);
+        b.rotation = this.brota[id];
+        b.velocity = Vec2.from(this.bvx[id], this.bvy[id]);
+        b.angularVelocity = this.bav[id];
+        b.mass = this.bmass[id];
+        b.invMass = this.binvmass[id];
+        b.restitution = this.brest[id];
+        b.friction = this.bfric[id];
+        b.isSleeping = this.bsleep[id];
+    }
+
+    // ── akses cepat ──────────────────────────────────────────────
+
+    float x(int id) { return this.bpx[id]; }
+    float y(int id) { return this.bpy[id]; }
+    float angle(int id) { return this.brota[id]; }
+    float vx(int id) { return this.bvx[id]; }
+    float vy(int id) { return this.bvy[id]; }
+    float angularVelocity(int id) { return this.bav[id]; }
+    float mass(int id) { return this.bmass[id]; }
+    float radius(int id) { return this.brad[id]; }
+    int shapeOf(int id) { return this.bshape[id]; }
+    int typeOf(int id) { return this.btype[id]; }
+    boolean isSleeping(int id) { return this.bsleep[id] != 0; }
+
+    void setPosition(int id, float px, float py) {
+        if (!this.aliveAt(id)) return;
+        this.bpx[id] = px;
+        this.bpy[id] = py;
+        this.wake(id);
+    }
+    void setVelocity(int id, float vx, float vy) {
+        if (!this.aliveAt(id)) return;
+        this.bvx[id] = vx;
+        this.bvy[id] = vy;
+        this.wake(id);
+    }
+    void setAngularVelocity(int id, float w) {
+        if (!this.aliveAt(id)) return;
+        this.bav[id] = w;
+        this.wake(id);
+    }
+    void setRotation(int id, float rad) {
+        if (!this.aliveAt(id)) return;
+        this.brota[id] = rad;
+        this.wake(id);
+    }
+    void setRestitution(int id, float e) { if (this.aliveAt(id)) this.brest[id] = e; }
+    void setFriction(int id, float f) { if (this.aliveAt(id)) this.bfric[id] = f; }
+    void setGravityScale(int id, float g) { if (this.aliveAt(id)) this.bgs[id] = g; }
+    void setBullet(int id, int on) { if (this.aliveAt(id)) this.bbullet[id] = on != 0 ? 1 : 0; }
+    void setGroup(int id, int g) { if (this.aliveAt(id)) this.bgroup[id] = g; }
+    void setMask(int id, int m) { if (this.aliveAt(id)) this.bmask[id] = m; }
+
+    void applyForceTo(int id, float fx, float fy) {
+        if (!this.aliveAt(id) || this.btype[id] != 2) return;
+        this.bfx[id] = this.bfx[id] + fx;
+        this.bfy[id] = this.bfy[id] + fy;
+        this.wake(id);
+    }
+
+    void applyTorqueTo(int id, float t) {
+        if (!this.aliveAt(id) || this.btype[id] != 2) return;
+        this.btorque[id] = this.btorque[id] + t;
+        this.wake(id);
+    }
+
+    void applyImpulseTo(int id, float ix, float iy) {
+        if (!this.aliveAt(id) || this.binvmass[id] == 0.0f) return;
+        this.bvx[id] = this.bvx[id] + ix * this.binvmass[id];
+        this.bvy[id] = this.bvy[id] + iy * this.binvmass[id];
+        this.wake(id);
+    }
+
+    void wake(int id) {
+        if (!this.aliveAt(id)) return;
+        this.bsleep[id] = 0;
+        this.bsleepT[id] = 0.0f;
+    }
+
+    // ── joint ────────────────────────────────────────────────────
+
+    int addJoint(Joint2D j) {
+        if (this.jointCount >= this.jointCap) this.growJoints();
+        int i = this.jointCount;
+        this.jType[i] = j.type;
+        this.jA[i] = j.bodyA;
+        this.jB[i] = j.bodyB;
+        this.jAnchAX[i] = j.anchorAX;
+        this.jAnchAY[i] = j.anchorAY;
+        this.jAnchBX[i] = j.anchorBX;
+        this.jAnchBY[i] = j.anchorBY;
+        this.jRest[i] = j.restLength;
+        this.jStiff[i] = j.stiffness;
+        this.jDamp[i] = j.damping;
+        this.jAxisX[i] = j.axisX;
+        this.jAxisY[i] = j.axisY;
+        this.jMotorSpeed[i] = j.motorSpeed;
+        this.jMaxForce[i] = j.maxMotorForce;
+        this.jEnableMotor[i] = j.enableMotor;
+        this.jointCount = this.jointCount + 1;
+        return i;
+    }
+
+    void growJoints() {
+        int nc = this.jointCap * 2;
+        this.jType = this.growI(this.jType, nc);
+        this.jA = this.growI(this.jA, nc);
+        this.jB = this.growI(this.jB, nc);
+        this.jEnableMotor = this.growI(this.jEnableMotor, nc);
+        this.jAnchAX = this.growF(this.jAnchAX, nc);
+        this.jAnchAY = this.growF(this.jAnchAY, nc);
+        this.jAnchBX = this.growF(this.jAnchBX, nc);
+        this.jAnchBY = this.growF(this.jAnchBY, nc);
+        this.jRest = this.growF(this.jRest, nc);
+        this.jStiff = this.growF(this.jStiff, nc);
+        this.jDamp = this.growF(this.jDamp, nc);
+        this.jAxisX = this.growF(this.jAxisX, nc);
+        this.jAxisY = this.growF(this.jAxisY, nc);
+        this.jMotorSpeed = this.growF(this.jMotorSpeed, nc);
+        this.jMaxForce = this.growF(this.jMaxForce, nc);
+        this.jointCap = nc;
+    }
+
+    int removeJoint(int idx) {
+        if (idx < 0 || idx >= this.jointCount) return -1;
+        int last = this.jointCount - 1;
+        this.jType[idx] = this.jType[last];
+        this.jA[idx] = this.jA[last];
+        this.jB[idx] = this.jB[last];
+        this.jAnchAX[idx] = this.jAnchAX[last];
+        this.jAnchAY[idx] = this.jAnchAY[last];
+        this.jAnchBX[idx] = this.jAnchBX[last];
+        this.jAnchBY[idx] = this.jAnchBY[last];
+        this.jRest[idx] = this.jRest[last];
+        this.jAxisX[idx] = this.jAxisX[last];
+        this.jAxisY[idx] = this.jAxisY[last];
+        this.jMotorSpeed[idx] = this.jMotorSpeed[last];
+        this.jMaxForce[idx] = this.jMaxForce[last];
+        this.jEnableMotor[idx] = this.jEnableMotor[last];
+        this.jointCount = last;
+        return 0;
+    }
+
+    int jointCountNow() { return this.jointCount; }
+
+    // ── shape helper ─────────────────────────────────────────────
+
+    void fillShape(Shape2D s, int id) {
+        int shape = this.bshape[id];
+        if (shape == 0) {
+            s.setCircle(this.bpx[id], this.bpy[id], this.brad[id]);
+        } else if (shape == 1) {
+            s.setBox(this.bpx[id], this.bpy[id], this.brota[id], this.bhw[id], this.bhh[id]);
+        } else if (shape == 3) {
+            s.setBox(this.bpx[id], this.bpy[id], this.brota[id],
+                     this.bhw[id] + this.brad[id], this.brad[id]);
+        } else {
+            int n = this.bpolyN[id];
+            int base = id * 8;
+            int i = 0;
+            while (i < n) {
+                this.pvx[i] = this.bpolyX[base + i];
+                this.pvy[i] = this.bpolyY[base + i];
+                i = i + 1;
+            }
+            s.setPoly(this.bpx[id], this.bpy[id], this.brota[id], this.pvx, this.pvy, n);
+        }
+    }
+
+    void computeAabb(int id) {
+        int shape = this.bshape[id];
+        float px = this.bpx[id];
+        float py = this.bpy[id];
+        if (shape == 0) {
+            this.aminX[id] = px - this.brad[id];
+            this.aminY[id] = py - this.brad[id];
+            this.amaxX[id] = px + this.brad[id];
+            this.amaxY[id] = py + this.brad[id];
+            return;
+        }
+        float c = Math2D.cos(this.brota[id]);
+        float s = Math2D.sin(this.brota[id]);
+        float ex = this.bhw[id];
+        float ey = this.bhh[id];
+        if (shape == 3) { ex = ex + this.brad[id]; ey = this.brad[id]; }
+        float exx = Math2D.abs(ex * c) + Math2D.abs(ey * s);
+        float eyy = Math2D.abs(ex * s) + Math2D.abs(ey * c);
+        if (shape == 2) {
+            exx = 0.0f;
+            eyy = 0.0f;
+            int base = id * 8;
+            int i = 0;
+            int n = this.bpolyN[id];
+            while (i < n) {
+                float wx = this.bpolyX[base + i] * c - this.bpolyY[base + i] * s;
+                float wy = this.bpolyX[base + i] * s + this.bpolyY[base + i] * c;
+                if (Math2D.abs(wx) > exx) exx = Math2D.abs(wx);
+                if (Math2D.abs(wy) > eyy) eyy = Math2D.abs(wy);
+                i = i + 1;
+            }
+        }
+        this.aminX[id] = px - exx;
+        this.aminY[id] = py - eyy;
+        this.amaxX[id] = px + exx;
+        this.amaxY[id] = py + eyy;
+    }
+
+    // ── step ─────────────────────────────────────────────────────
+
+    void step(float dt) {
+        if (dt <= 0.0f) return;
+        if (this.subStepping != 0 && dt > 0.02f) {
+            float half = dt * 0.5f;
+            this.step(half);
+            this.step(half);
+            return;
+        }
+        this.steps = this.steps + 1;
+        this.integrateForces(dt);
+        this.buildContacts();
+        this.solveContacts(dt);
+        this.integratePositions(dt);
+        this.correctPositions();
+        this.solveJoints(dt);
+        this.updateSleep(dt);
+        this.contactsFound = this.contactCount;
+    }
+
+    void integrateForces(float dt) {
+        int i = 1;
+        while (i <= this.slotCount) {
+            if (this.alive[i] != 0) {
+                if (this.btype[i] == 2 && this.bsleep[i] == 0) {
+                    float gx = this.gravity.x * this.bgs[i];
+                    float gy = this.gravity.y * this.bgs[i];
+                    this.bvx[i] = this.bvx[i] + (gx + this.bfx[i] * this.binvmass[i]) * dt;
+                    this.bvy[i] = this.bvy[i] + (gy + this.bfy[i] * this.binvmass[i]) * dt;
+                    this.bav[i] = this.bav[i] + this.btorque[i] * this.binvinertia[i] * dt;
+                    float ld = 1.0f / (1.0f + this.bld[i] * dt);
+                    float ad = 1.0f / (1.0f + this.bad[i] * dt);
+                    this.bvx[i] = this.bvx[i] * ld;
+                    this.bvy[i] = this.bvy[i] * ld;
+                    this.bav[i] = this.bav[i] * ad;
+                }
+                this.bfx[i] = 0.0f;
+                this.bfy[i] = 0.0f;
+                this.btorque[i] = 0.0f;
+            }
+            i = i + 1;
+        }
+    }
+
+    void buildContacts() {
+        this.contactCount = 0;
+        this.compactN = 0;
+        int i = 1;
+        while (i <= this.slotCount) {
+            if (this.alive[i] != 0) {
+                this.computeAabb(i);
+                int k = this.compactN;
+                this.compactId[k] = i;
+                this.compactGroup[k] = this.bgroup[i];
+                this.compactMask[k] = this.bmask[i];
+                this.camX[k] = this.aminX[i];
+                this.camY[k] = this.aminY[i];
+                this.caxX[k] = this.amaxX[i];
+                this.caxY[k] = this.amaxY[i];
+                this.compactN = k + 1;
+            }
+            i = i + 1;
+        }
+        BroadPhase bp = this.broad;
+        bp.update(this.compactN, this.camX, this.camY, this.caxX, this.caxY,
+                  this.compactGroup, this.compactMask);
+        this.pairsTested = bp.getTests();
+        int p = 0;
+        int np = bp.getPairCount();
+        while (p < np) {
+            int ia = bp.pairFirst(p);
+            int ib = bp.pairSecond(p);
+            int a = this.compactId[ia];
+            int b = this.compactId[ib];
+            if (this.btype[a] == 0 && this.btype[b] == 0) { p = p + 1; continue; }
+            this.fillShape(this.sa, a);
+            this.fillShape(this.sb, b);
+            Contact2D c = this.scratch;
+            c.reset();
+            c.setBodies(a, b);
+            boolean hit = NarrowPhase.collide(c, this.sa, this.sb);
+            if (hit) {
+                this.addContact(c);
+                this.wakePair(a, b);
+            }
+            p = p + 1;
+        }
+    }
+
+    void wakePair(int a, int b) {
+        if (this.bsleep[a] != 0 && this.bsleep[b] == 0 && this.btype[b] == 2) this.wake(a);
+        if (this.bsleep[b] != 0 && this.bsleep[a] == 0 && this.btype[a] == 2) this.wake(b);
+    }
+
+    void addContact(Contact2D c) {
+        if (this.contactCount >= this.contactCap) this.growContacts();
+        int i = this.contactCount;
+        this.cA[i] = c.a;
+        this.cB[i] = c.b;
+        this.cnx[i] = c.normalX;
+        this.cny[i] = c.normalY;
+        this.cpen[i] = c.penetration;
+        this.cpx[i] = c.pointX;
+        this.cpy[i] = c.pointY;
+        this.cjn[i] = 0.0f;
+        this.cjt[i] = 0.0f;
+        float ra = this.brest[c.a];
+        float rb = this.brest[c.b];
+        this.crest[i] = ra > rb ? ra : rb;
+        this.cfric[i] = (this.bfric[c.a] + this.bfric[c.b]) * 0.5f;
+        // bias restitusi dihitung sekali dari kecepatan relatif awal
+        int a = c.a;
+        int b = c.b;
+        float rax = c.pointX - this.bpx[a];
+        float ray = c.pointY - this.bpy[a];
+        float rbx = c.pointX - this.bpx[b];
+        float rby = c.pointY - this.bpy[b];
+        float vax = this.bvx[a] - this.bav[a] * ray;
+        float vay = this.bvy[a] + this.bav[a] * rax;
+        float vbx = this.bvx[b] - this.bav[b] * rby;
+        float vby = this.bvy[b] + this.bav[b] * rbx;
+        float vn0 = (vbx - vax) * c.normalX + (vby - vay) * c.normalY;
+        float bias = 0.0f;
+        if (vn0 < -1.0f) bias = 0.0f - this.crest[i] * vn0;
+        this.cbias[i] = bias;
+        this.contactCount = i + 1;
+    }
+
+    void growContacts() {
+        int nc = this.contactCap * 2;
+        this.cA = this.growI(this.cA, nc);
+        this.cB = this.growI(this.cB, nc);
+        this.cnx = this.growF(this.cnx, nc);
+        this.cny = this.growF(this.cny, nc);
+        this.cpen = this.growF(this.cpen, nc);
+        this.cpx = this.growF(this.cpx, nc);
+        this.cpy = this.growF(this.cpy, nc);
+        this.cjn = this.growF(this.cjn, nc);
+        this.cjt = this.growF(this.cjt, nc);
+        this.crest = this.growF(this.crest, nc);
+        this.cfric = this.growF(this.cfric, nc);
+        this.cbias = this.growF(this.cbias, nc);
+        this.contactCap = nc;
+    }
+
+    void solveContacts(float dt) {
+        int it = 0;
+        while (it < this.velocityIterations) {
+            int i = 0;
+            while (i < this.contactCount) {
+                this.solveOneContact(i, dt);
+                i = i + 1;
+            }
+            it = it + 1;
+        }
+        Solver2D s = this.solver;
+        s.contactsSolved = s.contactsSolved + this.contactCount;
+    }
+
+    void solveOneContact(int i, float dt) {
+        int a = this.cA[i];
+        int b = this.cB[i];
+        float nx = this.cnx[i];
+        float ny = this.cny[i];
+        // Impuls kontak diterapkan di pusat massa (tanpa lengan rotasi).
+        // Kontak titik-tunggal pada kotak cenderung memberi torsi palsu
+        // yang membuat tumpukan berputar; untuk game 2D ini cukup stabil.
+        float rax = 0.0f;
+        float ray = 0.0f;
+        float rbx = 0.0f;
+        float rby = 0.0f;
+        float vax = this.bvx[a];
+        float vay = this.bvy[a];
+        float vbx = this.bvx[b];
+        float vby = this.bvy[b];
+        float rvx = vbx - vax;
+        float rvy = vby - vay;
+        float vn = rvx * nx + rvy * ny;
+
+        float invSum = this.binvmass[a] + this.binvmass[b];
+        if (invSum == 0.0f) return;
+        float k = invSum;
+        float jn = (this.cbias[i] - vn) / k;
+        float old = this.cjn[i];
+        float nj = old + jn;
+        if (nj < 0.0f) nj = 0.0f;
+        float dj = nj - old;
+        this.cjn[i] = nj;
+        if (dj != 0.0f) {
+            this.applyImpulsePair(a, b, dj * nx, dj * ny);
+            Solver2D sv = this.solver;
+            sv.impulsesApplied = sv.impulsesApplied + 1;
+        }
+
+        // gesekan (tangent)
+        float tx = 0.0f - ny;
+        float ty = nx;
+        float vt = rvx * tx + rvy * ty;
+        float kt = invSum;
+        if (kt <= 0.0f) return;
+        float jt = (0.0f - vt) / kt;
+        float maxF = this.cfric[i] * nj;
+        float oldT = this.cjt[i];
+        float njt = oldT + jt;
+        if (njt > maxF) njt = maxF;
+        if (njt < 0.0f - maxF) njt = 0.0f - maxF;
+        float djt = njt - oldT;
+        this.cjt[i] = njt;
+        if (djt != 0.0f) {
+            this.applyImpulsePair(a, b, djt * tx, djt * ty);
+        }
+    }
+
+    void applyImpulsePair(int a, int b, float ix, float iy) {
+        this.bvx[a] = this.bvx[a] - ix * this.binvmass[a];
+        this.bvy[a] = this.bvy[a] - iy * this.binvmass[a];
+        this.bvx[b] = this.bvx[b] + ix * this.binvmass[b];
+        this.bvy[b] = this.bvy[b] + iy * this.binvmass[b];
+    }
+
+    void integratePositions(float dt) {
+        int i = 1;
+        while (i <= this.slotCount) {
+            if (this.alive[i] != 0 && this.btype[i] != 0 && this.bsleep[i] == 0) {
+                this.bpx[i] = this.bpx[i] + this.bvx[i] * dt;
+                this.bpy[i] = this.bpy[i] + this.bvy[i] * dt;
+                this.brota[i] = this.brota[i] + this.bav[i] * dt;
+            }
+            i = i + 1;
+        }
+    }
+
+    void correctPositions() {
+        int it = 0;
+        while (it < this.positionIterations) {
+            int i = 0;
+            while (i < this.contactCount) {
+                int a = this.cA[i];
+                int b = this.cB[i];
+                float invSum = this.binvmass[a] + this.binvmass[b];
+                if (invSum > 0.0f) {
+                    float pen = this.cpen[i] - 0.005f;
+                    if (pen > 0.0f) {
+                        // penetrasi tidak dihitung ulang per iterasi, jadi
+                        // koreksi dibagi jumlah iterasi agar tidak over-shoot
+                        float corr = 0.4f * pen / invSum / (float)this.positionIterations;
+                        this.bpx[a] = this.bpx[a] - this.cnx[i] * corr * this.binvmass[a];
+                        this.bpy[a] = this.bpy[a] - this.cny[i] * corr * this.binvmass[a];
+                        this.bpx[b] = this.bpx[b] + this.cnx[i] * corr * this.binvmass[b];
+                        this.bpy[b] = this.bpy[b] + this.cny[i] * corr * this.binvmass[b];
+                    }
+                }
+                i = i + 1;
+            }
+            it = it + 1;
+        }
+    }
+
+    void solveJoints(float dt) {
+        int it = 0;
+        while (it < this.velocityIterations) {
+            int i = 0;
+            while (i < this.jointCount) {
+                this.solveOneJoint(i, dt);
+                i = i + 1;
+            }
+            it = it + 1;
+        }
+    }
+
+    void solveOneJoint(int i, float dt) {
+        int a = this.jA[i];
+        int b = this.jB[i];
+        if (!this.aliveAt(a) || !this.aliveAt(b)) return;
+        float ca = Math2D.cos(this.brota[a]);
+        float sa = Math2D.sin(this.brota[a]);
+        float cb = Math2D.cos(this.brota[b]);
+        float sb = Math2D.sin(this.brota[b]);
+        float rax = this.jAnchAX[i] * ca - this.jAnchAY[i] * sa;
+        float ray = this.jAnchAX[i] * sa + this.jAnchAY[i] * ca;
+        float rbx = this.jAnchBX[i] * cb - this.jAnchBY[i] * sb;
+        float rby = this.jAnchBX[i] * sb + this.jAnchBY[i] * cb;
+        float wax = this.bpx[a] + rax;
+        float way = this.bpy[a] + ray;
+        float wbx = this.bpx[b] + rbx;
+        float wby = this.bpy[b] + rby;
+        int type = this.jType[i];
+
+        if (type == JointType.MOTOR()) {
+            float invSum = this.binvinertia[a] + this.binvinertia[b];
+            if (invSum <= 0.0f) return;
+            float rel = this.bav[b] - this.bav[a];
+            float j = (this.jMotorSpeed[i] - rel) / invSum;
+            float maxJ = this.jMaxForce[i] * dt;
+            if (j > maxJ) j = maxJ;
+            if (j < 0.0f - maxJ) j = 0.0f - maxJ;
+            this.bav[a] = this.bav[a] - j * this.binvinertia[a];
+            this.bav[b] = this.bav[b] + j * this.binvinertia[b];
+            this.jointSolved = this.jointSolved + 1;
+            return;
+        }
+
+        float dx = wbx - wax;
+        float dy = wby - way;
+        float nx = 1.0f;
+        float ny = 0.0f;
+        float bias = 0.0f;
+        if (type == JointType.PRISMATIC()) {
+            nx = 0.0f - this.jAxisY[i];
+            ny = this.jAxisX[i];
+            float len = Math2D.sqrt(nx * nx + ny * ny);
+            if (len < 0.00001f) return;
+            nx = nx / len;
+            ny = ny / len;
+        } else {
+            float len = Math2D.sqrt(dx * dx + dy * dy);
+            if (len < 0.00001f) return;
+            nx = dx / len;
+            ny = dy / len;
+            float rest = this.jRest[i];
+            bias = 0.2f * (len - rest) / dt;
+        }
+
+        float vax = this.bvx[a] - this.bav[a] * ray;
+        float vay = this.bvy[a] + this.bav[a] * rax;
+        float vbx = this.bvx[b] - this.bav[b] * rby;
+        float vby = this.bvy[b] + this.bav[b] * rbx;
+        float rvx = vbx - vax;
+        float rvy = vby - vay;
+        float vn = rvx * nx + rvy * ny;
+        float raCn = rax * ny - ray * nx;
+        float rbCn = rbx * ny - rby * nx;
+        float k = this.binvmass[a] + this.binvmass[b] +
+                  raCn * raCn * this.binvinertia[a] +
+                  rbCn * rbCn * this.binvinertia[b];
+        if (k <= 0.0f) return;
+        float j = (0.0f - vn - bias) / k;
+        // impuls joint diterapkan dengan lengan rotasi (inline, agar <= 8 arg)
+        this.bvx[a] = this.bvx[a] - j * nx * this.binvmass[a];
+        this.bvy[a] = this.bvy[a] - j * ny * this.binvmass[a];
+        this.bav[a] = this.bav[a] - (rax * (j * ny) - ray * (j * nx)) * this.binvinertia[a];
+        this.bvx[b] = this.bvx[b] + j * nx * this.binvmass[b];
+        this.bvy[b] = this.bvy[b] + j * ny * this.binvmass[b];
+        this.bav[b] = this.bav[b] + (rbx * (j * ny) - rby * (j * nx)) * this.binvinertia[b];
+        this.jointSolved = this.jointSolved + 1;
+    }
+
+    void updateSleep(float dt) {
+        int n = 0;
+        int i = 1;
+        while (i <= this.slotCount) {
+            if (this.alive[i] != 0 && this.btype[i] == 2) {
+                if (this.bsleep[i] != 0) {
+                    n = n + 1;
+                } else {
+                    Solver2D s = this.solver;
+                    boolean slow = s.shouldSleep(this.bvx[i], this.bvy[i], this.bav[i], 0.05f);
+                    if (slow) {
+                        this.bsleepT[i] = this.bsleepT[i] + dt;
+                        if (this.bsleepT[i] > 0.5f) {
+                            this.bsleep[i] = 1;
+                            this.bvx[i] = 0.0f;
+                            this.bvy[i] = 0.0f;
+                            this.bav[i] = 0.0f;
+                            n = n + 1;
+                        }
+                    } else {
+                        this.bsleepT[i] = 0.0f;
+                    }
+                }
+            }
+            i = i + 1;
+        }
+        this.sleepingCount = n;
+    }
+
+    // ── query ────────────────────────────────────────────────────
+
+    // isi out[] dengan id body yang AABB-nya beririsan; return jumlah
+    int queryAABB(Rect r, int[] out) {
+        int n = 0;
+        int i = 1;
+        while (i <= this.slotCount) {
+            if (this.alive[i] != 0) {
+                this.computeAabb(i);
+                boolean hit = this.aminX[i] <= r.x + r.width && this.amaxX[i] >= r.x &&
+                              this.aminY[i] <= r.y + r.height && this.amaxY[i] >= r.y;
+                if (hit && n < out.length) {
+                    out[n] = i;
+                    n = n + 1;
+                }
+            }
+            i = i + 1;
+        }
+        return n;
+    }
+
+    // ray vs body; out[0]=jarak, out[1]=x, out[2]=y; return id atau -1
+    int rayCast(float ox, float oy, float dx, float dy, float maxDist, float[] out) {
+        float len = Math2D.sqrt(dx * dx + dy * dy);
+        if (len < 0.00001f) return -1;
+        float ux = dx / len;
+        float uy = dy / len;
+        float best = maxDist;
+        int hitId = -1;
+        int i = 1;
+        while (i <= this.slotCount) {
+            if (this.alive[i] != 0) {
+                float t = this.rayOne(i, ox, oy, ux, uy, best);
+                if (t >= 0.0f && t < best) {
+                    best = t;
+                    hitId = i;
+                }
+            }
+            i = i + 1;
+        }
+        if (hitId < 0) return -1;
+        out[0] = best;
+        out[1] = ox + ux * best;
+        out[2] = oy + uy * best;
+        return hitId;
+    }
+
+    float rayOne(int id, float ox, float oy, float ux, float uy, float maxT) {
+        int shape = this.bshape[id];
+        if (shape == 0) {
+            float cx = this.bpx[id];
+            float cy = this.bpy[id];
+            float r = this.brad[id];
+            float mx = ox - cx;
+            float my = oy - cy;
+            float b = mx * ux + my * uy;
+            float c = mx * mx + my * my - r * r;
+            float disc = b * b - c;
+            if (disc < 0.0f) return -1.0f;
+            float sq = Math2D.sqrt(disc);
+            float t = 0.0f - b - sq;
+            if (t < 0.0f) t = 0.0f - b + sq;
+            if (t < 0.0f || t > maxT) return -1.0f;
+            return t;
+        }
+        // OBB slab test di ruang lokal
+        float c = Math2D.cos(this.brota[id]);
+        float s = Math2D.sin(this.brota[id]);
+        float lox = ox - this.bpx[id];
+        float loy = oy - this.bpy[id];
+        float rx = lox * c + loy * s;
+        float ry = 0.0f - lox * s + loy * c;
+        float rdx = ux * c + uy * s;
+        float rdy = 0.0f - ux * s + uy * c;
+        float hw = this.bhw[id];
+        float hh = this.bhh[id];
+        if (shape == 3) { hw = hw + this.brad[id]; hh = this.brad[id]; }
+        float tmin = 0.0f;
+        float tmax = maxT;
+        if (Math2D.abs(rdx) < 0.000001f) {
+            if (rx < 0.0f - hw || rx > hw) return -1.0f;
+        } else {
+            float t1 = (0.0f - hw - rx) / rdx;
+            float t2 = (hw - rx) / rdx;
+            if (t1 > t2) { float tmp = t1; t1 = t2; t2 = tmp; }
+            if (t1 > tmin) tmin = t1;
+            if (t2 < tmax) tmax = t2;
+            if (tmin > tmax) return -1.0f;
+        }
+        if (Math2D.abs(rdy) < 0.000001f) {
+            if (ry < 0.0f - hh || ry > hh) return -1.0f;
+        } else {
+            float t1 = (0.0f - hh - ry) / rdy;
+            float t2 = (hh - ry) / rdy;
+            if (t1 > t2) { float tmp = t1; t1 = t2; t2 = tmp; }
+            if (t1 > tmin) tmin = t1;
+            if (t2 < tmax) tmax = t2;
+            if (tmin > tmax) return -1.0f;
+        }
+        return tmin;
+    }
+
+    // ── statistik ────────────────────────────────────────────────
+
+    int getContactCount() { return this.contactCount; }
+    int getPairsTested() { return this.pairsTested; }
+    int getContactsFound() { return this.contactsFound; }
+    int getSteps() { return this.steps; }
+    int getSleepingCount() { return this.sleepingCount; }
+    int getJointSolved() { return this.jointSolved; }
+    int getBroadPairCount() {
+        BroadPhase bp = this.broad;
+        return bp.getPairCount();
+    }
+    float contactNormalX(int i) { return this.cnx[i]; }
+    float contactNormalY(int i) { return this.cny[i]; }
+    float contactPenetration(int i) { return this.cpen[i]; }
+    int contactBodyA(int i) { return this.cA[i]; }
+    int contactBodyB(int i) { return this.cB[i]; }
+}

@@ -1,0 +1,62 @@
+// ui/Layout.kop — dispatch layout + rekursi (Fase 8).
+
+import Widget;
+import FlexLayout;
+import GridLayout;
+import AbsoluteLayout;
+
+class Layout {
+    static int FLEX() { return 0; }
+    static int GRID() { return 1; }
+    static int ABSOLUTE() { return 2; }
+
+    static float clampf(float v, float lo, float hi) {
+        if (v < lo) return lo;
+        if (v > hi) return hi;
+        return v;
+    }
+
+    // layout satu node lalu seluruh keturunannya
+    static void arrange(Widget w) {
+        int mode = w.layoutKind;
+        if (mode == 1) {
+            GridLayout.arrange(w);
+        } else if (mode == 2) {
+            AbsoluteLayout.arrange(w);
+        } else {
+            FlexLayout.arrange(w);
+        }
+        Widget c = w.firstChild;
+        while (c != w) {
+            Layout.arrange(c);
+            c = c.nextSibling;
+        }
+    }
+
+    static void apply(Widget root) {
+        Layout.arrange(root);
+    }
+
+    // lebar/tinggi maksimum konten anak (untuk measure container)
+    static float maxChildW(Widget w) {
+        float m = 0.0f;
+        Widget c = w.firstChild;
+        while (c != w) {
+            float v = c.width + c.marginL + c.marginR;
+            if (v > m) m = v;
+            c = c.nextSibling;
+        }
+        return m;
+    }
+
+    static float maxChildH(Widget w) {
+        float m = 0.0f;
+        Widget c = w.firstChild;
+        while (c != w) {
+            float v = c.height + c.marginT + c.marginB;
+            if (v > m) m = v;
+            c = c.nextSibling;
+        }
+        return m;
+    }
+}

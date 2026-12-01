@@ -1,0 +1,67 @@
+// ui/ListView.kop — daftar item dapat dipilih (Fase 8).
+
+import Widget;
+import ScrollView;
+import Color;
+
+class ListView {
+    static Widget make(float wd, float ht) {
+        Widget w = Widget.make(Widget.LIST());
+        w.width = wd;
+        w.height = ht;
+        w.gap = 2.0f;
+        w.flexDirection = 1;
+        w.contentW = wd;
+        w.contentH = 0.0f;
+        w.selectedIndex = -1;
+        return w;
+    }
+
+    static Widget addItem(Widget list, String label) {
+        Widget row = Widget.make(Widget.PANEL());
+        row.text = label;
+        row.height = 24.0f;
+        row.focusable = true;
+        row.paddingL = 8.0f;
+        row.paddingT = 5.0f;
+        row.textColor = Color.rgb(235, 235, 235);
+        list.addChild(row);
+        list.contentH = list.contentH + 24.0f + list.gap;
+        return row;
+    }
+
+    static int itemCount(Widget list) { return list.childCount; }
+
+    static Widget itemAt(Widget list, int i) {
+        Widget r = list.childAt(i);
+        return r;
+    }
+
+    static void select(Widget list, int i) {
+        if (i < 0 || i >= list.childCount) return;
+        int k = 0;
+        Widget c = list.firstChild;
+        while (c != list) {
+            if (k == i) {
+                c.checked = 1;
+                list.selectedIndex = i;
+            } else {
+                c.checked = 0;
+            }
+            k = k + 1;
+            c = c.nextSibling;
+        }
+    }
+
+    static int selected(Widget list) { return list.selectedIndex; }
+
+    static String selectedLabel(Widget list) {
+        if (list.selectedIndex < 0) return "";
+        Widget r = list.childAt(list.selectedIndex);
+        return r.text;
+    }
+
+    static void scrollBy(Widget list, float dy) {
+        ScrollView.scrollBy(list, 0.0f, dy);
+    }
+}

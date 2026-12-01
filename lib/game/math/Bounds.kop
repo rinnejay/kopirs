@@ -1,0 +1,236 @@
+import F;
+import Vec2;
+import Vec3;
+import Rect;
+
+// Bounds.kop — AABB (Axis-Aligned Bounding Box) 2D & 3D.
+
+class Bounds2D {
+    Vec2 min;
+    Vec2 max;
+
+    Bounds2D() {
+        this.min = Vec2.zero();
+        this.max = Vec2.zero();
+    }
+
+    static Bounds2D zero() { return new Bounds2D(); }
+
+    static Bounds2D fromMinMax(Vec2 min, Vec2 max) {
+        Bounds2D b = new Bounds2D();
+        b.min = min; b.max = max;
+        return b;
+    }
+
+    static Bounds2D fromCenter(Vec2 center, Vec2 extents) {
+        Bounds2D b = new Bounds2D();
+        b.min = center.sub(extents);
+        b.max = center.add(extents);
+        return b;
+    }
+
+    static Bounds2D fromRect(Rect r) {
+        Bounds2D b = new Bounds2D();
+        b.min = r.min();
+        b.max = r.max();
+        return b;
+    }
+
+    /* points interleaved: xy[2i], xy[2i+1] */
+    static Bounds2D fromPoints(float[] xy) {
+        if (xy.length < 2) return Bounds2D.zero();
+        Vec2 min = Vec2.from(xy[0], xy[1]);
+        Vec2 max = Vec2.from(xy[0], xy[1]);
+        int i = 2;
+        while (i < xy.length) {
+            float px = xy[i];
+            float py = xy[i + 1];
+            if (px < min.x) min.x = px;
+            if (py < min.y) min.y = py;
+            if (px > max.x) max.x = px;
+            if (py > max.y) max.y = py;
+            i = i + 2;
+        }
+        return Bounds2D.fromMinMax(min, max);
+    }
+
+    boolean contains(Vec2 p) {
+        return p.x >= this.min.x && p.x <= this.max.x &&
+               p.y >= this.min.y && p.y <= this.max.y;
+    }
+
+    boolean containsBounds(Bounds2D b) {
+        return b.min.x >= this.min.x && b.max.x <= this.max.x &&
+               b.min.y >= this.min.y && b.max.y <= this.max.y;
+    }
+
+    boolean intersects(Bounds2D b) {
+        return this.min.x <= b.max.x && this.max.x >= b.min.x &&
+               this.min.y <= b.max.y && this.max.y >= b.min.y;
+    }
+
+    Bounds2D intersection(Bounds2D b) {
+        Vec2 mn = Vec2.from(F.max(this.min.x, b.min.x), F.max(this.min.y, b.min.y));
+        Vec2 mx = Vec2.from(F.min(this.max.x, b.max.x), F.min(this.max.y, b.max.y));
+        if (mn.x > mx.x || mn.y > mx.y) return Bounds2D.zero();
+        return Bounds2D.fromMinMax(mn, mx);
+    }
+
+    Bounds2D union(Bounds2D b) {
+        Vec2 mn = Vec2.from(F.min(this.min.x, b.min.x), F.min(this.min.y, b.min.y));
+        Vec2 mx = Vec2.from(F.max(this.max.x, b.max.x), F.max(this.max.y, b.max.y));
+        return Bounds2D.fromMinMax(mn, mx);
+    }
+
+    Bounds2D expand(float amount) {
+        Bounds2D b = new Bounds2D();
+        Vec2 d = Vec2.from(amount, amount);
+        b.min = this.min.sub(d);
+        b.max = this.max.add(d);
+        return b;
+    }
+
+    Vec2 center() {
+        Vec2 s = this.min.add(this.max);
+        return s.mul(0.5f);
+    }
+
+    Vec2 size() { return this.max.sub(this.min); }
+
+    Vec2 extents() {
+        Vec2 s = this.size();
+        return s.mul(0.5f);
+    }
+
+    float width()  { return this.max.x - this.min.x; }
+    float height() { return this.max.y - this.min.y; }
+    float area()   { return this.width() * this.height(); }
+    boolean isEmpty() { return this.min.x >= this.max.x || this.min.y >= this.max.y; }
+
+    Rect toRect() { return Rect.from(this.min.x, this.min.y, this.width(), this.height()); }
+
+    boolean equals(Bounds2D b) { return this.min.equals(b.min) && this.max.equals(b.max); }
+}
+
+class Bounds3D {
+    Vec3 min;
+    Vec3 max;
+
+    Bounds3D() {
+        this.min = Vec3.zero();
+        this.max = Vec3.zero();
+    }
+
+    static Bounds3D zero() { return new Bounds3D(); }
+
+    static Bounds3D fromMinMax(Vec3 min, Vec3 max) {
+        Bounds3D b = new Bounds3D();
+        b.min = min; b.max = max;
+        return b;
+    }
+
+    static Bounds3D fromCenter(Vec3 center, Vec3 extents) {
+        Bounds3D b = new Bounds3D();
+        b.min = center.sub(extents);
+        b.max = center.add(extents);
+        return b;
+    }
+
+    /* points interleaved: xyz[3i], xyz[3i+1], xyz[3i+2] */
+    static Bounds3D fromPoints(float[] xyz) {
+        if (xyz.length < 3) return Bounds3D.zero();
+        Vec3 min = Vec3.from(xyz[0], xyz[1], xyz[2]);
+        Vec3 max = Vec3.from(xyz[0], xyz[1], xyz[2]);
+        int i = 3;
+        while (i < xyz.length) {
+            float px = xyz[i];
+            float py = xyz[i + 1];
+            float pz = xyz[i + 2];
+            if (px < min.x) min.x = px;
+            if (py < min.y) min.y = py;
+            if (pz < min.z) min.z = pz;
+            if (px > max.x) max.x = px;
+            if (py > max.y) max.y = py;
+            if (pz > max.z) max.z = pz;
+            i = i + 3;
+        }
+        return Bounds3D.fromMinMax(min, max);
+    }
+
+    boolean contains(Vec3 p) {
+        return p.x >= this.min.x && p.x <= this.max.x &&
+               p.y >= this.min.y && p.y <= this.max.y &&
+               p.z >= this.min.z && p.z <= this.max.z;
+    }
+
+    boolean containsBounds(Bounds3D b) {
+        return b.min.x >= this.min.x && b.max.x <= this.max.x &&
+               b.min.y >= this.min.y && b.max.y <= this.max.y &&
+               b.min.z >= this.min.z && b.max.z <= this.max.z;
+    }
+
+    boolean intersects(Bounds3D b) {
+        return this.min.x <= b.max.x && this.max.x >= b.min.x &&
+               this.min.y <= b.max.y && this.max.y >= b.min.y &&
+               this.min.z <= b.max.z && this.max.z >= b.min.z;
+    }
+
+    Bounds3D intersection(Bounds3D b) {
+        Vec3 mn = Vec3.from(F.max(this.min.x, b.min.x), F.max(this.min.y, b.min.y), F.max(this.min.z, b.min.z));
+        Vec3 mx = Vec3.from(F.min(this.max.x, b.max.x), F.min(this.max.y, b.max.y), F.min(this.max.z, b.max.z));
+        if (mn.x > mx.x || mn.y > mx.y || mn.z > mx.z) return Bounds3D.zero();
+        return Bounds3D.fromMinMax(mn, mx);
+    }
+
+    Bounds3D union(Bounds3D b) {
+        Vec3 mn = Vec3.from(F.min(this.min.x, b.min.x), F.min(this.min.y, b.min.y), F.min(this.min.z, b.min.z));
+        Vec3 mx = Vec3.from(F.max(this.max.x, b.max.x), F.max(this.max.y, b.max.y), F.max(this.max.z, b.max.z));
+        return Bounds3D.fromMinMax(mn, mx);
+    }
+
+    Bounds3D expand(float amount) {
+        Bounds3D b = new Bounds3D();
+        Vec3 d = Vec3.from(amount, amount, amount);
+        b.min = this.min.sub(d);
+        b.max = this.max.add(d);
+        return b;
+    }
+
+    Vec3 center() {
+        Vec3 s = this.min.add(this.max);
+        return s.mul(0.5f);
+    }
+
+    Vec3 size() { return this.max.sub(this.min); }
+
+    Vec3 extents() {
+        Vec3 s = this.size();
+        return s.mul(0.5f);
+    }
+
+    float width()  { return this.max.x - this.min.x; }
+    float height() { return this.max.y - this.min.y; }
+    float depth()  { return this.max.z - this.min.z; }
+    float volume() { return this.width() * this.height() * this.depth(); }
+    boolean isEmpty() { return this.min.x >= this.max.x || this.min.y >= this.max.y || this.min.z >= this.max.z; }
+
+    /* ray intersection (slab method) */
+    boolean intersectsRay(Vec3 origin, Vec3 dir) {
+        Vec3 invDir = Vec3.from(1.0f / dir.x, 1.0f / dir.y, 1.0f / dir.z);
+        float t1 = (this.min.x - origin.x) * invDir.x;
+        float t2 = (this.max.x - origin.x) * invDir.x;
+        float tmin = F.min(t1, t2);
+        float tmax = F.max(t1, t2);
+        t1 = (this.min.y - origin.y) * invDir.y;
+        t2 = (this.max.y - origin.y) * invDir.y;
+        tmin = F.max(tmin, F.min(t1, t2));
+        tmax = F.min(tmax, F.max(t1, t2));
+        t1 = (this.min.z - origin.z) * invDir.z;
+        t2 = (this.max.z - origin.z) * invDir.z;
+        tmin = F.max(tmin, F.min(t1, t2));
+        tmax = F.min(tmax, F.max(t1, t2));
+        return tmax >= tmin && tmax >= 0.0f;
+    }
+
+    boolean equals(Bounds3D b) { return this.min.equals(b.min) && this.max.equals(b.max); }
+}

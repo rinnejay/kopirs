@@ -1,0 +1,87 @@
+/* SipHash.kop — SipHash-2-4 (Aumasson & Bernstein).
+ *
+ * Keyed hash 64-bit, cepat, dan tahan HashDoS: dipakai untuk tabel hash
+ * (Rust, Python, Linux kernel). Kunci 128-bit (dua long).
+ *
+ *   SipHash.hash(data, k0, k1)        → long (64-bit)
+ *   SipHash.hashBytes(key16, data)    → int[8] little-endian
+ *   SipHash.hashHex(key16, data)      → String 16 digit hex
+ */
+
+import Hex;
+
+class SipHash {
+
+    private static long rotl(long x, int b) {
+        return (x << b) | (x >>> (64 - b));
+    }
+
+    private static void rounds(long[] v, int n) {
+        for (int i = 0; i < n; i++) {
+            v[0] = v[0] + v[1];
+            v[1] = rotl(v[1], 13);
+            v[1] = v[1] ^ v[0];
+            v[0] = rotl(v[0], 32);
+            v[2] = v[2] + v[3];
+            v[3] = rotl(v[3], 16);
+            v[3] = v[3] ^ v[2];
+            v[0] = v[0] + v[3];
+            v[3] = rotl(v[3], 21);
+            v[3] = v[3] ^ v[0];
+            v[2] = v[2] + v[1];
+            v[1] = rotl(v[1], 17);
+            v[1] = v[1] ^ v[2];
+            v[2] = rotl(v[2], 32);
+        }
+    }
+
+    static long hash(int[] data, long k0, long k1) {
+        long[] v = new long[4];
+        v[0] = k0 ^ 0x736f6d6570736575L;
+        v[1] = k1 ^ 0x646f72616e646f6dL;
+        v[2] = k0 ^ 0x6c7967656e657261L;
+        v[3] = k1 ^ 0x7465646279746573L;
+
+        int n = data.length;
+        int i = 0;
+        while (i + 8 <= n) {
+            long m = 0L;
+            for (int k = 0; k < 8; k++)
+                m = m | ((long)(data[i + k] & 255) << (8 * k));
+            v[3] = v[3] ^ m;
+            rounds(v, 2);
+            v[0] = v[0] ^ m;
+            i = i + 8;
+        }
+
+        long last = (long)(n & 255) << 56;
+        int rem = n - i;
+        for (int k = 0; k < rem; k++)
+            last = last | ((long)(data[i + k] & 255) << (8 * k));
+        v[3] = v[3] ^ last;
+        rounds(v, 2);
+        v[0] = v[0] ^ last;
+
+        v[2] = v[2] ^ 255L;
+        rounds(v, 4);
+        return v[0] ^ v[1] ^ v[2] ^ v[3];
+    }
+
+    static int[] hashBytes(int[] key, int[] data) {
+        long k0 = 0L;
+        long k1 = 0L;
+        for (int i = 0; i < 8; i++) {
+            if (i < key.length) k0 = k0 | ((long)(key[i] & 255) << (8 * i));
+            if (i + 8 < key.length) k1 = k1 | ((long)(key[i + 8] & 255) << (8 * i));
+        }
+        long h = hash(data, k0, k1);
+        int[] out = new int[8];
+        for (int i = 0; i < 8; i++)
+            out[i] = (int)((h >>> (8 * i)) & 255L);
+        return out;
+    }
+
+    static String hashHex(int[] key, int[] data) {
+        return Hex.enc(hashBytes(key, data));
+    }
+}

@@ -1,0 +1,28 @@
+// physics/2d/CapsuleCollider2D.kop — kapsul (Fase 7).
+//
+// Kapsul = segmen + radius. Titik terdekat segmen dipakai untuk
+// tumbukan terhadap lingkaran/kotak (disederhanakan jadi 2 lingkaran
+// ujung pada solver utama).
+
+import Collider2D;
+import Math2D;
+
+class CapsuleCollider2D {
+    static Collider2D make(float halfW, float radius) {
+        return Collider2D.capsule(halfW, radius);
+    }
+
+    // jarak titik (px,py) ke segmen (-hw,0)-(hw,0) dalam lokal
+    static float pointSegmentDist(float px, float py, float hw) {
+        float t = px;
+        if (t < 0.0f - hw) t = 0.0f - hw;
+        if (t > hw) t = hw;
+        float dx = px - t;
+        float dy = py;
+        return Math2D.sqrt(dx * dx + dy * dy);
+    }
+
+    static boolean contains(float px, float py, float hw, float radius) {
+        return pointSegmentDist(px, py, hw) <= radius;
+    }
+}

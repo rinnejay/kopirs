@@ -1,0 +1,138 @@
+// main.kop — CLI kompiler shader Kopi (.kshader) -> GLSL.
+//
+//   kopicc src/main.kop -t vm -o ksc.kbc
+//   kopivm ksc.kbc --input examples/basic_unlit.kshader --out-dir out
+//                  [--target vk|gles|both]
+//
+// Alur: readFile -> lex -> parse -> check -> codegen -> ensureDir -> writeFile.
+
+import Str;
+import Path;
+import File;
+import Args;
+import "ast.kop";
+import "lexer.kop";
+import "parser.kop";
+import "checker.kop";
+import "codegen_glsl_vk.kop";
+import "codegen_glsl_es.kop";
+
+class Main {
+    static void fail(String msg) {
+        System.out.println(msg);
+        Net.exit(1);
+    }
+
+    static boolean isTarget(String t) {
+        return Str.eq(t, "vk") || Str.eq(t, "gles") || Str.eq(t, "both");
+    }
+
+    // Buat direktori beserta parent-nya memakai Path.sep() (tanpa
+    // hardcode '/' atau '\\'). EEXIST diabaikan; kegagalan nyata akan
+    // terlihat saat writeFile.
+    static boolean ensureDir(String dir) {
+        if (dir.length == 0) return false;
+        String sep = Path.sep();
+        int sepChar = sep[0];
+        String cur = "";
+        int i = 0;
+        if (Path.isAbsolute(dir)) {
+            cur = sep;
+            i = 1;
+        }
+        while (i <= dir.length) {
+            int start = i;
+            while (i < dir.length && dir[i] != sepChar) i = i + 1;
+            String part = Str.sub(dir, start, i - start);
+            if (part.length > 0 && !Str.eq(part, ".")) {
+                if (cur.length == 0) cur = part;
+                else cur = Path.join(cur, part);
+                File.mkdir(cur);
+            }
+            i = i + 1;
+        }
+        return true;
+    }
+
+    static String baseName(String input) {
+        String b = Path.base(input);
+        if (Str.endsWith(b, ".kshader")) return Str.sub(b, 0, b.length - 8);
+        int dot = Str.lastIndexOf(b, ".");
+        if (dot > 0) return Str.sub(b, 0, dot);
+        return b;
+    }
+
+    static boolean writeOut(String dir, String file, String content) {
+        String path = Path.join(dir, file);
+        if (!File.writeText(path, content)) {
+            System.out.println("[IOError] Cannot write output file: " + path);
+            return false;
+        }
+        System.out.println("[KopiShader] wrote " + path);
+        return true;
+    }
+
+    public static void main(String[] args) {
+        String input = Args.value("--input", "");
+        String outDir = Args.value("--out-dir", "");
+        String target = Args.value("--target", "both");
+        target = Str.lower(target);
+
+        if (input.length == 0) {
+            fail("[CLIError] Missing required --input <file.kshader>");
+        }
+        if (outDir.length == 0) {
+            fail("[CLIError] Missing required --out-dir <directory>");
+        }
+        if (!isTarget(target)) {
+            fail("[CLIError] Invalid --target '" + target + "' (expected vk|gles|both)");
+        }
+
+        int fd = File.openRead(input);
+        if (fd < 0) {
+            fail("[CLIError] Cannot read input file: " + input);
+        }
+        File.close(fd);
+        String src = File.readText(input);
+
+        Diag diag = new Diag();
+        Token[] toks = Lexer.lex(src, diag);
+        if (diag.hasFailed()) fail(diag.text());
+
+        Parser parser = new Parser(toks, diag);
+        ShaderProgram prog = parser.parseProgram();
+        if (diag.hasFailed()) fail(diag.text());
+
+        Checker checker = new Checker(prog, diag);
+        if (!checker.check()) fail(diag.text());
+
+        String base = baseName(input);
+        if (base.length == 0) fail("[CLIError] Invalid input filename: " + input);
+
+        String vkVert = "";
+        String vkFrag = "";
+        String esVert = "";
+        String esFrag = "";
+        if (Str.eq(target, "vk") || Str.eq(target, "both")) {
+            vkVert = CodegenGlslVk.genVertex(prog);
+            vkFrag = CodegenGlslVk.genFragment(prog);
+        }
+        if (Str.eq(target, "gles") || Str.eq(target, "both")) {
+            esVert = CodegenGlslEs.genVertex(prog);
+            esFrag = CodegenGlslEs.genFragment(prog);
+        }
+
+        if (!ensureDir(outDir)) {
+            fail("[IOError] Cannot create output directory: " + outDir);
+        }
+
+        if (Str.eq(target, "vk") || Str.eq(target, "both")) {
+            if (!writeOut(outDir, base + ".vk.vert", vkVert)) Net.exit(1);
+            if (!writeOut(outDir, base + ".vk.frag", vkFrag)) Net.exit(1);
+        }
+        if (Str.eq(target, "gles") || Str.eq(target, "both")) {
+            if (!writeOut(outDir, base + ".gles.vert", esVert)) Net.exit(1);
+            if (!writeOut(outDir, base + ".gles.frag", esFrag)) Net.exit(1);
+        }
+    }
+}

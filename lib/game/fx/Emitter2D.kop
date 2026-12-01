@@ -1,0 +1,65 @@
+// fx/Emitter2D.kop — preset emitter di atas Particle2D.
+//
+// Semua preset menyetel kurva warna/ukuran/gravity lalu memancarkan.
+// Rantai: panggil preset tiap kejadian; update+draw Particle2D seperti
+// biasa. Deterministik (seed Particle2D) — aman untuk replay/test.
+
+import Particle2D;
+
+class Emitter2D {
+    // ledakan kuning-oranye memantik ke atas
+    static void explosion(Particle2D p, float x, float y) {
+        p.setColorCurve(0xffd060, 0xff5010);
+        p.setSizeCurve(9.0f, 0.0f);
+        p.setGravity(0.0f, 260.0f);
+        p.emit(x, y, 22, 240.0f, 0.5f);
+        p.setColorCurve(0xffffff, 0xffc040);
+        p.emit(x, y, 8, 90.0f, 0.25f);
+    }
+
+    // asap abu-abu naik perlahan, membesar
+    static void smoke(Particle2D p, float x, float y) {
+        p.setColorCurve(0x909090, 0x303030);
+        p.setSizeCurve(6.0f, 26.0f);
+        p.setGravity(0.0f, -60.0f);
+        p.emitDirectional(x, y, 6, 40.0f, 1.2f, -1.5707f, 0.6f);
+    }
+
+    // percikan kuning pendek ke segala arah (gemerlap)
+    static void spark(Particle2D p, float x, float y) {
+        p.setColorCurve(0xffff80, 0xffa020);
+        p.setSizeCurve(4.0f, 0.0f);
+        p.setGravity(0.0f, 420.0f);
+        p.emit(x, y, 14, 420.0f, 0.3f);
+    }
+
+    // jejak mesin — arah bebas (pemain drill ke atas → angle -90°)
+    static void trail(Particle2D p, float x, float y) {
+        p.setColorCurve(0x60c8ff, 0x183060);
+        p.setSizeCurve(7.0f, 0.0f);
+        p.setGravity(0.0f, 120.0f);
+        p.emitDirectional(x, y, 3, 70.0f, 0.35f, 1.5707f, 0.5f);
+    }
+
+    // ledakan perayaan warna-warni tanpa gravitasi berlebih
+    static void confetti(Particle2D p, float x, float y) {
+        p.setColorCurve(0xff4060, 0x4060ff);
+        p.setSizeCurve(8.0f, 2.0f);
+        p.setGravity(0.0f, 140.0f);
+        p.emit(x, y, 30, 320.0f, 0.9f);
+    }
+
+    // gerim dari tepi atas layar selebar w
+    static void rain(Particle2D p, float w, int n) {
+        p.setColorCurve(0x8090c0, 0x405080);
+        p.setSizeCurve(3.0f, 1.0f);
+        p.setGravity(0.0f, 900.0f);
+        int i = 0;
+        while (i < n) {
+            int r = p.nextRand();
+            float x = (float)(r % 1000) * 0.001f * w;
+            p.emitDirectional(x, -10.0f, 1, 60.0f, 0.9f, 1.5707f, 0.12f);
+            i = i + 1;
+        }
+    }
+}

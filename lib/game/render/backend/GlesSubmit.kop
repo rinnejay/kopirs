@@ -1,0 +1,540 @@
+// render/backend/GlesSubmit.kop — kirim quad SpriteBatch + quad sudut
+// bebas ke GPU lewat builtin Net.gl* (EGL/GLES native di VM).
+//
+// Ini pita yang menghubungkan lapisan rekaman 2D (SpriteBatch/
+// Canvas2D/TextRenderer) ke backend GLES nyata:
+//
+//   GlesSubmit gs = new GlesSubmit(1280, 720);
+//   gs.init();
+//   gs.begin();
+//   ... canvas.rect(...) / canvas.textOut(...) ...   (rekaman)
+//   gs.quadCorners(x0,y0, ..., x3,y3);               (opsional, iso)
+//   gs.pushCorners(color);
+//   gs.submitBatch(canvas.getBatch(), atlas);        (replay → GPU)
+//   gs.present();
+//
+// Konvensi koordinat: y-down layar (sama dengan Camera2D/SpriteBatch);
+// pembalikan ke ruang GL (y-up) dilakukan di sini.
+//
+// Quad batch: x,y,w,h + rotasi di (ox,oy) — rot diterapkan saat build
+// vertex. Quad sudut: 4 pasangan koordinat mentah.
+
+import Str;
+import F;
+import File;
+import SpriteBatch;
+
+class GlesSubmit {
+    int W;
+    int H;
+    int prog;
+    int vbuf;               // vertex buffer gabungan (batch + corners)
+    int ibuf;
+    int vcap;               // kapasitas quad total per frame
+    int whiteTex;           // 1x1 putih — sampling texture 0 = hitam
+    int boundTex;           // tekstur terikat saat ini
+    int[] snapPx;           // buffer reuse snapPPM (arena tanpa GC)
+    int[] snapOut;
+    boolean snapInit;
+
+    float[] vd;             // vertex stream (reuse)
+    int vq;                 // jumlah quad terkumpul
+    int drawCalls;
+
+    // ── mode rekam (worker thread) ────────────────────────────────
+    // Saat recMode=1 semua quad hanya ditumpuk di vd (tanpa panggilan GL);
+    // stream dipecah menjadi segmen per tekstur, lalu di-append ke stream
+    // utama oleh thread render. Dipakai renderer paralel per pita layar.
+    boolean recMode;
+    int[] segTex;
+    int[] segStart;
+    int[] segQty;
+    int segN;
+
+    // sudut tertunda (max 8 parameter → dua langkah)
+    float c0x;
+    float c0y;
+    float c1x;
+    float c1y;
+    float c2x;
+    float c2y;
+    float c3x;
+    float c3y;
+
+    GlesSubmit(int w, int h) {
+        this.W = w;
+        this.H = h;
+        this.vcap = 8192;
+        this.vd = new float[this.vcap * 32];
+        this.vq = 0;
+        this.prog = 0;
+        this.vbuf = 0;
+        this.ibuf = 0;
+        this.drawCalls = 0;
+        this.c0x = 0.0f; this.c0y = 0.0f;
+        this.c1x = 0.0f; this.c1y = 0.0f;
+        this.c2x = 0.0f; this.c2y = 0.0f;
+        this.c3x = 0.0f; this.c3y = 0.0f;
+        this.snapPx = new int[1];
+        this.snapOut = new int[1];
+        this.snapInit = false;
+        this.recMode = false;
+        this.segTex = new int[16];
+        this.segStart = new int[16];
+        this.segQty = new int[16];
+        this.segN = 0;
+    }
+
+    // aktifkan mode rekam (tanpa GL) — untuk worker render paralel
+    void setRecord(boolean on) {
+        this.recMode = on;
+        this.vq = 0;
+        this.segN = 0;
+        // paksa bindTexture pertama membuka segmen (boundTex lama akan
+        // membuat quad awal tak punya segmen → hilang saat digabung)
+        this.boundTex = 0 - 1;
+    }
+
+    void growStream() {
+        int nc = this.vd.length * 2;
+        float[] nv = new float[nc];
+        int i = 0;
+        while (i < this.vq * 32) { nv[i] = this.vd[i]; i = i + 1; }
+        this.vd = nv;
+        this.vcap = this.vcap * 2;
+    }
+
+    void closeSeg() {
+        if (this.segN == 0) return;
+        this.segQty[this.segN - 1] = this.vq - this.segStart[this.segN - 1];
+    }
+
+    void openSeg(int tex) {
+        this.closeSeg();
+        if (this.segN >= 16) return;
+        this.segTex[this.segN] = tex;
+        this.segStart[this.segN] = this.vq;
+        this.segQty[this.segN] = 0;
+        this.segN = this.segN + 1;
+    }
+
+    // salin stream worker (segmen per tekstur) ke stream utama, urut.
+    void appendTo(GlesSubmit dst) {
+        int s = 0;
+        while (s < this.segN) {
+            int q0 = this.segStart[s];
+            int qn = this.segQty[s];
+            if (s == this.segN - 1) qn = this.vq - q0;
+            if (qn > 0) {
+                dst.bindTexture(this.segTex[s]);
+                dst.appendStream(this.vd, q0 * 32, qn * 32);
+            }
+            s = s + 1;
+        }
+    }
+
+    void appendStream(float[] src, int from, int cnt) {
+        int need = this.vq * 32 + cnt;
+        if (need > this.vd.length) {
+            int nc = this.vd.length;
+            while (nc < need) nc = nc * 2;
+            float[] nv = new float[nc];
+            int i = 0;
+            while (i < this.vq * 32) { nv[i] = this.vd[i]; i = i + 1; }
+            this.vd = nv;
+        }
+        float[] d = this.vd;
+        int i = 0;
+        int o = this.vq * 32;
+        while (i < cnt) { d[o + i] = src[from + i]; i = i + 1; }
+        this.vq = this.vq + (cnt / 32);
+    }
+
+    boolean init() {
+        int gi = Net.glInit(0, this.W, this.H);
+        if (gi != 1) return false;
+        this.refreshSize();
+
+        String vs = "uniform mat4 uProj; attribute vec2 aPos; attribute vec2 aUV; attribute vec4 aColor; varying vec2 vUV; varying vec4 vColor; void main(){ vUV=aUV; vColor=aColor; gl_Position=uProj*vec4(aPos,0.0,1.0); }";
+        String fs = "precision mediump float; varying vec2 vUV; varying vec4 vColor; uniform sampler2D uTex; void main(){ gl_FragColor = vColor * texture2D(uTex, vUV); }";
+        this.prog = Net.glCreateProgram(vs, fs);
+        if (this.prog < 1) return false;
+
+        int[] idx = new int[this.vcap * 6];
+        int q = 0;
+        while (q < this.vcap) {
+            int b = q * 4;
+            int o = q * 6;
+            idx[o] = b;
+            idx[o + 1] = b + 1;
+            idx[o + 2] = b + 2;
+            idx[o + 3] = b;
+            idx[o + 4] = b + 2;
+            idx[o + 5] = b + 3;
+            q = q + 1;
+        }
+        this.ibuf = Net.glCreateIndexBuffer(this.vcap * 6, idx);
+        float[] dummy = new float[1];
+        this.vbuf = Net.glCreateBuffer(1, this.vcap * 32, dummy);
+        if (this.ibuf < 1 || this.vbuf < 1) return false;
+
+        // tekstur putih 1x1: batch polos butuh sampler putih (texture 0
+        // menghasilkan hitam di sebagian driver). Ikat sebagai state awal.
+        int[] white = new int[4];
+        white[0] = 255; white[1] = 255; white[2] = 255; white[3] = 255;
+        this.whiteTex = Net.glCreateTexture(1, 1, 0, white);
+        if (this.whiteTex < 1) return false;
+        this.boundTex = this.whiteTex;
+        Net.glBindTexture(this.whiteTex);
+        return true;
+    }
+
+    // perbarui ukuran dari surface (glSize)
+    void refreshSize() {
+        long wh = Net.glSize();
+        int w = (int)(wh >> 16);
+        int h = (int)(wh & 0xffff);
+        if (w > 0 && h > 0) { this.W = w; this.H = h; }
+    }
+
+    void begin() {
+        this.vq = 0;
+        this.drawCalls = 0;
+    }
+
+    // ── quad sudut bebas (untuk tile isometrik dll) ──────────────
+
+    void quadCorners(float x0, float y0, float x1, float y1,
+                     float x2, float y2, float x3, float y3) {
+        this.c0x = x0; this.c0y = y0;
+        this.c1x = x1; this.c1y = y1;
+        this.c2x = x2; this.c2y = y2;
+        this.c3x = x3; this.c3y = y3;
+    }
+
+    void pushCorners(int color) {
+        this.pushOne(this.c0x, this.c0y, this.c1x, this.c1y,
+                     this.c2x, this.c2y, this.c3x, this.c3y,
+                     0.0f, 0.0f, 1.0f, 1.0f, color);
+    }
+
+    // diamond isometrik (pusat cx,cy; setengah-lebar hw, setengah-tinggi hh)
+    void pushDiamond(float cx, float cy, float hw, float hh, int color) {
+        this.pushOne(cx, cy - hh, cx + hw, cy, cx, cy + hh, cx - hw, cy,
+                     0.0f, 0.0f, 1.0f, 1.0f, color);
+    }
+
+    // garis tebal bebas arah (untuk outline diagonal)
+    void pushLine(float x0, float y0, float x1, float y1, float w, int color) {
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        float len = F.sqrt(dx * dx + dy * dy);
+        if (len < 0.0001f) return;
+        float nx = (0.0f - dy) / len * w * 0.5f;
+        float ny = dx / len * w * 0.5f;
+        this.pushOne(x0 + nx, y0 + ny, x1 + nx, y1 + ny,
+                     x1 - nx, y1 - ny, x0 - nx, y0 - ny,
+                     0.0f, 0.0f, 1.0f, 1.0f, color);
+    }
+
+    // kotak pseudo-3D isometrik: atap diamond terangkat + dua sisi.
+    // Dipakai game untuk bangunan; sides = false → hanya atap.
+    void box(float cx, float cy, float hw, float hh, float hpx,
+             int color, boolean sides) {
+        this.pushDiamond(cx, cy - hpx, hw, hh, color);
+        if (sides == false) return;
+        int cl = this.darken(color, 0.55f);
+        int cr = this.darken(color, 0.75f);
+        // sisi kiri: (kiri, bawah) → terangkat
+        this.pushOne(cx - hw, cy, cx, cy + hh,
+                     cx, cy + hh - hpx, cx - hw, cy - hpx,
+                     0.0f, 0.0f, 1.0f, 1.0f, cl);
+        // sisi kanan
+        this.pushOne(cx, cy + hh, cx + hw, cy,
+                     cx + hw, cy - hpx, cx, cy + hh - hpx,
+                     0.0f, 0.0f, 1.0f, 1.0f, cr);
+    }
+
+    // gelapkan warna RGB (alpha tetap); f = 0..1
+    int darken(int color, float f) {
+        int a = (color >> 24) & 255;
+        int r = (int)(((color >> 16) & 255) * f);
+        int g = (int)(((color >> 8) & 255) * f);
+        int b = (int)((color & 255) * f);
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    // ── push satu quad ke stream ─────────────────────────────────
+
+    // quad 4-sudut bebas (renderer 3D). c = x0,y0,x1,y1,x2,y2,x3,y3.
+    // auto-flush saat stream penuh — pemanggil cukup ikat tekstur sekali.
+    void drawCorners(float[] c, int color) {
+        if (this.vq >= this.vcap) this.flush();
+        this.pushOne(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7],
+                     0.0f, 0.0f, 1.0f, 1.0f, color);
+    }
+
+    // quad bertekstur: c = x0,y0,u0,v0, x1,y1,u1,v1, ... (16 float)
+    void pushOneUV16(float[] c, int color) {
+        if (this.vq >= this.vcap) return;
+        float[] d = this.vd;
+        int o = this.vq * 32;
+
+        float fr = ((color >> 16) & 255) / 255.0f;
+        float fg = ((color >> 8) & 255) / 255.0f;
+        float fb = (color & 255) / 255.0f;
+        float fa = ((color >> 24) & 255) / 255.0f;
+        if ((color >> 24) == 0) fa = 1.0f;
+
+        float gy0 = this.H - c[1];
+        float gy1 = this.H - c[5];
+        float gy2 = this.H - c[9];
+        float gy3 = this.H - c[13];
+
+        d[o] = c[0];      d[o + 1] = gy0;   d[o + 2] = c[2];  d[o + 3] = c[3];
+        d[o + 4] = fr;    d[o + 5] = fg;    d[o + 6] = fb;    d[o + 7] = fa;
+        d[o + 8] = c[4];  d[o + 9] = gy1;   d[o + 10] = c[6]; d[o + 11] = c[7];
+        d[o + 12] = fr;   d[o + 13] = fg;   d[o + 14] = fb;   d[o + 15] = fa;
+        d[o + 16] = c[8]; d[o + 17] = gy2;  d[o + 18] = c[10]; d[o + 19] = c[11];
+        d[o + 20] = fr;   d[o + 21] = fg;   d[o + 22] = fb;   d[o + 23] = fa;
+        d[o + 24] = c[12]; d[o + 25] = gy3; d[o + 26] = c[14]; d[o + 27] = c[15];
+        d[o + 28] = fr;   d[o + 29] = fg;   d[o + 30] = fb;   d[o + 31] = fa;
+        this.vq = this.vq + 1;
+    }
+
+    // quad 4-sudut bertekstur (renderer 3D bertekstur), auto-flush.
+    void drawCornersUV(float[] c, int color) {
+        if (this.vq >= this.vcap) {
+            if (this.recMode) this.growStream();
+            else this.flush();
+        }
+        this.pushOneUV16(c, color);
+    }
+
+    void pushOne(float x0, float y0, float x1, float y1,
+                 float x2, float y2, float x3, float y3,
+                 float u0, float v0, float u1, float v1, int color) {
+        if (this.vq >= this.vcap) return;
+        float[] d = this.vd;
+        int o = this.vq * 32;
+
+        float fr = ((color >> 16) & 255) / 255.0f;
+        float fg = ((color >> 8) & 255) / 255.0f;
+        float fb = (color & 255) / 255.0f;
+        float fa = ((color >> 24) & 255) / 255.0f;
+        // konvensi engine: warna tanpa alpha (byte alpha = 0) = opaque
+        if ((color >> 24) == 0) fa = 1.0f;
+
+        // flip y → ruang GL; v mengikuti orientasi layar (v0 = atas)
+        float gy0 = this.H - y0;
+        float gy1 = this.H - y1;
+        float gy2 = this.H - y2;
+        float gy3 = this.H - y3;
+
+        d[o] = x0;      d[o + 1] = gy0;     d[o + 2] = u0; d[o + 3] = v0;
+        d[o + 4] = fr;  d[o + 5] = fg;      d[o + 6] = fb; d[o + 7] = fa;
+        d[o + 8] = x1;  d[o + 9] = gy1;     d[o + 10] = u1; d[o + 11] = v0;
+        d[o + 12] = fr; d[o + 13] = fg;     d[o + 14] = fb; d[o + 15] = fa;
+        d[o + 16] = x2; d[o + 17] = gy2;    d[o + 18] = u1; d[o + 19] = v1;
+        d[o + 20] = fr; d[o + 21] = fg;     d[o + 22] = fb; d[o + 23] = fa;
+        d[o + 24] = x3; d[o + 25] = gy3;    d[o + 26] = u0; d[o + 27] = v1;
+        d[o + 28] = fr; d[o + 29] = fg;     d[o + 30] = fb; d[o + 31] = fa;
+        this.vq = this.vq + 1;
+    }
+
+    // ── replay SpriteBatch → stream → GPU ────────────────────────
+
+    // kosongkan stream tanpa mengubah state lain (untuk pass kedua)
+    void resetStream() {
+        this.vq = 0;
+    }
+
+    // catat quad batch → stream. mode: 0 = hanya quad tanpa tekstur
+    // (qtex==0, putih), 1 = hanya quad bertekstur, 2 = semua.
+    // Dipanggil setelah canvas selesai merekam; urutan dipertahankan.
+    void recordBatch(SpriteBatch b, int mode) {
+        int n = b.getQuadCount();
+        int i = 0;
+        int runTex = -1;                     // tekstur run berjalan (-1 = belum)
+        while (i < n) {
+            int qt = b.quadTexture(i);
+            if (mode == 0 && qt != 0) { i = i + 1; continue; }
+            if (mode == 1 && qt == 0) { i = i + 1; continue; }
+            // ganti tekstur → flush dulu quads yang menumpuk dengan
+            // binding LAMA (termasuk quads dunia yang belum ter-flush),
+            // baru ikat tekstur run baru. Kalau bind dulu, quads lama
+            // terseret ke flush berikutnya dan menyampling tekstur run
+            // ini (glitch tekstur geser satu run).
+            if (qt != runTex) {
+                this.flush();
+                this.bindTexture(qt);
+                runTex = qt;
+            }
+            float x = b.quadX(i);
+            float y = b.quadY(i);
+            float w = b.quadW(i);
+            float h = b.quadH(i);
+            float rot = b.quadRotation(i);
+            float ox = b.quadOriginX(i);
+            float oy = b.quadOriginY(i);
+            float u0 = b.quadU0(i);
+            float v0 = b.quadV0(i);
+            float u1 = b.quadU1(i);
+            float v1 = b.quadV1(i);
+            int color = b.quadColor(i);
+            if (rot != 0.0f) {
+                // rotasi di sekitar (ox,oy)
+                float cs = F.cos(rot);
+                float sn = F.sin(rot);
+                float rx0 = x - ox;
+                float ry0 = y - oy;
+                float x0 = ox + rx0 * cs - ry0 * sn;
+                float y0 = oy + rx0 * sn + ry0 * cs;
+                float rx1 = rx0 + w;
+                float ry1 = ry0;
+                float x1 = ox + rx1 * cs - ry1 * sn;
+                float y1 = oy + rx1 * sn + ry1 * cs;
+                float rx2 = rx0 + w;
+                float ry2 = ry0 + h;
+                float x2 = ox + rx2 * cs - ry2 * sn;
+                float y2 = oy + rx2 * sn + ry2 * cs;
+                float rx3 = rx0;
+                float ry3 = ry0 + h;
+                float x3 = ox + rx3 * cs - ry3 * sn;
+                float y3 = oy + rx3 * sn + ry3 * cs;
+                this.pushOne(x0, y0, x1, y1, x2, y2, x3, y3,
+                             u0, v0, u1, v1, color);
+            } else {
+                this.pushOne(x, y, x + w, y, x + w, y + h, x, y + h,
+                             u0, v0, u1, v1, color);
+            }
+            i = i + 1;
+        }
+        // flush run terakhir (binding saat ini = teksturnya)
+        this.flush();
+    }
+
+    // kirim seluruh stream ke GPU. Tekstur: 0 = putih; lainnya = id
+    // tekstur (atlas). Draw per kelompok tekstur berurutan.
+    void flush() {
+        if (this.recMode) { this.closeSeg(); return; }
+        if (this.vq == 0) return;
+        Net.glUpdateBufferN(this.vbuf, 0, this.vd, this.vq * 32);
+
+        // kelompokkan run tekstur berurutan (qtex disimpan terpisah)
+        // — di sini dua kelompok besar: tex 0 (putih) lalu non-nol.
+        // Karena pushOne tidak menyimpan tex per quad, kelompokan
+        // dilakukan oleh penelepon (world putih dulu, lalu UI+atlas).
+
+        int count = this.vq * 6;
+        Net.glDrawIndexed(this.prog, this.vbuf, this.ibuf, count, 1);
+        this.drawCalls = this.drawCalls + 1;
+        // stream dikosongkan setelah flush — run tekstur berikutnya
+        // (recordBatch mem-flush per ganti tekstur) mulai dari quad 0.
+        // Tanpa ini run berikutnya menggambar ulang seluruh quad lama
+        // dengan tekstur baru (korupsi render).
+        this.vq = 0;
+    }
+
+    // akses stream untuk debug
+    float[] getStream() { return this.vd; }
+
+    void bindTexture(int tex) {
+        // 0 = tekstur putih (batch polos); sampling texture 0 = hitam
+        int t = tex <= 0 ? this.whiteTex : tex;
+        if (this.recMode) {
+            if (t != this.boundTex) {
+                this.openSeg(t);
+                this.boundTex = t;
+            }
+            return;
+        }
+        // tex <= 0 (putih) selalu rebind nyata — melindungi dari state
+        // binding yang menyimpang di belakang punggung (backend/sim),
+        // dan quads bertumpuk tetap di-flush dulu (urutan benar).
+        if (t != this.boundTex || tex <= 0) {
+            // quads yang menumpuk di stream dibuat dengan binding LAMA —
+            // flush dulu, kalau tidak mereka digambar dengan tekstur
+            // baru (glitch tekstur geser).
+            if (this.vq > 0) this.flush();
+            Net.glBindTexture(t);
+            this.boundTex = t;
+        }
+    }
+
+    // paksa binding putih TANPA flush — dipakai pemanggil yang ingin
+    // menggambar quads polos setelah modul lain mengikat teksturnya
+    // (mobil setelah pohon), lalu flush sendiri.
+    void bindPlain() {
+        if (this.whiteTex != this.boundTex) {
+            Net.glBindTexture(this.whiteTex);
+            this.boundTex = this.whiteTex;
+        }
+    }
+
+    void clear(int rgba) {
+        Net.glClear(rgba);
+    }
+
+    void present() {
+        // flush batch terakhir: quad yang menumpuk setelah perubahan
+        // tekstur terakhir belum pernah dikirim. Tanpa ini bagian
+        // terakhir tiap frame (mis. daun pohon tanpa tekstur) hilang.
+        this.flush();
+        Net.glPresent();
+    }
+
+    void shutdown() {
+        Net.glShutdown();
+    }
+
+    // Alokasikan buffer snapshot lebih awal (sebelum loop frame) supaya
+    // pemakaian memori persisten tidak terhapus oleh Net.memReset per-frame.
+    void preallocSnapshots() {
+        this.refreshSize();
+        if (this.snapInit == false) {
+            this.snapPx = new int[this.W * this.H * 4];
+            this.snapOut = new int[this.W * this.H * 3 + 64];
+            this.snapInit = true;
+        }
+    }
+
+    // simpan framebuffer → PPM (uji headless)
+    boolean snapPPM(String path) {
+        this.refreshSize();
+        // buffer reuse — arena VM tanpa GC, alokasi per-panggilan
+        // (±9 MB untuk 480x320) menghabiskan batas 32 MB
+        if (this.snapInit == false) {
+            this.snapPx = new int[this.W * this.H * 4];
+            this.snapOut = new int[this.W * this.H * 3 + 64];
+            this.snapInit = true;
+        }
+        int[] px = this.snapPx;
+        int got = Net.glReadPixels(0, 0, this.W, this.H, px);
+        if (got < 0) return false;
+        int[] out = this.snapOut;
+        String hdr = "P6\n" + Str.fromInt(this.W) + " "
+            + Str.fromInt(this.H) + "\n255\n";
+        int[] hb = Net.strbytes(hdr);
+        int k = 0;
+        while (k < hb.length) { out[k] = hb[k]; k = k + 1; }
+        int y = 0;
+        while (y < this.H) {
+            int src = (this.H - 1 - y) * this.W * 4;
+            int dst = hb.length + y * this.W * 3;
+            int x = 0;
+            while (x < this.W) {
+                out[dst + x * 3] = px[src + x * 4];
+                out[dst + x * 3 + 1] = px[src + x * 4 + 1];
+                out[dst + x * 3 + 2] = px[src + x * 4 + 2];
+                x = x + 1;
+            }
+            y = y + 1;
+        }
+        int fd = File.create(path);
+        if (fd < 0) return false;
+        File.writeAll(fd, out);
+        File.close(fd);
+        return true;
+    }
+}

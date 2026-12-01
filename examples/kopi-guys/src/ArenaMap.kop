@@ -1,0 +1,85 @@
+// src/ArenaMap.kop — satu arena/lintasan: nama, tema, dan susunan dek.
+//
+// Dek disimpan sebagai kotak (pusat + setengah ukuran) supaya fisika dan
+// renderer memakai data yang sama. Peta berbeda boleh punya jumlah dek,
+// lebar, dan celah yang berbeda tanpa mengubah PhysicsSystem.
+import F;
+
+class ArenaMap {
+    String name;
+    String tagline;
+    int theme;          // indeks palet warna (lihat Palette.kop)
+    int deckCount;
+    float[] dx;
+    float[] dy;
+    float[] dz;
+    float[] dhx;
+    float[] dhy;
+    float[] dhz;
+    float finishZ;
+    float seaZ;
+    float minX;
+    float maxX;
+
+    ArenaMap() {
+        this.name = "ARENA";
+        this.tagline = "";
+        this.theme = 0;
+        this.deckCount = 0;
+        this.dx = new float[20];
+        this.dy = new float[20];
+        this.dz = new float[20];
+        this.dhx = new float[20];
+        this.dhy = new float[20];
+        this.dhz = new float[20];
+        this.finishZ = 220.0f;
+        this.seaZ = 110.0f;
+        this.minX = -11.5f;
+        this.maxX = 11.5f;
+    }
+
+    void clear(String name, String tagline, int theme, float finishZ) {
+        this.name = name;
+        this.tagline = tagline;
+        this.theme = theme;
+        this.deckCount = 0;
+        this.finishZ = finishZ;
+        this.seaZ = finishZ * 0.5f;
+        this.minX = 999.0f;
+        this.maxX = -999.0f;
+    }
+
+    void addDeck(float cx, float cy, float cz, float hx, float hy, float hz) {
+        if (this.deckCount >= 20) return;
+        int i = this.deckCount;
+        this.dx[i] = cx;
+        this.dy[i] = cy;
+        this.dz[i] = cz;
+        this.dhx[i] = hx;
+        this.dhy[i] = hy;
+        this.dhz[i] = hz;
+        if (cx - hx < this.minX) this.minX = cx - hx;
+        if (cx + hx > this.maxX) this.maxX = cx + hx;
+        this.deckCount = i + 1;
+    }
+
+    float clampX(float x) {
+        if (x < this.minX + 0.5f) return this.minX + 0.5f;
+        if (x > this.maxX - 0.5f) return this.maxX - 0.5f;
+        return x;
+    }
+
+    // Tinggi permukaan dek di (x,z); -999 bila tidak ada dek (jurang).
+    float groundY(float x, float z) {
+        int i = 0;
+        while (i < this.deckCount) {
+            float top = this.dy[i] + this.dhy[i];
+            if (x >= this.dx[i] - this.dhx[i] && x <= this.dx[i] + this.dhx[i]
+                && z >= this.dz[i] - this.dhz[i] && z <= this.dz[i] + this.dhz[i]) {
+                return top;
+            }
+            i = i + 1;
+        }
+        return -999.0f;
+    }
+}

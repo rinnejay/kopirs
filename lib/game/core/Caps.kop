@@ -1,0 +1,31 @@
+// core/Caps.kop — kemampuan backend native VM (Net.caps).
+//
+// Di target a64/x64 Net.caps() selalu 0 (builtin extension tidak
+// tersedia); engine memakai nilai ini untuk memilih jalur native atau
+// jalur software. Bitmask sama dengan KOPI_CAP_* di vm/gfx.inc:
+//   1 audio, 2 Vulkan, 4 OpenGL ES, 8 aset, 16 input, 32 waktu,
+//   64 socket.
+
+class Caps {
+    static int AUDIO() { return 1; }
+    static int VK() { return 2; }
+    static int GL() { return 4; }
+    static int ASSET() { return 8; }
+    static int INPUT() { return 16; }
+    static int TIME() { return 32; }
+    static int SOCKET() { return 64; }
+
+    static int bits() { return Net.caps(); }
+
+    static boolean has(int bit) {
+        return (Net.caps() & bit) != 0;
+    }
+
+    static boolean hasAudio() { return (Net.caps() & 1) != 0; }
+    static boolean hasVk() { return (Net.caps() & 2) != 0; }
+    static boolean hasGl() { return (Net.caps() & 4) != 0; }
+    static boolean hasAsset() { return (Net.caps() & 8) != 0; }
+    static boolean hasInput() { return (Net.caps() & 16) != 0; }
+    static boolean hasTime() { return (Net.caps() & 32) != 0; }
+    static boolean hasSocket() { return (Net.caps() & 64) != 0; }
+}

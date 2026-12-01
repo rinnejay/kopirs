@@ -1,0 +1,37 @@
+// RacingTheme.kop — palet warna dan id layar game balap.
+// Modul kecil supaya mudah diubah tanpa menyentuh scene/UI.
+import Color;
+
+class Pal {
+    static int bg()      { return Color.rgb(5, 7, 13); }
+    static int bg2()     { return Color.rgb(9, 18, 36); }
+    static int panel()   { return Color.rgba(11, 22, 40, 232); }
+    static int panel2()  { return Color.rgba(18, 35, 60, 232); }
+    static int glass()   { return Color.rgba(22, 42, 72, 150); }
+    static int line()    { return Color.rgba(48, 92, 140, 130); }
+    static int soft()    { return Color.rgba(62, 112, 168, 70); }
+    static int text()    { return Color.rgb(236, 246, 255); }
+    static int dim()     { return Color.rgb(124, 150, 186); }
+    static int far()     { return Color.rgb(74, 96, 128); }
+    static int cyan()    { return Color.rgb(0, 229, 255); }
+    static int cyan2()   { return Color.rgb(48, 176, 255); }
+    static int blue()    { return Color.rgb(30, 96, 220); }
+    static int orange()  { return Color.rgb(255, 160, 40); }
+    static int gold()    { return Color.rgb(255, 200, 80); }
+    static int magenta() { return Color.rgb(255, 52, 140); }
+    static int green()   { return Color.rgb(60, 230, 170); }
+    static int red()     { return Color.rgb(255, 90, 100); }
+    static int dark()    { return Color.rgb(6, 12, 24); }
+    static int black()   { return Color.rgb(0, 0, 0); }
+}
+
+class Scr {
+    static int HOME()    { return 0; }
+    static int CAREER()  { return 1; }
+    static int GARAGE()  { return 2; }
+    static int STORE()   { return 3; }
+    static int MULTI()   { return 4; }
+    static int SETTINGS(){ return 5; }
+    static int RACE()    { return 6; }
+    static int RESULTS() { return 7; }
+}

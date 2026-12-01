@@ -1,0 +1,202 @@
+// lib/game/obj/ObjModel.kop — model 3D multi-material (sub-mesh per usemtl)
+// Terintegrasi langsung dengan Mesh, Renderer3D, Camera3D, dan GlesSubmit.
+
+import F;
+import Mesh;
+import MtlMaterial;
+import MtlLibrary;
+import Renderer3D;
+import Camera3D;
+import Mat4;
+import GlesSubmit;
+import ObjPart;
+
+class ObjModel {
+    ObjPart head;
+    ObjPart tail;
+    int partCount;
+    MtlLibrary materials;
+
+    float bMinX; float bMinY; float bMinZ;
+    float bMaxX; float bMaxY; float bMaxZ;
+    int boundsInit;
+
+    int totalVertices;
+    int totalFaces;
+    int hasTexCoords;
+    int hasVertexNormals;
+    int hasVertexColors;
+    int normalsReady;    // 1 = normal face sudah valid, skip Newell
+    int preNorm;         // 1 = geometri sudah unit-box (KCM v2)
+
+    ObjModel() {
+        this.materials = new MtlLibrary("");
+        this.head = new ObjPart("__head", "", "", this.materials.defaultMat);
+        this.tail = this.head;
+        this.partCount = 0;
+        this.bMinX = 0.0f; this.bMinY = 0.0f; this.bMinZ = 0.0f;
+        this.bMaxX = 0.0f; this.bMaxY = 0.0f; this.bMaxZ = 0.0f;
+        this.boundsInit = 0;
+        this.totalVertices = 0;
+        this.totalFaces = 0;
+        this.hasTexCoords = 0;
+        this.hasVertexNormals = 0;
+        this.hasVertexColors = 0;
+        this.normalsReady = 0;
+        this.preNorm = 0;
+    }
+
+    ObjPart getOrCreatePart(String objName, String grpName, String matName) {
+        ObjPart cur = this.head.next;
+        while (cur != this.head) {
+            if (cur.materialName == matName && cur.objectName == objName) {
+                return cur;
+            }
+            cur = cur.next;
+        }
+        MtlMaterial mat = this.materials.find(matName);
+        ObjPart p = new ObjPart(objName, grpName, matName, mat);
+        this.tail.next = p;
+        p.next = this.head;
+        this.tail = p;
+        this.partCount = this.partCount + 1;
+        return p;
+    }
+
+    void recomputeBounds() {
+        this.boundsInit = 0;
+        this.totalVertices = 0;
+        this.totalFaces = 0;
+        ObjPart cur = this.head.next;
+        while (cur != this.head) {
+            Mesh m = cur.mesh;
+            if (this.normalsReady == 0) m.refreshNormals();
+            this.totalVertices = this.totalVertices + m.vCount;
+            this.totalFaces = this.totalFaces + m.fCount;
+            if (m.vCount > 0 && m.boundsInit == 1) {
+                if (this.boundsInit == 0) {
+                    this.bMinX = m.bMinX; this.bMinY = m.bMinY; this.bMinZ = m.bMinZ;
+                    this.bMaxX = m.bMaxX; this.bMaxY = m.bMaxY; this.bMaxZ = m.bMaxZ;
+                    this.boundsInit = 1;
+                } else {
+                    if (m.bMinX < this.bMinX) this.bMinX = m.bMinX;
+                    if (m.bMinY < this.bMinY) this.bMinY = m.bMinY;
+                    if (m.bMinZ < this.bMinZ) this.bMinZ = m.bMinZ;
+                    if (m.bMaxX > this.bMaxX) this.bMaxX = m.bMaxX;
+                    if (m.bMaxY > this.bMaxY) this.bMaxY = m.bMaxY;
+                    if (m.bMaxZ > this.bMaxZ) this.bMaxZ = m.bMaxZ;
+                }
+            }
+            cur = cur.next;
+        }
+        this.normalsReady = 1;
+    }
+
+    // Pusatkan model ke (0,0,0) dan skalakan sisi terpanjang ke 1.0 unit
+    void normalizeToUnitBox() {
+        if (this.preNorm != 0) return;   // sudah dinormalisasi saat packing
+        if (this.boundsInit == 0) return;
+        float cx = (this.bMinX + this.bMaxX) * 0.5f;
+        float cy = (this.bMinY + this.bMaxY) * 0.5f;
+        float cz = (this.bMinZ + this.bMaxZ) * 0.5f;
+        float dx = this.bMaxX - this.bMinX;
+        float dy = this.bMaxY - this.bMinY;
+        float dz = this.bMaxZ - this.bMinZ;
+        float maxSide = dx;
+        if (dy > maxSide) maxSide = dy;
+        if (dz > maxSide) maxSide = dz;
+        if (maxSide < 0.00001f) maxSide = 1.0f;
+        float inv = 1.0f / maxSide;
+
+        ObjPart cur = this.head.next;
+        while (cur != this.head) {
+            Mesh m = cur.mesh;
+            m.boundsInit = 0;
+            int i = 0;
+            while (i < m.vCount) {
+                float nx = (m.vx[i] - cx) * inv;
+                float ny = (m.vy[i] - cy) * inv;
+                float nz = (m.vz[i] - cz) * inv;
+                m.vx[i] = nx;
+                m.vy[i] = ny;
+                m.vz[i] = nz;
+                if (m.boundsInit == 0) {
+                    m.bMinX = nx; m.bMaxX = nx;
+                    m.bMinY = ny; m.bMaxY = ny;
+                    m.bMinZ = nz; m.bMaxZ = nz;
+                    m.boundsInit = 1;
+                } else {
+                    if (nx < m.bMinX) m.bMinX = nx;
+                    if (nx > m.bMaxX) m.bMaxX = nx;
+                    if (ny < m.bMinY) m.bMinY = ny;
+                    if (ny > m.bMaxY) m.bMaxY = ny;
+                    if (nz < m.bMinZ) m.bMinZ = nz;
+                    if (nz > m.bMaxZ) m.bMaxZ = nz;
+                }
+                i = i + 1;
+            }
+            // transformasi seragam: pusat & radius cukup diskalakan,
+            // normal tidak berubah → tidak perlu Newell/computeBounds.
+            float inv2 = inv * inv;
+            int f = 0;
+            while (f < m.fCount) {
+                m.fcx[f] = (m.fcx[f] - cx) * inv;
+                m.fcy[f] = (m.fcy[f] - cy) * inv;
+                m.fcz[f] = (m.fcz[f] - cz) * inv;
+                m.frad2[f] = m.frad2[f] * inv2;
+                f = f + 1;
+            }
+            cur = cur.next;
+        }
+        this.preNorm = 1;
+        this.recomputeBounds();
+    }
+
+    void uploadTextures() {
+       MtlLibrary material = this.materials;
+        material.uploadAllTextures();
+    }
+
+    void drawPart(ObjPart p, Renderer3D r3d, Mat4 model, Camera3D cam,
+                  GlesSubmit gs, float sw, float sh) {
+        Mesh m = p.mesh;
+        if (m.fCount == 0) return;
+        MtlMaterial mat = p.material;
+
+        int tex = gs.whiteTex;
+        if (mat.texKd > 0) tex = mat.texKd;
+        gs.bindTexture(tex);
+
+        r3d.setSpec(mat.specularStrength(), mat.specularPower());
+
+        int tint = mat.packedDiffuseARGB();
+        if (mat.texKd > 0) {
+            int a = mat.clampByte(mat.alpha);
+            tint = (a << 24) | 16777215;
+        }
+        r3d.drawTex(m, model, cam, gs, sw, sh, tint);
+    }
+
+    // Render seluruh sub-mesh: Pass 1 = opaque, Pass 2 = transparent (d < 0.99)
+    void draw(Renderer3D r3d, Mat4 model, Camera3D cam,
+              GlesSubmit gs, float sw, float sh) {
+        ObjPart cur = this.head.next;
+        while (cur != this.head) {
+            MtlMaterial mat = cur.material;
+            if (mat.isTransparent() == 0) {
+                this.drawPart(cur, r3d, model, cam, gs, sw, sh);
+            }
+            cur = cur.next;
+        }
+        cur = this.head.next;
+        while (cur != this.head) {
+            MtlMaterial mat2 = cur.material;
+            if (mat2.isTransparent() == 1) {
+                this.drawPart(cur, r3d, model, cam, gs, sw, sh);
+            }
+            cur = cur.next;
+        }
+        gs.bindTexture(gs.whiteTex);
+        r3d.setSpec(0.0f, 1);
+    }
+}

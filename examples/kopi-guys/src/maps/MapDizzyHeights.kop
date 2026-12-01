@@ -1,0 +1,42 @@
+// src/maps/MapDizzyHeights.kop — arena pembuka: spinner + bumper.
+import "../ArenaMap.kop";
+import "../Obstacle.kop";
+import "../MapKit.kop";
+
+class MapDizzyHeights {
+    static void layout(ArenaMap m) {
+        m.clear("DIZZY HEIGHTS", "SPINNER & BUMPER", 0, 226.0f);
+        m.addDeck(0.0f, -0.6f, 32.0f, 11.5f, 0.6f, 38.0f);
+        m.addDeck(0.0f, -0.6f, 112.0f, 11.5f, 0.6f, 38.0f);
+        m.addDeck(0.0f, -0.6f, 190.0f, 11.5f, 0.6f, 36.0f);
+    }
+
+    static int build(Obstacle[] obs, int start) {
+        int k = start;
+        int i = 0;
+        float z = 16.0f;
+        while (z < 214.0f) {
+            float sp = (i % 2 == 0) ? 2.2f : -2.6f;
+            k = MapKit.spinner(obs, k, 0.0f, z, 9.3f, sp, i % 3);
+            z = z + 18.0f;
+            i = i + 1;
+        }
+
+        z = 34.0f;
+        while (z < 216.0f) {
+            k = MapKit.bumper(obs, k, -7.0f, z, 1.15f, 2.8f, 0);
+            k = MapKit.bumper(obs, k, 7.0f, z, 1.15f, -2.8f, 3);
+            z = z + 34.0f;
+        }
+
+        z = 52.0f;
+        while (z < 212.0f) {
+            k = MapKit.block(obs, k, 0.0f, z, 2.2f, 2.4f, 5.5f, 6);
+            z = z + 48.0f;
+        }
+
+        k = MapKit.cross(obs, k, 0.0f, 130.0f, 8.5f, 1.7f, 5);
+        k = MapKit.cross(obs, k, 0.0f, 198.0f, 8.5f, -1.9f, 4);
+        return k;
+    }
+}

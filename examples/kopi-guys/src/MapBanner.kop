@@ -1,0 +1,190 @@
+// src/MapBanner.kop — banner screenshot map + kartu bergaya untuk menu.
+//
+// Screenshot diambil alat build (KOPI_MAPSHOT=n) lalu disimpan sebagai
+// assets/maps/mapN.rgba (mentah 640x360x4) + .png untuk dokumentasi.
+//
+// Pemuatan bersifat lazy: masuk menu hanya memuat satu kartu yang tampil,
+// sisanya menyusul satu per frame lewat prefetch(). Dengan begitu tidak
+// ada jeda beberapa detik saat menu pertama kali dibuka.
+import Net;
+import Str;
+import File;
+import Png;
+import GlesSubmit;
+import MapCatalog;
+
+class MapBanner {
+    int count;
+    int[] tex;
+    int[] tw;
+    int[] th;
+    int[] tried;
+    float[] q;
+
+    MapBanner() {
+        this.count = MapCatalog.count();
+        this.tex = new int[8];
+        this.tw = new int[8];
+        this.th = new int[8];
+        this.tried = new int[8];
+        this.q = new float[16];
+        int i = 0;
+        while (i < 8) {
+            this.tex[i] = 0;
+            this.tw[i] = 0;
+            this.th[i] = 0;
+            this.tried[i] = 0;
+            i = i + 1;
+        }
+    }
+
+    int norm(int idx) {
+        int i = idx % this.count;
+        if (i < 0) i = i + this.count;
+        return i;
+    }
+
+    // Pastikan kartu idx sudah dimuat (dipanggil tepat sebelum digambar).
+    void ensure(int idx) {
+        int i = this.norm(idx);
+        if (this.tex[i] > 0) return;
+        if (this.tried[i] != 0) return;
+        this.loadOne(i);
+    }
+
+    // Muat satu kartu yang belum siap, sekali per frame.
+    void prefetch() {
+        int i = 0;
+        while (i < this.count) {
+            if (this.tex[i] <= 0) {
+                if (this.tried[i] == 0) this.loadOne(i);
+                return;
+            }
+            i = i + 1;
+        }
+    }
+
+    void loadOne(int i) {
+        this.tried[i] = 1;
+        int mark = Net.memMark();
+        String path = "assets/maps/map" + Str.fromInt(i) + ".rgba";
+        uint8[] raw = File.readAllB(path);
+        if (raw.length != 921600) {
+            // Android: path aset relatif ke folder assets/.
+            String alt = "maps/map" + Str.fromInt(i) + ".rgba";
+            raw = File.readAllB(alt);
+        }
+        if (raw.length == 921600) {
+            int n = raw.length;
+            int[] px = new int[n];
+            int k = 0;
+            while (k < n) {
+                px[k] = raw[k] & 255;
+                k = k + 1;
+            }
+            this.tex[i] = Net.glCreateTexture(640, 360, 0, px);
+            if (this.tex[i] > 0) Net.glTexParams(this.tex[i], 1, 1);
+            this.tw[i] = 640;
+            this.th[i] = 360;
+        } else {
+            // cadangan: dekode PNG (lebih lambat, hanya bila perlu)
+            Png p = new Png();
+            String png = "assets/maps/map" + Str.fromInt(i) + ".png";
+            boolean ok = p.load(png);
+            if (ok == false) {
+                String png2 = "maps/map" + Str.fromInt(i) + ".png";
+                ok = p.load(png2);
+            }
+            if (ok) {
+                this.tex[i] = p.upload();
+                this.tw[i] = p.W;
+                this.th[i] = p.H;
+            }
+        }
+        Net.memReset(mark);
+    }
+
+    int texture(int idx) {
+        int i = this.norm(idx);
+        return this.tex[i];
+    }
+
+    boolean has(int idx) {
+        return this.texture(idx) > 0;
+    }
+
+    // ── primitif 2D kecil (tanpa ketergantungan Main) ────────────
+
+    void rect(GlesSubmit g, float x0, float y0, float x1, float y1, int color) {
+        g.quadCorners(x0, y0, x1, y0, x1, y1, x0, y1);
+        g.pushCorners(color);
+    }
+
+    // parallelogram miring: (skew) menggeser sisi kanan ke bawah.
+    void ribbon(GlesSubmit g, float x0, float y0, float x1, float y1,
+                float skew, int color) {
+        g.quadCorners(x0, y0, x1, y0 + skew, x1, y1 + skew, x0, y1);
+        g.pushCorners(color);
+    }
+
+    // bayangan lembut bertingkat (bukan blur, cukup 3 lapis).
+    void shadow(GlesSubmit g, float x0, float y0, float x1, float y1) {
+        this.rect(g, x0 + 10.0f, y0 + 12.0f, x1 + 12.0f, y1 + 14.0f, (int)(0x55000000));
+        this.rect(g, x0 + 6.0f, y0 + 8.0f, x1 + 8.0f, y1 + 9.0f, (int)(0x44000000));
+        this.rect(g, x0 + 3.0f, y0 + 4.0f, x1 + 4.0f, y1 + 5.0f, (int)(0x33000000));
+    }
+
+    // Gambar screenshot penuh kartu (UV 0..1).
+    void image(GlesSubmit g, int idx, float x0, float y0, float x1, float y1,
+               int tint) {
+        int t = this.texture(idx);
+        if (t <= 0) {
+            // fallback: gradasi warna aksen kalau aset tidak ada
+            int ac = MapCatalog.accent(idx);
+            this.rect(g, x0, y0, x1, y1, ac);
+            this.rect(g, x0, y0, x1, (y0 + y1) * 0.5f, (int)(0x33FFFFFF));
+            return;
+        }
+        float[] c = this.q;
+        c[0] = x0;  c[1] = y0;  c[2] = 0.0f; c[3] = 0.0f;
+        c[4] = x1;  c[5] = y0;  c[6] = 1.0f; c[7] = 0.0f;
+        c[8] = x1;  c[9] = y1;  c[10] = 1.0f; c[11] = 1.0f;
+        c[12] = x0; c[13] = y1; c[14] = 0.0f; c[15] = 1.0f;
+        g.bindTexture(t);
+        g.drawCornersUV(c, tint);
+        // Kembali ke tekstur putih: quad polos (tombol/teks) sesudah ini
+        // tidak boleh ikut menyampling gambar banner.
+        g.bindTexture(0);
+    }
+
+    // Kartu banner: bayangan + gambar + gelap bawah.
+    void card(GlesSubmit g, int idx, float x0, float y0, float x1, float y1) {
+        this.shadow(g, x0, y0, x1, y1);
+        this.image(g, idx, x0, y0, x1, y1, (int)(0xFFFFFFFF));
+
+        // gradasi bawah supaya judul selalu terbaca
+        float h = y1 - y0;
+        int s = 0;
+        while (s < 12) {
+            float a0 = y1 - h * (0.34f - (float)s * 0.0283f);
+            float a1 = y1 - h * (0.34f - (float)(s + 1) * 0.0283f);
+            int alpha = 18 + s * 11;
+            this.rect(g, x0, a0, x1, a1, (alpha << 24));
+            s = s + 1;
+        }
+    }
+
+    // Bingkai aksen: tebal berwarna saat dipilih (ac != 0), tipis saat tidak.
+    void frame(GlesSubmit g, float x0, float y0, float x1, float y1, int ac) {
+        if (ac != 0) {
+            this.rect(g, x0 - 5.0f, y0 - 5.0f, x1 + 5.0f, y0 - 1.0f, ac);
+            this.rect(g, x0 - 5.0f, y1 + 1.0f, x1 + 5.0f, y1 + 5.0f, ac);
+            this.rect(g, x0 - 5.0f, y0, x0 - 1.0f, y1, ac);
+            this.rect(g, x1 + 1.0f, y0, x1 + 5.0f, y1, ac);
+            this.rect(g, x0 - 1.0f, y0 - 1.0f, x1 + 1.0f, y0 + 2.0f, (int)(0x66FFFFFF));
+        } else {
+            this.rect(g, x0 - 2.0f, y0 - 2.0f, x1 + 2.0f, y0, (int)(0x88FFFFFF));
+            this.rect(g, x0 - 2.0f, y1, x1 + 2.0f, y1 + 2.0f, (int)(0x66000000));
+        }
+    }
+}

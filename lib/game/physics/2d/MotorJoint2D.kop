@@ -1,0 +1,32 @@
+// physics/2d/MotorJoint2D.kop — joint motor sudut (Fase 7).
+
+import Joint2D;
+import JointType;
+
+class MotorJoint2D {
+    static Joint2D make(int a, int b, float speed, float maxForce) {
+        Joint2D j = new Joint2D();
+        j.type = JointType.MOTOR();
+        j.bodyA = a;
+        j.bodyB = b;
+        j.motorSpeed = speed;
+        j.maxMotorForce = maxForce;
+        j.enableMotor = 1;
+        return j;
+    }
+
+    static Joint2D withLimit(int a, int b, float speed, float maxForce,
+                             float lower, float upper) {
+        Joint2D j = new Joint2D();
+        j.type = JointType.MOTOR();
+        j.bodyA = a;
+        j.bodyB = b;
+        j.motorSpeed = speed;
+        j.maxMotorForce = maxForce;
+        j.enableMotor = 1;
+        j.enableLimit = 1;
+        j.lowerLimit = lower;
+        j.upperLimit = upper;
+        return j;
+    }
+}

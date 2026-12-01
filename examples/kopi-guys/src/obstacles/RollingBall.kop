@@ -1,0 +1,27 @@
+// src/obstacles/RollingBall.kop — bola raksasa yang menggelinding sepanjang lintasan.
+import "../Obstacle.kop";
+import "../BeanRunner.kop";
+import F;
+
+class RollingBall {
+    static void update(Obstacle ob, float dt) {
+        ob.angle = ob.angle + ob.speed * dt;
+        ob.z = ob.baseZ + F.sin(ob.angle) * ob.range;
+    }
+
+    static void collide(BeanRunner b, Obstacle ob, float dt) {
+        float dx = b.x - ob.x;
+        float dy = b.y - ob.y;
+        float dz = b.z - ob.z;
+        float r = ob.hx + 0.55f;
+        float d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < r * r) {
+            float d = F.sqrt(d2);
+            float nx = (d > 0.001f) ? (dx / d) : 0.0f;
+            float nz = (d > 0.001f) ? (dz / d) : -1.0f;
+            float rollVz = F.cos(ob.angle) * ob.range * ob.speed;
+            b.ragdollHit(nx * 13.0f, 8.5f, nz * 13.0f + rollVz * 0.35f,
+                         (0.0f - nz) * 4.5f, nx * 2.5f, nx * 5.0f, 0.95f);
+        }
+    }
+}

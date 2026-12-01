@@ -1,0 +1,45 @@
+// src/Championship.kop — alur kejuaraan lintas peta (gaya Fall Guys).
+//
+// Satu kejuaraan berisi beberapa map berurutan. Pemain harus finish di
+// setiap map untuk lanjut; kalau gagal, map yang sama diulang. Setelah map
+// terakhir selesai, kejuaraan dinyatakan tamat.
+import Str;
+
+class Championship {
+    int mapIndex;
+    int mapCount;
+    int roundsWon;
+    int finished;
+
+    Championship() {
+        this.mapIndex = 0;
+        this.mapCount = 8;
+        this.roundsWon = 0;
+        this.finished = 0;
+    }
+
+    void reset() {
+        this.mapIndex = 0;
+        this.roundsWon = 0;
+        this.finished = 0;
+    }
+
+    boolean isFinal() {
+        return this.mapIndex + 1 >= this.mapCount;
+    }
+
+    // true bila masih ada map berikutnya.
+    boolean advance() {
+        this.roundsWon = this.roundsWon + 1;
+        if (this.mapIndex + 1 < this.mapCount) {
+            this.mapIndex = this.mapIndex + 1;
+            return true;
+        }
+        this.finished = 1;
+        return false;
+    }
+
+    String label() {
+        return "MAP " + Str.fromInt(this.mapIndex + 1) + "/" + Str.fromInt(this.mapCount);
+    }
+}

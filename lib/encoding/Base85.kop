@@ -1,0 +1,96 @@
+/* Base85.kop — encoding Ascii85 / Base85 (RFC 1924 varian btoa).
+ *
+ * Encoding, bukan enkripsi. Empat byte → lima karakter ASCII '!'..'u'.
+ * Empat byte nol dikompresi menjadi 'z' (seperti btoa/Adobe).
+ *
+ *   Base85.enc(data) → String
+ *   Base85.dec(txt)  → int[]   (spasi/baris baru dilewati)
+ */
+
+class Base85 {
+
+    static String enc(int[] data) {
+        int n = data.length;
+        int[] out = new int[n / 4 * 5 + 5];
+        int o = 0;
+        int i = 0;
+        while (i + 4 <= n) {
+            long v = (long)(data[i] & 255) * 16777216L
+                   + (long)(data[i + 1] & 255) * 65536L
+                   + (long)(data[i + 2] & 255) * 256L
+                   + (long)(data[i + 3] & 255);
+            if (v == 0) {
+                out[o] = 122; o++;                    /* 'z' */
+            } else {
+                int[] q = new int[5];
+                for (int k = 4; k >= 0; k--) {
+                    q[k] = (int)(v % 85L);
+                    v = v / 85L;
+                }
+                for (int k = 0; k < 5; k++) { out[o] = q[k] + 33; o++; }
+            }
+            i += 4;
+        }
+        int rem = n - i;
+        if (rem > 0) {
+            long v = 0;
+            for (int k = 0; k < 4; k++) {
+                v = v * 256L;
+                if (k < rem) v = v + (long)(data[i + k] & 255);
+            }
+            int[] q = new int[5];
+            for (int k = 4; k >= 0; k--) {
+                q[k] = (int)(v % 85L);
+                v = v / 85L;
+            }
+            for (int k = 0; k <= rem; k++) { out[o] = q[k] + 33; o++; }
+        }
+        int[] res = new int[o];
+        for (int k = 0; k < o; k++) res[k] = out[k];
+        return Net.mkstr(res);
+    }
+
+    static int[] dec(String txt) {
+        int n = txt.length;
+        int[] out = new int[n * 4 / 5 + 8];
+        int o = 0;
+        long acc = 0L;
+        int cnt = 0;
+        for (int i = 0; i < n; i++) {
+            int c = txt[i] & 255;
+            if (c == 32 || c == 9 || c == 10 || c == 13) continue;   /* spasi */
+            if (c == 122 && cnt == 0) {                              /* 'z' */
+                out[o] = 0; out[o + 1] = 0; out[o + 2] = 0; out[o + 3] = 0;
+                o += 4;
+                continue;
+            }
+            if (c < 33 || c > 117) continue;                         /* '!'..'u' */
+            acc = acc * 85L + (long)(c - 33);
+            cnt++;
+            if (cnt == 5) {
+                out[o] = (int)((acc >> 24) & 255);
+                out[o + 1] = (int)((acc >> 16) & 255);
+                out[o + 2] = (int)((acc >> 8) & 255);
+                out[o + 3] = (int)(acc & 255);
+                o += 4;
+                acc = 0L;
+                cnt = 0;
+            }
+        }
+        if (cnt > 1) {
+            for (int k = cnt; k < 5; k++) acc = acc * 85L + 84L;      /* 'u' */
+            int full = cnt - 1;
+            int b0 = (int)((acc >> 24) & 255);
+            int b1 = (int)((acc >> 16) & 255);
+            int b2 = (int)((acc >> 8) & 255);
+            int b3 = (int)(acc & 255);
+            if (full > 0) { out[o] = b0; o++; }
+            if (full > 1) { out[o] = b1; o++; }
+            if (full > 2) { out[o] = b2; o++; }
+            if (full > 3) { out[o] = b3; o++; }
+        }
+        int[] res = new int[o];
+        for (int k = 0; k < o; k++) res[k] = out[k];
+        return res;
+    }
+}

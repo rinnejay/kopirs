@@ -1,0 +1,51 @@
+// Uji regresi kolisi spinner: kotak kolisi harus mengikuti rotasi yang
+// SAMA dengan render (Mat4.rotationY), bukan pencerminannya.
+import "../src/BeanRunner.kop";
+import "../src/Obstacle.kop";
+import "../src/ArenaMap.kop";
+import "../src/PhysicsSystem.kop";
+import F;
+
+class Main {
+    // Tempatkan bean di posisi dunia dari koordinat lokal bar (lx,lz),
+    // lalu jalankan satu langkah fisika. 1 = kena, 0 = tidak.
+    static int probe(float a, float lx, float lz) {
+        Obstacle ob = new Obstacle(1, 0.0f, 1.1f, 20.0f, 9.3f, 0.45f, 0.45f, 0.0f, 0.0f, 0);
+        ob.angle = a;
+        float c = F.cos(a);
+        float s = F.sin(a);
+        // dunia = R(+a) * lokal (sama seperti Mat4.rotationY di renderer)
+        float wx = c * lx + s * lz;
+        float wz = (0.0f - s) * lx + c * lz;
+        BeanRunner b = new BeanRunner(1, "uji", 0, wx, 0.96f, 20.0f + wz, 0.0f, 1.0f);
+        Obstacle[] obs = new Obstacle[1];
+        obs[0] = ob;
+        ArenaMap map = new ArenaMap();
+        PhysicsSystem.step(b, 0.0001f, obs, 1, map);
+        if (b.ragdollTimer > 0.0f) return 1;
+        return 0;
+    }
+
+    static int probeMirror(float a) {
+        // Posisi bar bila diputar ke arah BERLAWANAN (bug lama).
+        Obstacle ob = new Obstacle(1, 0.0f, 1.1f, 20.0f, 9.3f, 0.45f, 0.45f, 0.0f, 0.0f, 0);
+        ob.angle = a;
+        float c = F.cos(a);
+        float s = F.sin(a);
+        BeanRunner b = new BeanRunner(1, "uji", 0, c * 9.0f, 0.96f, 20.0f + s * 9.0f, 0.0f, 1.0f);
+        Obstacle[] obs = new Obstacle[1];
+        obs[0] = ob;
+        ArenaMap map = new ArenaMap();
+        PhysicsSystem.step(b, 0.0001f, obs, 1, map);
+        if (b.ragdollTimer > 0.0f) return 1;
+        return 0;
+    }
+
+    public static void main(String[] args) {
+        float a = 0.7f;
+        System.out.println(probe(a, 9.0f, 0.0f));      // 1: ujung bar terlihat = kena
+        System.out.println(probe(a, 9.9f, 0.0f));      // 0: lewat ujung
+        System.out.println(probe(a, 0.0f, 1.1f));      // 0: di samping tebal bar
+        System.out.println(probeMirror(a));            // 0: posisi cermin tidak boleh kena
+    }
+}

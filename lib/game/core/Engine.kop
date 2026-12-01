@@ -1,0 +1,83 @@
+// core/Engine.kop — game loop fixed timestep (Fase 3).
+//
+// Kopi tak punya static field mutable (semua static field = konstanta),
+// jadi Engine adalah instance class dengan field frameNo/running.
+//
+// Pola:
+//   EngineConfig cfg = new EngineConfig();
+//   FrameTime ft = new FrameTime();
+//   Engine eng = new Engine();
+//   eng.init(ft, cfg);
+//   while (eng.running()) {
+//       float ms = ...;              // dari waktu host
+//       eng.frame(ft, cfg, ms);
+//   }
+
+import FrameTime;
+
+class EngineConfig {
+    int windowWidth;
+    int windowHeight;
+    int vsync;
+    int targetFPS;
+    float fixedDelta;
+    int maxSubSteps;
+    float gravityX;
+    float gravityY;
+    int physicsEnabled;
+    String title;
+
+    EngineConfig() {
+        this.windowWidth = 1280;
+        this.windowHeight = 720;
+        this.vsync = 1;
+        this.targetFPS = 60;
+        this.fixedDelta = 0.016666667f;   // 1/60 detik
+        this.maxSubSteps = 5;
+        this.gravityX = 0.0f;
+        this.gravityY = -9.81f;
+        this.physicsEnabled = 1;
+        this.title = "Kopi Game";
+    }
+}
+
+class Engine {
+    int runningFlag;
+    int frameNo;
+    int initialized;
+
+    Engine() {
+        this.runningFlag = 0;
+        this.frameNo = 0;
+        this.initialized = 0;
+    }
+
+    // siapkan loop; panggil sekali sebelum frame pertama
+    void init(FrameTime ft, EngineConfig cfg) {
+        ft.reset();
+        ft.setFixedDelta(cfg.fixedDelta);
+        ft.setMaxSubSteps(cfg.maxSubSteps);
+        this.runningFlag = 1;
+        this.frameNo = 0;
+        this.initialized = 1;
+    }
+
+    boolean running() { return this.runningFlag != 0; }
+
+    void quit() { this.runningFlag = 0; }
+
+    // satu frame: tick waktu, jalankan semua fixed step, lalu endFrame.
+    // Return jumlah fixed step yang dijalankan.
+    int frame(FrameTime ft, EngineConfig cfg, float frameMs) {
+        if (this.initialized == 0) { this.init(ft, cfg); }
+        ft.tick(frameMs);
+        int steps = 0;
+        while (ft.stepReady()) {
+            ft.stepPhysics();
+            steps = steps + 1;
+        }
+        ft.endFrame();
+        this.frameNo = this.frameNo + 1;
+        return steps;
+    }
+}

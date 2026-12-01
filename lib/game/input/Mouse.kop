@@ -1,0 +1,70 @@
+// input/Mouse.kop — status mouse (Fase 4).
+//
+// 5 tombol (kiri/kanan/tengah/X1/X2), posisi absolut, delta posisi,
+// dan scroll. poll() menyalin state → prev di awal frame.
+
+class Mouse {
+    int[] buttons;
+    int[] prev;
+    int x;
+    int y;
+    int px;
+    int py;
+    int scrollX;
+    int scrollY;
+    int scrollPrevX;
+    int scrollPrevY;
+
+    Mouse() {
+        this.buttons = new int[5];
+        this.prev = new int[5];
+        this.x = 0; this.y = 0;
+        this.px = 0; this.py = 0;
+        this.scrollX = 0; this.scrollY = 0;
+        this.scrollPrevX = 0; this.scrollPrevY = 0;
+    }
+
+    void setButton(int btn, int down) {
+        if (btn < 0 || btn >= 5) return;
+        this.buttons[btn] = down != 0 ? 1 : 0;
+    }
+
+    void setPosition(int nx, int ny) { this.x = nx; this.y = ny; }
+
+    void setScroll(int sx, int sy) { this.scrollX = sx; this.scrollY = sy; }
+
+    void poll() {
+        int i = 0;
+        while (i < 5) { this.prev[i] = this.buttons[i]; i = i + 1; }
+        this.px = this.x;
+        this.py = this.y;
+        this.scrollPrevX = this.scrollX;
+        this.scrollPrevY = this.scrollY;
+        this.scrollX = 0;
+        this.scrollY = 0;
+    }
+
+    boolean isDown(int btn) {
+        if (btn < 0 || btn >= 5) return false;
+        return this.buttons[btn] != 0;
+    }
+
+    boolean isPressed(int btn) {
+        if (btn < 0 || btn >= 5) return false;
+        return this.buttons[btn] != 0 && this.prev[btn] == 0;
+    }
+
+    boolean isReleased(int btn) {
+        if (btn < 0 || btn >= 5) return false;
+        return this.buttons[btn] == 0 && this.prev[btn] != 0;
+    }
+
+    int getX() { return this.x; }
+    int getY() { return this.y; }
+    int dx() { return this.x - this.px; }
+    int dy() { return this.y - this.py; }
+    int getScrollX() { return this.scrollX; }
+    int getScrollY() { return this.scrollY; }
+    int scrollDX() { return this.scrollX - this.scrollPrevX; }
+    int scrollDY() { return this.scrollY - this.scrollPrevY; }
+}

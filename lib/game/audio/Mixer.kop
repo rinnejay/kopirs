@@ -1,0 +1,114 @@
+// audio/Mixer.kop — grup mixer master/sfx/music/voice (Fase 10).
+//
+// Grup disimpan sebagai linked list; empat grup bawaan dibuat di ctor.
+
+class MixerGroup {
+    String name;
+    float volume;
+    int muted;
+    MixerGroup next;
+
+    MixerGroup() {
+        this.name = "";
+        this.volume = 1.0f;
+        this.muted = 0;
+        this.next = this;
+    }
+
+    static MixerGroup make(String n, float v) {
+        MixerGroup g = new MixerGroup();
+        g.name = n;
+        g.volume = v;
+        return g;
+    }
+}
+
+class Mixer {
+    MixerGroup head;
+    int groupCount;
+    float master;
+
+    Mixer() {
+        this.head = new MixerGroup();
+        this.head.name = "__head";
+        this.groupCount = 0;
+        this.master = 1.0f;
+        this.addGroup("master", 1.0f);
+        this.addGroup("sfx", 1.0f);
+        this.addGroup("music", 0.8f);
+        this.addGroup("voice", 1.0f);
+    }
+
+    void addGroup(String n, float v) {
+        if (this.find(n) != this.head) return;
+        MixerGroup g = MixerGroup.make(n, v);
+        MixerGroup cur = this.head;
+        while (cur.next != this.head) cur = cur.next;
+        cur.next = g;
+        g.next = this.head;
+        this.groupCount = this.groupCount + 1;
+    }
+
+    MixerGroup find(String n) {
+        MixerGroup g = this.head.next;
+        while (g != this.head) {
+            if (g.name == n) return g;
+            g = g.next;
+        }
+        return this.head;
+    }
+
+    boolean has(String n) { return this.find(n) != this.head; }
+
+    void setVolume(String n, float v) {
+        if (v < 0.0f) v = 0.0f;
+        MixerGroup g = this.find(n);
+        if (g == this.head) return;
+        g.volume = v;
+    }
+
+    float volume(String n) {
+        MixerGroup g = this.find(n);
+        if (g == this.head) return 0.0f;
+        return g.volume;
+    }
+
+    void setMute(String n, boolean on) {
+        MixerGroup g = this.find(n);
+        if (g == this.head) return;
+        g.muted = on ? 1 : 0;
+    }
+
+    boolean muted(String n) {
+        MixerGroup g = this.find(n);
+        if (g == this.head) return true;
+        return g.muted != 0;
+    }
+
+    // gain akhir = master global * volume grup (0 bila mute)
+    float effective(String n) {
+        MixerGroup g = this.find(n);
+        if (g == this.head) return 0.0f;
+        if (g.muted != 0) return 0.0f;
+        float m = this.master;
+        if (g.name != "master") {
+            MixerGroup mg = this.find("master");
+            if (mg != this.head) m = m * mg.volume;
+            if (mg != this.head && mg.muted != 0) return 0.0f;
+        }
+        return m * g.volume;
+    }
+
+    int count() { return this.groupCount; }
+
+    String nameAt(int i) {
+        int k = 0;
+        MixerGroup g = this.head.next;
+        while (g != this.head) {
+            if (k == i) return g.name;
+            k = k + 1;
+            g = g.next;
+        }
+        return "";
+    }
+}

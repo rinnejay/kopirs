@@ -1,0 +1,257 @@
+// src/BeanRunner.kop — Fisika Pemain & AI Lawan
+import F;
+
+
+class BeanRunner {
+    int isPlayer;
+    String name;
+    int bodyColor;
+    int skinIndex;
+
+    float x;
+    float y;
+    float z;
+    float vx;
+    float vy;
+    float vz;
+
+    float yaw;
+    float walkCycle;
+    float diveTimer;
+    float stunTimer;
+    int grounded;
+    int qualified;
+    int rank;
+
+    // Animasi fisika (dipakai renderer 3D).
+    float lean;         // kemiringan badan saat menikung
+    float landTimer;    // sisa waktu squash setelah mendarat
+    float tumbleTimer;  // pulsa singkat saat baru ditabrak (untuk efek HUD)
+    float finishTime;   // waktu finish (detik sejak start), 0 = belum
+
+    // Ragdoll fisika: rotasi 3 sumbu + kecepatan sudut + mantul.
+    float ragdollTimer;
+    float ragX;
+    float ragY;
+    float ragZ;
+    float spinX;
+    float spinY;
+    float spinZ;
+
+    float checkX;
+    float checkY;
+    float checkZ;
+
+    float aiLaneBias;
+    float aiSpeedMul;
+    float aiJumpTimer;
+
+    BeanRunner(int isPlayer, String name, int color, float sx, float sy, float sz, float bias, float spdMul) {
+        this.isPlayer = isPlayer;
+        this.name = name;
+        this.bodyColor = color;
+
+        this.x = sx;
+        this.y = sy;
+        this.z = sz;
+        this.vx = 0.0f;
+        this.vy = 0.0f;
+        this.vz = 0.0f;
+
+        this.yaw = 0.0f;
+        this.walkCycle = 0.0f;
+        this.diveTimer = 0.0f;
+        this.stunTimer = 0.0f;
+        this.grounded = 1;
+        this.qualified = 0;
+        this.rank = 0;
+        this.skinIndex = 0;
+        this.lean = 0.0f;
+        this.landTimer = 0.0f;
+        this.tumbleTimer = 0.0f;
+        this.finishTime = 0.0f;
+        this.ragdollTimer = 0.0f;
+        this.ragX = 0.0f;
+        this.ragY = 0.0f;
+        this.ragZ = 0.0f;
+        this.spinX = 0.0f;
+        this.spinY = 0.0f;
+        this.spinZ = 0.0f;
+
+        this.checkX = sx;
+        this.checkY = sy + 1.5f;
+        this.checkZ = sz;
+
+        this.aiLaneBias = bias;
+        this.aiSpeedMul = spdMul;
+        this.aiJumpTimer = 0.5f;
+    }
+
+    // Reset tanpa alokasi: pool BeanRunner dibuat sekali di init() supaya
+    // pointer tidak menunjuk arena yang sudah di-reset tiap frame.
+    void resetAll(int isPlayer, String name, int skin, float sx, float sy, float sz,
+                  float bias, float spdMul) {
+        this.isPlayer = isPlayer;
+        this.name = name;
+        this.skinIndex = skin;
+
+        this.x = sx;
+        this.y = sy;
+        this.z = sz;
+        this.vx = 0.0f;
+        this.vy = 0.0f;
+        this.vz = 0.0f;
+
+        this.yaw = 0.0f;
+        this.walkCycle = 0.0f;
+        this.diveTimer = 0.0f;
+        this.stunTimer = 0.0f;
+        this.grounded = 1;
+        this.qualified = 0;
+        this.rank = 0;
+        this.lean = 0.0f;
+        this.landTimer = 0.0f;
+        this.tumbleTimer = 0.0f;
+        this.finishTime = 0.0f;
+        this.ragdollTimer = 0.0f;
+        this.ragX = 0.0f;
+        this.ragY = 0.0f;
+        this.ragZ = 0.0f;
+        this.spinX = 0.0f;
+        this.spinY = 0.0f;
+        this.spinZ = 0.0f;
+
+        this.checkX = sx;
+        this.checkY = sy + 1.5f;
+        this.checkZ = sz;
+
+        this.aiLaneBias = bias;
+        this.aiSpeedMul = spdMul;
+        this.aiJumpTimer = 0.5f;
+    }
+
+    // Impuls tabrakan: ganti kecepatan + mulai jungkir balik ragdoll.
+    void ragdollHit(float nvx, float nvy, float nvz,
+                    float sx, float sy, float sz, float dur) {
+        this.vx = nvx;
+        this.vy = nvy;
+        this.vz = nvz;
+        this.spinX = sx;
+        this.spinY = sy;
+        this.spinZ = sz;
+        this.ragdollTimer = dur;
+        this.stunTimer = dur * 0.9f;
+        this.tumbleTimer = 0.55f;
+        this.grounded = 0;
+    }
+
+    void jump() {
+        if (this.grounded != 0 && this.stunTimer <= 0.0f) {
+            this.vy = 11.5f;
+            this.grounded = 0;
+        }
+    }
+
+    void dive() {
+        if (this.diveTimer <= 0.0f && this.stunTimer <= 0.0f) {
+            this.diveTimer = 0.45f;
+            this.vy = 4.2f;
+            this.vx = this.vx + F.sin(this.yaw) * 9.5f;
+            this.vz = this.vz + F.cos(this.yaw) * 9.5f;
+            this.grounded = 0;
+        }
+    }
+
+    void respawn() {
+        this.x = this.checkX;
+        this.y = this.checkY + 2.0f;
+        this.z = this.checkZ;
+        this.vx = 0.0f;
+        this.vy = 0.0f;
+        this.vz = 0.0f;
+        this.diveTimer = 0.0f;
+        this.stunTimer = 0.25f;
+        this.ragdollTimer = 0.0f;
+        this.ragX = 0.0f;
+        this.ragY = 0.0f;
+        this.ragZ = 0.0f;
+        this.spinX = 0.0f;
+        this.spinY = 0.0f;
+        this.spinZ = 0.0f;
+    }
+
+    void updateAI(float dt) {
+        if (this.qualified != 0) return;
+        float targetX = this.aiLaneBias * 7.0f;
+        float dx = targetX - this.x;
+        float moveX = (dx > 0.3f) ? 0.55f : ((dx < -0.3f) ? -0.55f : 0.0f);
+        float moveZ = 1.0f * this.aiSpeedMul;
+
+        this.applyMoveInput(moveX, moveZ, dt);
+
+        this.aiJumpTimer = this.aiJumpTimer - dt;
+        if (this.aiJumpTimer <= 0.0f) {
+            this.aiJumpTimer = 1.4f + this.aiSpeedMul * 0.9f;
+            if (this.grounded != 0) this.jump();
+        }
+    }
+
+    // Hadapkan badan ke arah gerak + simpan lean untuk animasi menikung.
+    void steer(float nx, float nz, float dt) {
+        float oldYaw = this.yaw;
+        this.yaw = F.atan2(nx, nz);
+        float dy = this.yaw - oldYaw;
+        while (dy > 3.14159265f) dy = dy - 6.28318531f;
+        while (dy < -3.14159265f) dy = dy + 6.28318531f;
+        float target = F.clamp(dy * 1.4f, -0.30f, 0.30f);
+        this.lean = this.lean + (target - this.lean) * F.clamp(dt * 10.0f, 0.0f, 1.0f);
+    }
+
+    void applyMoveInput(float moveX, float moveZ, float dt) {
+        if (this.stunTimer > 0.0f) return;
+
+        float maxSpd = 9.2f;
+        float len = F.sqrt(moveX * moveX + moveZ * moveZ);
+        if (len > 0.001f) {
+            float nx = moveX / len;
+            float nz = moveZ / len;
+            this.vx = this.vx + (nx * maxSpd - this.vx) * 10.0f * dt;
+            this.vz = this.vz + (nz * maxSpd - this.vz) * 10.0f * dt;
+            this.steer(nx, nz, dt);
+            // Langkah mengikuti kecepatan sebenarnya, jadi tidak skating.
+            float spd = F.sqrt(this.vx * this.vx + this.vz * this.vz);
+            this.walkCycle = this.walkCycle + dt * (4.0f + spd * 0.85f);
+        } else {
+            this.vx = this.vx * (1.0f - 8.0f * dt);
+            this.vz = this.vz * (1.0f - 8.0f * dt);
+            this.lean = this.lean * (1.0f - F.clamp(dt * 8.0f, 0.0f, 1.0f));
+        }
+    }
+
+    // Input pemain: besar vektor = besar kecepatan (joystick analog).
+    // Arah tetap dinormalisasi agar diagonal tidak lebih cepat, sedangkan
+    // magnitudo 0..1 memberi kecepatan 0..maxSpd. AI tetap memakai
+    // applyMoveInput() supaya perilakunya tidak berubah.
+    void applyMoveInputAnalog(float moveX, float moveZ, float dt) {
+        if (this.stunTimer > 0.0f) return;
+
+        float maxSpd = 9.2f;
+        float len = F.sqrt(moveX * moveX + moveZ * moveZ);
+        if (len > 0.001f) {
+            float mag = len;
+            if (mag > 1.0f) mag = 1.0f;
+            float nx = moveX / len;
+            float nz = moveZ / len;
+            float spd = maxSpd * mag;
+            this.vx = this.vx + (nx * spd - this.vx) * 10.0f * dt;
+            this.vz = this.vz + (nz * spd - this.vz) * 10.0f * dt;
+            this.steer(nx, nz, dt);
+            this.walkCycle = this.walkCycle + dt * (4.0f + 8.0f * mag);
+        } else {
+            this.vx = this.vx * (1.0f - 8.0f * dt);
+            this.vz = this.vz * (1.0f - 8.0f * dt);
+            this.lean = this.lean * (1.0f - F.clamp(dt * 8.0f, 0.0f, 1.0f));
+        }
+    }
+
+}

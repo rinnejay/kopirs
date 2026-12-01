@@ -1,0 +1,26 @@
+// src/obstacles/RotatingDoor.kop — pintu vertikal berputar di porosnya.
+import "../Obstacle.kop";
+import "../BeanRunner.kop";
+import F;
+
+class RotatingDoor {
+    static void update(Obstacle ob, float dt) {
+        ob.angle = ob.angle + ob.speed * dt;
+    }
+
+    static void collide(BeanRunner b, Obstacle ob, float dt) {
+        float cs = F.cos(ob.angle);
+        float sn = F.sin(ob.angle);
+        float rx = b.x - ob.x;
+        float rz = b.z - ob.z;
+        float lx = rx * cs - rz * sn;
+        float lz = rx * sn + rz * cs;
+        if (F.abs(lx) < ob.hx + 0.5f && F.abs(lz) < ob.hz + 0.5f
+            && F.abs(b.y - ob.y) < ob.hy + 0.8f) {
+            float dir = (rx >= 0.0f) ? 1.0f : -1.0f;
+            float ts = ob.speed * 5.0f;
+            b.ragdollHit(cs * ts + dir * 6.0f, 8.0f, (0.0f - sn) * ts - 4.0f,
+                         dir * 4.5f, 0.0f, (0.0f - dir) * 5.0f, 1.0f);
+        }
+    }
+}

@@ -1,0 +1,520 @@
+// checker.kop — validasi semantik sebelum code generation.
+//
+// Aturan utama SPEC.md §4.4:
+//   * stage vertex & fragment wajib ada, tidak boleh duplikat;
+//   * simbol harus dideklarasikan sebelum dipakai;
+//   * assignment/konstruktor/swizzle harus sesuai tipe;
+//   * @location dan @binding tidak boleh bentrok;
+//   * position (vertex) dan color (fragment) wajib di-assign.
+
+import Str;
+import "ast.kop";
+
+class SymTab {
+    String[] names;
+    String[] types;
+    int[] writable;
+    int count;
+
+    SymTab() {
+        this.names = new String[16];
+        this.types = new String[16];
+        this.writable = new int[16];
+        this.count = 0;
+    }
+
+    int find(String n) {
+        for (int i = 0; i < this.count; i++) {
+            String s = this.names[i];
+            if (Str.eq(s, n)) return i;
+        }
+        return -1;
+    }
+
+    boolean has(String n) { return this.find(n) >= 0; }
+
+    String typeOf(String n) {
+        int i = this.find(n);
+        if (i < 0) return "";
+        return this.types[i];
+    }
+
+    boolean isWritable(String n) {
+        int i = this.find(n);
+        if (i < 0) return false;
+        return this.writable[i] == 1;
+    }
+
+    void add(String n, String t, int w) {
+        if (this.count >= this.names.length) {
+            int cap = this.names.length * 2;
+            String[] n2 = new String[cap];
+            String[] t2 = new String[cap];
+            int[] w2 = new int[cap];
+            for (int i = 0; i < this.count; i++) {
+                n2[i] = this.names[i];
+                t2[i] = this.types[i];
+                w2[i] = this.writable[i];
+            }
+            this.names = n2;
+            this.types = t2;
+            this.writable = w2;
+        }
+        this.names[this.count] = n;
+        this.types[this.count] = t;
+        this.writable[this.count] = w;
+        this.count = this.count + 1;
+    }
+}
+
+class Checker {
+    ShaderProgram p;
+    Diag diag;
+
+    Checker(ShaderProgram progIn, Diag diagIn) {
+        this.p = progIn;
+        this.diag = diagIn;
+    }
+
+    boolean failed() {
+        Diag d = this.diag;
+        return d.hasFailed();
+    }
+
+    void err(int line, int col, String msg) {
+        Diag d = this.diag;
+        d.failAt("CheckerError", line, col, msg);
+    }
+
+    static boolean samePair(UniformDecl u, UniformDecl v) {
+        return u.hasBinding && v.hasBinding && u.setNo == v.setNo && u.binding == v.binding;
+    }
+
+    boolean check() {
+        int vertexCount = 0;
+        int fragmentCount = 0;
+        StageBlock vertex = null;
+        StageBlock fragment = null;
+
+        for (int i = 0; i < this.p.stageCount; i++) {
+            StageBlock s = this.p.stages[i];
+            if (s.kind == StageKind.VERTEX) {
+                vertexCount = vertexCount + 1;
+                if (vertexCount > 1) {
+                    this.err(s.line, s.col, "Duplicate 'stage vertex' block");
+                    return false;
+                }
+                vertex = s;
+            } else {
+                fragmentCount = fragmentCount + 1;
+                if (fragmentCount > 1) {
+                    this.err(s.line, s.col, "Duplicate 'stage fragment' block");
+                    return false;
+                }
+                fragment = s;
+            }
+        }
+
+        if (vertexCount == 0) {
+            this.err(this.p.line, this.p.col, "Missing required 'stage vertex' block");
+            return false;
+        }
+        if (fragmentCount == 0) {
+            this.err(this.p.line, this.p.col, "Missing required 'stage fragment' block");
+            return false;
+        }
+
+        // Tipe uniform / in / out.
+        for (int i = 0; i < this.p.uniformCount; i++) {
+            UniformDecl u = this.p.uniforms[i];
+            if (!Ast.isBaseType(u.type)) {
+                this.err(u.line, u.col, "Unknown uniform type '" + u.type + "'");
+                return false;
+            }
+        }
+        for (int i = 0; i < this.p.inCount; i++) {
+            IoDecl d = this.p.ins[i];
+            if (!Ast.isBaseType(d.type)) {
+                this.err(d.line, d.col, "Unknown type '" + d.type + "'");
+                return false;
+            }
+            if (Str.eq(d.type, "sampler2D")) {
+                this.err(d.line, d.col, "'in' cannot have type sampler2D");
+                return false;
+            }
+        }
+        for (int i = 0; i < this.p.outCount; i++) {
+            IoDecl d = this.p.outs[i];
+            if (!Ast.isBaseType(d.type)) {
+                this.err(d.line, d.col, "Unknown type '" + d.type + "'");
+                return false;
+            }
+            if (Str.eq(d.type, "sampler2D")) {
+                this.err(d.line, d.col, "'out' cannot have type sampler2D");
+                return false;
+            }
+        }
+
+        // @location unik per arah.
+        for (int i = 0; i < this.p.inCount; i++) {
+            IoDecl a = this.p.ins[i];
+            for (int j = 0; j < i; j++) {
+                IoDecl b = this.p.ins[j];
+                if (a.location == b.location) {
+                    this.err(a.line, a.col, "Duplicate @location(" + Str.fromInt(a.location) +
+                             ") for 'in' (already used by '" + b.name + "')");
+                    return false;
+                }
+            }
+        }
+        for (int i = 0; i < this.p.outCount; i++) {
+            IoDecl a = this.p.outs[i];
+            for (int j = 0; j < i; j++) {
+                IoDecl b = this.p.outs[j];
+                if (a.location == b.location) {
+                    this.err(a.line, a.col, "Duplicate @location(" + Str.fromInt(a.location) +
+                             ") for 'out' (already used by '" + b.name + "')");
+                    return false;
+                }
+            }
+        }
+
+        // @binding unik pada pasangan (set, binding).
+        for (int i = 0; i < this.p.uniformCount; i++) {
+            UniformDecl a = this.p.uniforms[i];
+            for (int j = 0; j < i; j++) {
+                UniformDecl b = this.p.uniforms[j];
+                if (samePair(a, b)) {
+                    this.err(a.line, a.col,
+                             "Duplicate @binding(" + Str.fromInt(a.setNo) + ", " +
+                             Str.fromInt(a.binding) + ") (already used by '" + b.name + "')");
+                    return false;
+                }
+            }
+        }
+
+        if (!this.checkStage(vertex, false)) return false;
+        if (!this.checkStage(fragment, true)) return false;
+        return this.failed() == false;
+    }
+
+    boolean checkStage(StageBlock s, boolean fragment) {
+        SymTab sym = new SymTab();
+
+        for (int i = 0; i < this.p.uniformCount; i++) {
+            UniformDecl u = this.p.uniforms[i];
+            sym.add(u.name, u.type, 0);       // uniform read-only
+        }
+
+        for (int i = 0; i < this.p.outCount; i++) {
+            IoDecl d = this.p.outs[i];
+            if (fragment) sym.add(d.name, d.type, 0);   // varying masuk = read-only
+            else sym.add(d.name, d.type, 1);            // varying keluar = writable
+        }
+
+        if (!fragment) {
+            for (int i = 0; i < this.p.inCount; i++) {
+                IoDecl d = this.p.ins[i];
+                sym.add(d.name, d.type, 0);
+            }
+            sym.add("position", "vec4", 1);
+        } else {
+            sym.add("color", "vec4", 1);
+        }
+
+        boolean positionAssigned = false;
+        boolean colorAssigned = false;
+
+        for (int i = 0; i < s.stmtCount; i++) {
+            Stmt st = s.stmts[i];
+
+            if (st.kind == StmtKind.DECL) {
+                if (!Ast.isBaseType(st.type)) {
+                    this.err(st.line, st.col, "Unknown type '" + st.type + "'");
+                    return false;
+                }
+                if (Str.eq(st.type, "sampler2D")) {
+                    this.err(st.line, st.col, "Local variables cannot have type sampler2D");
+                    return false;
+                }
+                if (sym.has(st.name)) {
+                    this.err(st.line, st.col, "Duplicate variable '" + st.name + "' in this stage");
+                    return false;
+                }
+                String vt = this.infer(st.value, sym);
+                if (vt.length == 0) return false;
+                if (!assignable(st.type, vt)) {
+                    this.err(st.value.line, st.value.col,
+                             "Type mismatch: cannot assign '" + vt + "' to '" + st.type + "'");
+                    return false;
+                }
+                sym.add(st.name, st.type, 1);
+            } else {
+                Expr target = st.target;
+                String tt = this.infer(target, sym);
+                if (tt.length == 0) return false;
+                if (!this.writable(target, sym)) {
+                    this.err(target.line, target.col, "Cannot assign to read-only '" + this.exprName(target) + "'");
+                    return false;
+                }
+                if (target.kind == ExprKind.IDENT) {
+                    if (!fragment && Str.eq(target.text, "position")) positionAssigned = true;
+                    if (fragment && Str.eq(target.text, "color")) colorAssigned = true;
+                }
+                String vt = this.infer(st.value, sym);
+                if (vt.length == 0) return false;
+                if (!assignable(tt, vt)) {
+                    this.err(st.value.line, st.value.col,
+                             "Type mismatch: cannot assign '" + vt + "' to '" + tt + "'");
+                    return false;
+                }
+            }
+        }
+
+        if (!fragment && !positionAssigned) {
+            this.err(s.line, s.col, "Stage 'vertex' must assign built-in output 'position'");
+            return false;
+        }
+        if (fragment && !colorAssigned) {
+            this.err(s.line, s.col, "Stage 'fragment' must assign built-in output 'color'");
+            return false;
+        }
+        return true;
+    }
+
+    String exprName(Expr e) {
+        if (e.kind == ExprKind.IDENT) return e.text;
+        if (e.kind == ExprKind.MEMBER) return this.exprName(e.left) + "." + e.text;
+        return "<expression>";
+    }
+
+    boolean writable(Expr e, SymTab sym) {
+        if (e.kind == ExprKind.IDENT) return sym.isWritable(e.text);
+        if (e.kind == ExprKind.MEMBER) return this.writable(e.left, sym);
+        return false;
+    }
+
+    static boolean assignable(String target, String src) {
+        if (target.length == 0 || src.length == 0) return false;
+        if (Str.eq(target, src)) return true;
+        if (Str.eq(target, "float") && Str.eq(src, "int")) return true;
+        return false;
+    }
+
+    static String promote(String a, String b) {
+        if (Str.eq(a, "float") || Str.eq(b, "float")) return "float";
+        return "int";
+    }
+
+    String binType(String op, String l, String r, int line, int col) {
+        if (Str.eq(op, "+") || Str.eq(op, "-")) {
+            if (Str.eq(l, r) && (Ast.isScalar(l) || Ast.isVec(l) || Str.eq(l, "mat4"))) return l;
+            if (Ast.isScalar(l) && Ast.isScalar(r)) return promote(l, r);
+            this.err(line, col, "Type mismatch in '" + op + "': '" + l + "' and '" + r + "'");
+            return "";
+        }
+
+        if (Str.eq(op, "*")) {
+            if (Str.eq(l, "mat4") && Str.eq(r, "vec4")) return "vec4";
+            if (Str.eq(l, "vec4") && Str.eq(r, "mat4")) return "vec4";
+            if (Str.eq(l, "mat4") && Str.eq(r, "mat4")) return "mat4";
+            if (Str.eq(l, "mat4") && Ast.isScalar(r)) return "mat4";
+            if (Ast.isScalar(l) && Str.eq(r, "mat4")) return "mat4";
+            if (Ast.isVec(l) && Ast.isScalar(r)) return l;
+            if (Ast.isScalar(l) && Ast.isVec(r)) return r;
+            if (Ast.isVec(l) && Str.eq(l, r)) return l;
+            if (Ast.isScalar(l) && Ast.isScalar(r)) return promote(l, r);
+            this.err(line, col, "Type mismatch in '*': '" + l + "' and '" + r + "'");
+            return "";
+        }
+
+        if (Str.eq(op, "/")) {
+            if (Ast.isVec(l) && Ast.isScalar(r)) return l;
+            if (Str.eq(l, "mat4") && Ast.isScalar(r)) return "mat4";
+            if (Ast.isVec(l) && Str.eq(l, r)) return l;
+            if (Ast.isScalar(l) && Ast.isScalar(r)) return promote(l, r);
+            this.err(line, col, "Type mismatch in '/': '" + l + "' and '" + r + "'");
+            return "";
+        }
+
+        this.err(line, col, "Unknown binary operator '" + op + "'");
+        return "";
+    }
+
+    String infer(Expr e, SymTab sym) {
+        if (e == null) return "";
+
+        if (e.kind == ExprKind.NUM) {
+            if (Str.indexOf(e.text, ".", 0) >= 0) return "float";
+            return "int";
+        }
+
+        if (e.kind == ExprKind.IDENT) {
+            int idx = sym.find(e.text);
+            if (idx < 0) {
+                this.err(e.line, e.col, "Undeclared identifier '" + e.text + "'");
+                return "";
+            }
+            String t = sym.types[idx];
+            return t;
+        }
+
+        if (e.kind == ExprKind.MEMBER) {
+            String bt = this.infer(e.left, sym);
+            if (bt.length == 0) return "";
+            if (!Ast.isVec(bt)) {
+                this.err(e.line, e.col, "Swizzle '." + e.text + "' requires a vector, got '" + bt + "'");
+                return "";
+            }
+            return this.swizzleType(bt, e.text, e.line, e.col);
+        }
+
+        if (e.kind == ExprKind.CALL) {
+            return this.ctorType(e, sym);
+        }
+
+        if (e.kind == ExprKind.BIN) {
+            String l = this.infer(e.left, sym);
+            if (l.length == 0) return "";
+            String r = this.infer(e.right, sym);
+            if (r.length == 0) return "";
+            return this.binType(e.text, l, r, e.line, e.col);
+        }
+
+        if (e.kind == ExprKind.NEG) {
+            String t = this.infer(e.left, sym);
+            if (t.length == 0) return "";
+            if (Ast.isScalar(t) || Ast.isVec(t)) return t;
+            this.err(e.line, e.col, "Unary '-' cannot be applied to '" + t + "'");
+            return "";
+        }
+
+        this.err(e.line, e.col, "Invalid expression");
+        return "";
+    }
+
+    String swizzleType(String base, String sw, int line, int col) {
+        if (sw.length == 0 || sw.length > 4) {
+            this.err(line, col, "Invalid swizzle '." + sw + "'");
+            return "";
+        }
+        int max = Ast.vecSize(base);
+        int setKind = -1;
+        for (int i = 0; i < sw.length; i++) {
+            int c = sw[i];
+            int idx = -1;
+            int kind = -1;
+            if (c == 120) { idx = 0; kind = 0; }       // x
+            else if (c == 121) { idx = 1; kind = 0; }  // y
+            else if (c == 122) { idx = 2; kind = 0; }  // z
+            else if (c == 119) { idx = 3; kind = 0; }  // w
+            else if (c == 114) { idx = 0; kind = 1; }  // r
+            else if (c == 103) { idx = 1; kind = 1; }  // g
+            else if (c == 98) { idx = 2; kind = 1; }   // b
+            else if (c == 97) { idx = 3; kind = 1; }   // a
+            else {
+                this.err(line, col, "Invalid swizzle component '" + Str.fromChar(c) + "'");
+                return "";
+            }
+            if (idx >= max) {
+                this.err(line, col, "Swizzle '." + sw + "' out of range for '" + base + "'");
+                return "";
+            }
+            if (setKind < 0) setKind = kind;
+            else if (setKind != kind) {
+                this.err(line, col, "Cannot mix xyzw and rgba in swizzle '." + sw + "'");
+                return "";
+            }
+        }
+        if (sw.length == 1) return "float";
+        if (sw.length == 2) return "vec2";
+        if (sw.length == 3) return "vec3";
+        return "vec4";
+    }
+
+    String ctorType(Expr e, SymTab sym) {
+        String name = e.text;
+        Expr[] args = e.args;
+        int n = args.length;
+
+        if (Str.eq(name, "float")) {
+            if (n != 1) {
+                this.err(e.line, e.col, "float() requires exactly 1 argument");
+                return "";
+            }
+            Expr a0 = args[0];
+            String a = this.infer(a0, sym);
+            if (a.length == 0) return "";
+            if (!Ast.isScalar(a)) {
+                this.err(a0.line, a0.col, "float() argument must be scalar, got '" + a + "'");
+                return "";
+            }
+            return "float";
+        }
+
+        if (Ast.isVec(name)) {
+            int need = Ast.vecSize(name);
+            if (n == 0) {
+                this.err(e.line, e.col, name + "() requires at least 1 argument");
+                return "";
+            }
+            if (n == 1) {
+                Expr a0 = args[0];
+                String a = this.infer(a0, sym);
+                if (a.length == 0) return "";
+                if (Ast.isScalar(a)) return name;       // broadcast skalar (GLSL)
+                if (Ast.isVec(a) && Ast.components(a) == need) return name;
+                this.err(a0.line, a0.col,
+                         name + "() needs " + Str.fromInt(need) + " components, got '" + a + "'");
+                return "";
+            }
+            int total = 0;
+            for (int i = 0; i < n; i++) {
+                Expr ai = args[i];
+                String a = this.infer(ai, sym);
+                if (a.length == 0) return "";
+                if (!Ast.isScalar(a) && !Ast.isVec(a)) {
+                    this.err(ai.line, ai.col,
+                             name + "() argument must be scalar or vector, got '" + a + "'");
+                    return "";
+                }
+                total = total + Ast.components(a);
+            }
+            if (total != need) {
+                this.err(e.line, e.col,
+                         name + "() needs exactly " + Str.fromInt(need) +
+                         " components, got " + Str.fromInt(total));
+                return "";
+            }
+            return name;
+        }
+
+        if (Str.eq(name, "mat4")) {
+            if (n == 1) {
+                Expr a0 = args[0];
+                String a = this.infer(a0, sym);
+                if (a.length == 0) return "";
+                if (Str.eq(a, "mat4") || Ast.isScalar(a)) return "mat4";
+                this.err(a0.line, a0.col, "mat4() argument must be mat4 or scalar, got '" + a + "'");
+                return "";
+            }
+            if (n == 4) {
+                for (int i = 0; i < 4; i++) {
+                    Expr ai = args[i];
+                    String a = this.infer(ai, sym);
+                    if (a.length == 0) return "";
+                    if (!Str.eq(a, "vec4")) {
+                        this.err(ai.line, ai.col, "mat4() with 4 arguments requires vec4, got '" + a + "'");
+                        return "";
+                    }
+                }
+                return "mat4";
+            }
+            this.err(e.line, e.col, "mat4() requires 1 or 4 arguments");
+            return "";
+        }
+
+        this.err(e.line, e.col, "Unknown constructor or function '" + name + "'");
+        return "";
+    }
+}

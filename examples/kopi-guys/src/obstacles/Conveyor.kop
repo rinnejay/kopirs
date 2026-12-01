@@ -1,0 +1,19 @@
+// src/obstacles/Conveyor.kop — ban berjalan yang mendorong bean maju/mundur.
+import "../Obstacle.kop";
+import "../BeanRunner.kop";
+import F;
+
+class Conveyor {
+    static void update(Obstacle ob, float dt) {
+        ob.angle = ob.angle + ob.speed * dt;
+    }
+
+    static void collide(BeanRunner b, Obstacle ob, float dt) {
+        float dx = b.x - ob.x;
+        float dz = b.z - ob.z;
+        if (F.abs(dx) < ob.hx + 0.3f && F.abs(dz) < ob.hz + 0.3f
+            && b.y < ob.y + 1.2f) {
+            b.vz = b.vz + ob.speed * 2.0f * dt;
+        }
+    }
+}

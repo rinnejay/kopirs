@@ -1,0 +1,32 @@
+// render/backend/BackendFactory.kop — pabrik backend berdasarkan nama (Fase 5).
+//
+// Nama: "null", "gles", "vulkan" (case-insensitive untuk 3 huruf awal).
+// Mengembalikan RenderBackend dengan id sesuai; "null" dipakai di VM.
+
+import RenderBackend;
+
+class BackendFactory {
+    static int idFor(String name) {
+        if (name == "null" || name == "NULL" || name == "none") return RenderBackend.NULL_BACKEND();
+        if (name == "gles" || name == "GLES" || name == "opengl") return RenderBackend.GLES();
+        if (name == "vulkan" || name == "VULKAN" || name == "vk") return RenderBackend.VULKAN();
+        return RenderBackend.BAD_BACKEND();
+    }
+
+    static RenderBackend create(String name, int w, int h) {
+        RenderConfig cfg = new RenderConfig();
+        cfg.width = w;
+        cfg.height = h;
+        int id = idFor(name);
+        return RenderBackend.make(id, cfg);
+    }
+
+    static String nameOf(int id) {
+        if (id == 0) return "null";
+        if (id == 1) return "gles";
+        if (id == 2) return "vulkan";
+        return "unknown";
+    }
+
+    static boolean known(String name) { return idFor(name) >= 0; }
+}

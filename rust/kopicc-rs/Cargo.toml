@@ -1,0 +1,19 @@
+[package]
+name = "kopicc-rs"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Rust port of the Kopi compiler (`kopicc`): lexer, parser, KOP1 and assembly back ends"
+
+[lib]
+name = "kopicc"
+path = "src/lib.rs"
+
+[[bin]]
+name = "kopicc-rs"
+path = "src/main.rs"
+
+[dependencies]
+kopi-obj = { path = "../kopi-obj" }
+
+[workspace]

@@ -1,0 +1,85 @@
+// core/FrameTime.kop — fixed timestep & frame timing (Fase 3).
+//
+// Instance class (Kopi tak punya static field mutable — static field =
+// konstanta). Buat satu instance di Engine, simpan referensinya di
+// pemanggil (main game), teruskan ke Engine.frame tiap frame.
+//
+// Pola:
+//   FrameTime ft = new FrameTime();
+//   ft.setFixedDelta(1.0f / 60.0f);
+//   while (...) { ft.tick(frameMs); while (ft.stepReady()) { ft.stepPhysics(); } ft.endFrame(); }
+
+class FrameTime {
+    float deltaTime;          // dt frame terakhir (detik)
+    float fixedDeltaTime;     // 1/60 detik
+    float time;               // waktu total sejak mulai (dt)
+    float fixedTime;          // waktu total fixed
+    int frameCount;
+    float fps;
+    float frameTimeMs;
+    float accumulator;
+    int maxSubSteps;
+    int stepCount;
+
+    FrameTime() {
+        this.deltaTime = 0.0f;
+        this.fixedDeltaTime = 0.016666667f;
+        this.time = 0.0f;
+        this.fixedTime = 0.0f;
+        this.frameCount = 0;
+        this.fps = 0.0f;
+        this.frameTimeMs = 0.0f;
+        this.accumulator = 0.0f;
+        this.maxSubSteps = 5;
+        this.stepCount = 0;
+    }
+
+    void setFixedDelta(float d) { this.fixedDeltaTime = d; }
+    void setMaxSubSteps(int n) { this.maxSubSteps = n; }
+
+    void reset() {
+        this.deltaTime = 0.0f;
+        this.time = 0.0f;
+        this.fixedTime = 0.0f;
+        this.frameCount = 0;
+        this.fps = 0.0f;
+        this.accumulator = 0.0f;
+        this.stepCount = 0;
+    }
+
+    // panggil sekali per frame; frameMs = ms antar frame
+    void tick(float frameMs) {
+        float dt = frameMs / 1000.0f;
+        this.deltaTime = dt;
+        this.frameTimeMs = frameMs;
+        this.time = this.time + dt;
+        this.frameCount = this.frameCount + 1;
+        if (dt > 0.0f) this.fps = 1.0f / dt;
+        this.accumulator = this.accumulator + dt;
+    }
+
+    // apakah masih ada fixed step yang menunggu
+    boolean stepReady() {
+        return this.accumulator >= this.fixedDeltaTime && this.stepCount < this.maxSubSteps;
+    }
+
+    // jalankan satu fixed step (panggil di loop while stepReady)
+    void stepPhysics() {
+        this.stepCount = this.stepCount + 1;
+        this.fixedTime = this.fixedTime + this.fixedDeltaTime;
+        this.accumulator = this.accumulator - this.fixedDeltaTime;
+    }
+
+    // fraksi interpolasi untuk rendering (0..1 antara 2 fixed step)
+    float alpha() {
+        return this.accumulator / this.fixedDeltaTime;
+    }
+
+    // reset akumulator per-frame (panggil di akhir frame)
+    void endFrame() {
+        if (this.accumulator > this.fixedDeltaTime) {
+            this.accumulator = this.fixedDeltaTime;
+        }
+        this.stepCount = 0;
+    }
+}

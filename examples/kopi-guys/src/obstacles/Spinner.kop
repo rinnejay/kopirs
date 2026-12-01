@@ -1,0 +1,29 @@
+// src/obstacles/Spinner.kop — bar berputar (Fall Guys "spinner").
+import "../Obstacle.kop";
+import "../BeanRunner.kop";
+import F;
+
+class Spinner {
+    static void update(Obstacle ob, float dt) {
+        ob.angle = ob.angle + ob.speed * dt;
+    }
+
+    static void collide(BeanRunner b, Obstacle ob, float dt) {
+        float cs = F.cos(ob.angle);
+        float sn = F.sin(ob.angle);
+        float rx = b.x - ob.x;
+        float rz = b.z - ob.z;
+        // lokal = R(-angle) * dunia (sama dengan Mat4.rotationY di renderer)
+        float lx = rx * cs - rz * sn;
+        float lz = rx * sn + rz * cs;
+        if (F.abs(lx) < ob.hx + 0.5f && F.abs(lz) < ob.hz + 0.5f
+            && F.abs(b.y - ob.y) < ob.hy + 0.8f) {
+            float dir = (rx >= 0.0f) ? 1.0f : -1.0f;
+            float ts = ob.speed * 6.5f;
+            float tax = cs * ts;
+            float taz = (0.0f - sn) * ts;
+            b.ragdollHit(tax + dir * 6.5f, 8.5f, taz - 4.5f,
+                         dir * 5.5f, dir * 1.6f, (0.0f - dir) * 5.5f, 1.15f);
+        }
+    }
+}
