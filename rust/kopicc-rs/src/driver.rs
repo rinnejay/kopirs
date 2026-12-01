@@ -3,14 +3,15 @@
 //! Shared by the `kopicc-rs` binary and the `kopi` front door so both produce
 //! the same messages, exit codes and output files.
 
-use crate::{basename_ext, units_load_many, GenVm};
+use crate::{basename_ext, graph::Graph, units_load_many, GenVm};
+use std::collections::HashSet;
 
 /// Version banner printed by `--version`.
-pub const VERSION: &str = "kopicc 1.53.0 (Kopi) — target a64 | x64 | vm";
+pub const VERSION: &str = "kopicc 1.53.0 (Kopi) — target a64 | x64 | vm | graph";
 
 /// Help text, identical to the C driver.
 pub const HELP: &str = "kopicc — compiler bahasa Kopi
-  usage: kopicc <source.kop> [more.kop ...] [-o output] [-t a64|x64|vm]
+  usage: kopicc <source.kop> [more.kop ...] [-o output] [-t a64|x64|vm|graph]
          kopicc --version | --help
 
   multi-file: seberapa banyak .kop pun digabung jadi satu unit;
@@ -22,6 +23,7 @@ pub const HELP: &str = "kopicc — compiler bahasa Kopi
     a64  assembly aarch64 (rangkai: cc out.s -o app)  — jalan di HP/ARM
     x64  assembly x86-64 (rangkai: gcc out.s -o app)  — jalan di PC
     vm   bytecode KOP1 (jalan: kopivm out.kbc)        — portabel
+    graph  graph editor output (.graphml untuk yEd, .kgraph untuk kopi)
 ";
 
 /// Parsed command line.
@@ -31,7 +33,7 @@ pub struct Options {
     pub sources: Vec<String>,
     /// `-o` path, if given.
     pub output: Option<String>,
-    /// `a64`, `x64`, `vm` or `obj`.
+    /// `a64`, `x64`, `vm`, `obj` or `graph`.
     pub target: String,
     /// Apply the object protection pass (`-t obj --protect`).
     pub protect: bool,
@@ -84,7 +86,7 @@ pub fn parse_args(args: &[String]) -> Result<Action, String> {
         } else if arg == "-t" && i + 1 < args.len() {
             i += 1;
             target = args[i].clone();
-        } else if matches!(arg, "a64" | "x64" | "vm" | "obj") {
+        } else if matches!(arg, "a64" | "x64" | "vm" | "obj" | "graph") {
             target = arg.to_string();
         } else if arg == "--protect" {
             protect = true;
@@ -107,9 +109,9 @@ pub fn parse_args(args: &[String]) -> Result<Action, String> {
     if sources.is_empty() {
         return Err("tidak ada source. ketik 'kopicc --help'".into());
     }
-    if !matches!(target.as_str(), "a64" | "x64" | "vm" | "obj") {
+    if !matches!(target.as_str(), "a64" | "x64" | "vm" | "obj" | "graph") {
         return Err(format!(
-            "target tidak dikenal: {target} (pilihan: a64 | x64 | vm)"
+            "target tidak dikenal: {target} (pilihan: a64 | x64 | vm | graph)"
         ));
     }
     Ok(Action::Compile(Options {
@@ -183,6 +185,50 @@ pub fn compile(opts: &Options) -> bool {
                     false
                 }
             }
+        }
+        "graph" => {
+            let outpath = opts
+                .output
+                .clone()
+                .unwrap_or_else(|| basename_ext(&opts.sources[0], ".graphml"));
+            // Build graph from program AST (classes, methods, imports).
+            let mut graph = Graph::new(&format!("{}", stem(&opts.sources[0])));
+            let mut seen_classes: std::collections::HashSet<String> = std::collections::HashSet::new();
+            for m in &parser.prog.methods {
+                let m = m.borrow();
+                let cls = if m.cls.is_empty() { "global".to_string() } else { m.cls.clone() };
+                
+                // Add class node if not seen
+                if !seen_classes.contains(&cls) {
+                    graph.add_node(&cls, &cls, 0.0, 0.0);
+                    seen_classes.insert(cls.clone());
+                }
+                
+                let node_name = format!("{}::{}", cls, m.name);
+                graph.add_node(&node_name, &m.name, 0.0, 0.0);
+                if !m.cls.is_empty() {
+                    graph.add_edge(
+                        &format!("{}::{}::contains", cls, m.name),
+                        &cls,
+                        &node_name,
+                        "contains",
+                    );
+                }
+            }
+            if outpath.to_ascii_lowercase().ends_with(".kgraph") {
+                let bytes = graph.to_kgraph();
+                if std::fs::write(&outpath, &bytes).is_err() {
+                    eprintln!("kopicc: error: : tidak bisa menulis {outpath}");
+                    return false;
+                }
+            } else {
+                let xml = graph.to_graphml();
+                if std::fs::write(&outpath, xml).is_err() {
+                    eprintln!("kopicc: error: : tidak bisa menulis {outpath}");
+                    return false;
+                }
+            }
+            true
         }
         _ => false,
     }

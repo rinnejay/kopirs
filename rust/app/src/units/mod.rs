@@ -161,9 +161,9 @@ fn build(args: &[OsString]) -> Option<ExitCode> {
         eprintln!("  untuk mengaktifkan, bangun dengan: make KOPI_MEM_LAZY=1");
     }
 
-    if !matches!(target, "vm" | "a64" | "x64" | "obj") {
+    if !matches!(target, "vm" | "a64" | "x64" | "obj" | "graph") {
         kopicc::diag::die(format!(
-            "target tidak dikenal: {target} (pilihan: a64 | x64 | vm)"
+            "target tidak dikenal: {target} (pilihan: a64 | x64 | vm | graph)"
         ));
     }
 
@@ -273,6 +273,12 @@ fn run(args: &[OsString]) -> Option<ExitCode> {
             return Some(code(1));
         }
     };
+
+    // `.kgraph` files are opened with the SDL2 graph viewer, not the KOP1 VM.
+    if file.to_string_lossy().to_ascii_lowercase().ends_with(".kgraph") {
+        return run_kgraph_viewer(file);
+    }
+
     let program = match kopivm::parse(&bytes) {
         Ok(program) => program,
         Err(e) => {
@@ -299,6 +305,17 @@ fn run(args: &[OsString]) -> Option<ExitCode> {
         kopivm::cli::run_program(program, Vec::new())
     };
     Some(code(rc))
+}
+
+/// `kopi run file.kgraph` — open the SDL2 graph viewer.
+fn run_kgraph_viewer(file: &OsString) -> Option<ExitCode> {
+    match kopivm::graph_viewer::run_kgraph_viewer(&file.to_string_lossy()) {
+        Ok(()) => Some(code(0)),
+        Err(e) => {
+            eprintln!("kopivm: error: {e}");
+            Some(code(1))
+        }
+    }
 }
 
 fn hint(message: &str) -> Option<&'static str> {

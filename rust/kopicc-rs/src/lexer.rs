@@ -76,6 +76,10 @@ const KEYWORDS: &[(&[u8], u16)] = &[
     (b"Object", KW_OBJECT),
     (b"pub", KW_PUBLIC),
     (b"kit", KW_KIT),
+    (b"option", KW_OPTION),
+    (b"some", KW_SOME),
+    (b"none", KW_NONE),
+    (b"match", KW_MATCH),
 ];
 
 fn is_space(b: u8) -> bool {

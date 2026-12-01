@@ -380,6 +380,14 @@ impl Parser {
                 return ty;
             }
         }
+        // `option<T>` — nullable wrapper type.
+        if self.at(KW_OPTION) {
+            self.advance();
+            self.expect(u16::from(b'<'), "'<' setelah 'option'");
+            let inner = self.type_opt();
+            self.expect(u16::from(b'>'), "'>' setelah tipe dalam option<T>");
+            return T_OPTION;
+        }
         if self.at(KW_OBJECT) {
             self.advance();
             return T_ARI;
@@ -937,6 +945,45 @@ impl Parser {
                 }
                 n
             }
+            KW_MATCH => {
+                self.advance();
+                self.expect(u16::from(b'('), "'(' setelah match");
+                let mut n = self.newnode(st::MATCH, line);
+                n.a = Some(self.expr());
+                self.expect(u16::from(b')'), "')' setelah ekspresi match");
+                self.expect(u16::from(b'{'), "'{' setelah match");
+                // Kumpulkan cabang-case ke Vec, lalu bangun linked list manual.
+                // Setiap node arm: .a = pola, .b = badan, .next = arm berikutnya.
+                let mut arms: Vec<Box<Node>> = Vec::new();
+                while !self.at(u16::from(b'}')) {
+                    // case pattern => stmt
+                    self.expect(KW_CASE, "harus ada 'case'");
+                    let pat = self.expr();
+                    self.expect(T_ARROW, "harus ada '=>' setelah pola case");
+                    let body = if self.at(u16::from(b'{')) {
+                        self.block()
+                    } else {
+                        Some(self.stmt_single())
+                    };
+                    let mut arm = self.newnode(st::EXPR, line);
+                    arm.a = Some(pat);
+                    arm.b = body;
+                    arm.next = None;
+                    arms.push(arm);
+                    if self.at(u16::from(b',')) {
+                        self.advance();
+                    }
+                }
+                self.expect(u16::from(b'}'), "'}' tutup match");
+                // Bangun linked list dari belakang ke depan.
+                let mut head: Option<Box<Node>> = None;
+                for mut arm in arms.into_iter().rev() {
+                    arm.next = head.take();
+                    head = Some(arm);
+                }
+                n.b = head;
+                n
+            }
             KW_WHILE => {
                 let mut n = self.newnode(st::WHILE, line);
                 self.advance();
@@ -1295,6 +1342,20 @@ impl Parser {
         if t2 == u16::from(b'.') && self.tokat(2, T_ID) {
             let cname = tok_text(&t);
             let fname = tok_text(&self.ts[self.ti + 2]);
+            // `x.unwrap()` — unwrap Option.
+            if fname == "unwrap" && self.tokat(3, u16::from(b'(')) {
+                self.advance(); // '.'
+                self.advance(); // 'unwrap'
+                self.expect(u16::from(b'('), "'(' setelah unwrap");
+                self.expect(u16::from(b')'), "')' setelah unwrap");
+                let mut n = self.newnode(ex::UNWRAP, line);
+                let mut obj = self.newnode(ex::VAR, line);
+                obj.str_ = Some(cname.clone());
+                obj.dty = T_OPTION;
+                n.a = Some(obj);
+                n.dty = T_INT;
+                return n;
+            }
             if self.prog.find_class(&cname).is_some()
                 && self.prog.find_constfield(&cname, &fname).is_some()
                 && Self::is_incuptok(self.ts[self.ti + 3].ty)

@@ -168,6 +168,15 @@ pub const KW_LET: u16 = 328;
 /// `Object` (akar semua tipe rujukan)
 pub const KW_OBJECT: u16 = 329;
 
+/// `option` (Nullable wrapper type)
+pub const KW_OPTION: u16 = 331;
+/// `some` (Option variant)
+pub const KW_SOME: u16 = 332;
+/// `none` (Option empty variant)
+pub const KW_NONE: u16 = 333;
+/// `match` (pattern matching)
+pub const KW_MATCH: u16 = 334;
+
 /// One token, mirroring `Tok` in `src/lex.h`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tok {

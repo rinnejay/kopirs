@@ -417,7 +417,22 @@ impl Parser {
         if self.lambda_ahead() {
             return self.parse_lambda(line);
         }
-        if t.ty == u16::from(b'(') {
+        // `some(expr)` — Option wrapper.
+        if t.ty == KW_SOME {
+            self.advance();
+            self.expect(u16::from(b'('), "'(' setelah 'some'");
+            let mut n = self.newnode(ex::SOME, line);
+            n.a = Some(self.expr());
+            self.expect(u16::from(b')'), "')' setelah argumen 'some'");
+            return n;
+        }
+        // `none` — Option empty.
+        if t.ty == KW_NONE {
+            self.advance();
+            let mut n = self.newnode(ex::NONE, line);
+            return n;
+        }
+                if t.ty == u16::from(b'(') {
             self.advance();
             let n = self.expr();
             self.expect(u16::from(b')'), "')'");
@@ -557,6 +572,23 @@ impl Parser {
         }
         if t.ty == T_ID {
             let p2 = self.ts[self.ti + 1].ty;
+            // `x.unwrap()` — unwrap Option.
+            if p2 == u16::from(b'.')
+                && self.tokat(2, T_ID)
+                && tok_text(&self.ts[self.ti + 2]) == "unwrap"
+                && self.tokat(3, u16::from(b'('))
+            {
+                self.advance(); // 'x'
+                self.advance(); // '.'
+                self.advance(); // 'unwrap'
+                self.expect(u16::from(b'('), "'(' setelah unwrap");
+                self.expect(u16::from(b')'), "')' setelah 'unwrap'");
+                let mut n = self.newnode(ex::UNWRAP, line);
+                let mut obj = self.newnode(ex::VAR, line);
+                obj.str_ = Some(tok_text(&t));
+                n.a = Some(obj);
+                return n;
+            }
             if p2 == u16::from(b'(')
                 || (p2 == u16::from(b'.')
                     && self.tokat(2, T_ID)
@@ -592,6 +624,19 @@ impl Parser {
                     n.a = Some(l);
                     l = n;
                     break;
+                }
+                // `.unwrap()` — unwrap Option.
+                
+                if tok_text(&self.ts[self.ti + 1]) == "unwrap"
+                    && self.ts[self.ti + 2].ty == u16::from(b'(') {
+                    self.advance(); // '.'
+                    self.advance(); // 'unwrap'
+                    self.expect(u16::from(b'('), "'(' setelah unwrap");
+                    self.expect(u16::from(b')'), "')' setelah 'unwrap'");
+                    let mut n = self.newnode(ex::UNWRAP, l.line);
+                    n.a = Some(l);
+                    l = n;
+                    continue;
                 }
                 if self.ts[self.ti + 2].ty != u16::from(b'(') {
                     self.advance();

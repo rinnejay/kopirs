@@ -46,6 +46,8 @@ pub const T_FLTARR: u8 = 20;
 pub const T_TVAR: u8 = 21;
 /// Inferred local (`let x = ...`); resolved before code generation.
 pub const T_INFER: u8 = 0xFF;
+/// `Option<T>` — nullable wrapper type.
+pub const T_OPTION: u8 = 0xFE;
 
 /// `T_FLOAT` or `T_DOUBLE`.
 #[must_use]
@@ -90,6 +92,18 @@ pub fn ty_is_packedarr(t: u8) -> bool {
 #[must_use]
 pub fn ty_is_bufish(t: u8) -> bool {
     t == T_ARI || t == T_STR || t == T_BYTEARR || t == T_U8ARR
+}
+
+/// Option wrapper type.
+#[must_use]
+pub fn ty_is_option(t: u8) -> bool {
+    t == T_OPTION
+}
+
+/// Check if a type is nullable (Option or reference type).
+#[must_use]
+pub fn ty_is_nullable(t: u8) -> bool {
+    t == T_OPTION || t == T_STR || ty_is_arr(t) || t == T_FN || t == T_ARI
 }
 
 /// Element type of an array type; other types map to themselves.

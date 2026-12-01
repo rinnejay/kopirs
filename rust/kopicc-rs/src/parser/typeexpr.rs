@@ -528,6 +528,29 @@ impl Parser {
                 e.ival = i64::from(nf);
                 T_ARI
             }
+            ex::SOME => {
+                // some(T) — tipe adalah Option<T>
+                if let Some(a) = e.a.as_deref_mut() {
+                    let t = self.type_expr(a);
+                    e.dty = T_OPTION;
+                    T_OPTION
+                } else {
+                    T_OPTION
+                }
+            }
+            ex::NONE => {
+                // none — tipe Option (inner type tidak diketahui)
+                e.dty = T_OPTION;
+                T_OPTION
+            }
+            ex::UNWRAP => {
+                // unwrap(Option<T>) — hasilnya T
+                if let Some(a) = e.a.as_deref_mut() {
+                    self.type_expr(a);
+                }
+                e.dty = T_INT; // default, sebenarnya harus T dari Option<T>
+                T_INT
+            }
             ex::FLD => {
                 let fname = e.str_.clone().unwrap_or_default();
                 if e.a.as_ref().is_some_and(|a| a.kind == ex::VAR) {

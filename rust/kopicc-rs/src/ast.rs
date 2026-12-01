@@ -8,49 +8,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// Expression node kinds (`EX_*`).
-pub mod ex {
-    /// Integer/float literal.
-    pub const INT: u8 = 0;
-    /// `true` / `false`.
-    pub const BOOL: u8 = 1;
-    /// Variable read.
-    pub const VAR: u8 = 2;
-    /// Method call.
-    pub const CALL: u8 = 3;
-    /// Unary operator.
-    pub const UN: u8 = 4;
-    /// Binary operator.
-    pub const BIN: u8 = 5;
-    /// Ternary `? :`.
-    pub const TERN: u8 = 6;
-    /// Lambda.
-    pub const ARROW: u8 = 7;
-    /// Closure call.
-    pub const FCALL: u8 = 8;
-    /// Capture load.
-    pub const ENVLOAD: u8 = 9;
-    /// Array allocation.
-    pub const NEWARR: u8 = 10;
-    /// Indexing.
-    pub const IDX: u8 = 11;
-    /// `.length`.
-    pub const LEN: u8 = 12;
-    /// Builtin `Net.*`.
-    pub const NET: u8 = 13;
-    /// String literal.
-    pub const STRLIT: u8 = 14;
-    /// Cast.
-    pub const CAST: u8 = 15;
-    /// Template string.
-    pub const TSTR: u8 = 16;
-    /// `new Class(...)`.
-    pub const NEWOBJ: u8 = 17;
-    /// Field access.
-    pub const FLD: u8 = 18;
-    /// `Trait::method(...)`.
-    pub const PCALL: u8 = 19;
-}
+
 
 /// Statement node kinds (`ST_*`).
 pub mod st {
@@ -92,6 +50,58 @@ pub mod st {
     pub const TRY: u8 = 37;
     /// `Console.printtable(arr)` — cetak isi array sebagai tabel `index: nilai`.
     pub const PRINTTBL: u8 = 38;
+    /// `match expr { ... }` — pattern matching.
+    pub const MATCH: u8 = 39;
+}
+
+/// Expression node kinds (`EX_*`).
+pub mod ex {
+    /// Integer/float literal.
+    pub const INT: u8 = 0;
+    /// `true` / `false`.
+    pub const BOOL: u8 = 1;
+    /// Variable read.
+    pub const VAR: u8 = 2;
+    /// Method call.
+    pub const CALL: u8 = 3;
+    /// Unary operator.
+    pub const UN: u8 = 4;
+    /// Binary operator.
+    pub const BIN: u8 = 5;
+    /// Ternary `? :`.
+    pub const TERN: u8 = 6;
+    /// Lambda.
+    pub const ARROW: u8 = 7;
+    /// Closure call.
+    pub const FCALL: u8 = 8;
+    /// Capture load.
+    pub const ENVLOAD: u8 = 9;
+    /// Array allocation.
+    pub const NEWARR: u8 = 10;
+    /// Indexing.
+    pub const IDX: u8 = 11;
+    /// `.length`.
+    pub const LEN: u8 = 12;
+    /// Builtin `Net.*`.
+    pub const NET: u8 = 13;
+    /// String literal.
+    pub const STRLIT: u8 = 14;
+    /// Cast.
+    pub const CAST: u8 = 15;
+    /// Template literal.
+    pub const TSTR: u8 = 16;
+    /// `new Class()`.
+    pub const NEWOBJ: u8 = 17;
+    /// Field read.
+    pub const FLD: u8 = 18;
+    /// Constructor call (impl).
+    pub const PCALL: u8 = 19;
+    /// `some(...)` — Option wrapper.
+    pub const SOME: u8 = 30;
+    /// `none` — Option empty.
+    pub const NONE: u8 = 31;
+    /// `expr.unwrap()` — unwrap Option.
+    pub const UNWRAP: u8 = 32;
 }
 
 /// One AST node; a generic four-child node like the C `Node`.

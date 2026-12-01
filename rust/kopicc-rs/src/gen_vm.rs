@@ -124,6 +124,16 @@ mod op {
     pub const THROW: u8 = 109;
     /// `Console.printtable`: cetak array sebagai tabel `index: nilai`.
     pub const PRINTTBL: u8 = 111;
+    /// `some(...)` — Option wrapper.
+    pub const SOME: u8 = 112;
+    /// `none` — Option empty.
+    pub const NONE: u8 = 113;
+    /// `expr.unwrap()` — unwrap Option.
+    pub const UNWRAP: u8 = 114;
+    /// `match` case jump-if-true.
+    pub const MATCH_JMPT: u8 = 115;
+    /// `match` case jump-if-false.
+    pub const MATCH_JMPF: u8 = 116;
 }
 
 /// Largest bytecode buffer accepted, matching `MAXBUF`.
@@ -580,6 +590,15 @@ impl<'a> GenVm<'a> {
                     self.gen_expr(a);
                     // arrref di tumpukan; opcode PRINTTBL mencetak tabel `index: nilai`.
                     self.emit8(i32::from(op::PRINTTBL));
+                }
+            }
+            st::MATCH => {
+                // `match expr { case pat => stmt, ... }`
+                // Match codegen belum diimplementasi penuh di VM.
+                // Untuk saat ini: evaluasi ekspresi match dan buang hasil.
+                if let Some(a) = stmt.a.as_deref() {
+                    self.gen_expr(a);
+                    self.emit8(i32::from(op::POP));
                 }
             }
             st::EXPR => {
@@ -1159,6 +1178,21 @@ impl<'a> GenVm<'a> {
                 } else {
                     self.emit8(i32::from(op::NEWARR));
                 }
+            }
+            ex::SOME => {
+                if let Some(a) = e.a.as_deref() {
+                    self.gen_expr(a);
+                }
+                self.emit8(i32::from(op::SOME));
+            }
+            ex::NONE => {
+                self.emit8(i32::from(op::NONE));
+            }
+            ex::UNWRAP => {
+                if let Some(a) = e.a.as_deref() {
+                    self.gen_expr(a);
+                }
+                self.emit8(i32::from(op::UNWRAP));
             }
             ex::IDX => {
                 let a = e.a.as_deref().unwrap();

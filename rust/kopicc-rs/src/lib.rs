@@ -13,6 +13,7 @@ pub mod driver;
 pub mod gen_a64;
 pub mod gen_vm;
 pub mod gen_x64;
+pub mod graph;
 pub mod lexer;
 pub mod parser;
 pub mod token;

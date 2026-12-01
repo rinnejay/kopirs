@@ -11,6 +11,7 @@ pub mod cli;
 pub mod dl;
 pub mod gfx;
 pub mod gl;
+pub mod graph_viewer;
 pub mod host;
 pub mod kbc;
 pub mod os;

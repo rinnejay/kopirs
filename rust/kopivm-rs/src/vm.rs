@@ -267,6 +267,16 @@ pub mod op {
     pub const BOUNDS_CHECK: u8 = 110;
     /// `Console.printtable`: cetak array sebagai tabel `index: nilai`.
     pub const PRINTTBL: u8 = 111;
+    /// `some(...)` — Option wrapper (push value, tag as Some).
+    pub const SOME: u8 = 112;
+    /// `none` — Option empty (push null tag).
+    pub const NONE: u8 = 113;
+    /// `expr.unwrap()` — unwrap Option, panic if None.
+    pub const UNWRAP: u8 = 114;
+    /// `match` case jump-if-true.
+    pub const MATCH_JMPT: u8 = 115;
+    /// `match` case jump-if-false.
+    pub const MATCH_JMPF: u8 = 116;
 }
 
 // Type tags (`Ty` in `src/ast.h`).
@@ -726,11 +736,16 @@ impl Vm {
                         let target = u32::from_le_bytes(read4(&code, pc)?) as usize;
                         pc = target;
                     }
-                    op::JMPF | op::JMPT => {
+                    op::JMPF | op::JMPT | op::MATCH_JMPT | op::MATCH_JMPF => {
                         let target = u32::from_le_bytes(read4(&code, pc)?) as usize;
                         pc += 4;
                         let a = self.pop()?;
-                        if (byte == op::JMPT) == (a != 0) {
+                        let should_jump = match byte {
+                            op::JMPT | op::MATCH_JMPT => a != 0,
+                            op::JMPF | op::MATCH_JMPF => a == 0,
+                            _ => false,
+                        };
+                        if should_jump {
                             if target > clen {
                                 return err("target lompatan luar batas");
                             }
@@ -1467,6 +1482,23 @@ impl Vm {
                         }
                         drop(heap);
                         self.emit(out.as_bytes());
+                    }
+                    /// `some(x)` — tandai nilai di tumpukan sebagai Some (hanya pass-through).
+                    op::SOME => {
+                        // Nilai sudah ada di tumpukan; SOME hanya menandainya.
+                        // Tidak perlu operasi tambahan.
+                    }
+                    /// `none` — dorong sentinel None (i64::MIN).
+                    op::NONE => {
+                        self.push(i64::MIN)?;
+                    }
+                    /// `expr.unwrap()` — ambil nilai dari Option, panic jika None.
+                    op::UNWRAP => {
+                        let v = self.pop()?;
+                        if v == i64::MIN {
+                            return err("unwrap pada None");
+                        }
+                        self.push(v)?;
                     }
                     other => {
                         let _ = other;

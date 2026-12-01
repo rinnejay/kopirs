@@ -274,6 +274,21 @@ impl Parser {
                     ));
                 }
             }
+            st::MATCH => {
+                // Tipe ekspresi match
+                if let Some(a) = s.a.as_deref_mut() {
+                    let _ = self.type_expr(a);
+                }
+                // Setiap cabang case: pola dan badan harus tipe yang cocok
+                let mut arm = s.b.as_deref_mut();
+                while let Some(node) = arm {
+                    if let Some(pat) = node.a.as_deref_mut() {
+                        let _ = self.type_expr(pat);
+                    }
+                    self.resolve_stmts(&mut node.b);
+                    arm = node.next.as_deref_mut();
+                }
+            }
             st::EXPR => {
                 if s.a.is_some() {
                     let _ = self.type_expr(s.a.as_deref_mut().unwrap());
